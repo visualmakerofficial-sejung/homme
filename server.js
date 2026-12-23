@@ -385,6 +385,154 @@ async function geminiVeo({ prompt, images, aspect }) {
 }
 
 /* ============================================================
+   제품 영상 V2 (video.html) — 컷 단위 이미지→영상 + 편집
+   화질: draft(Omni 720p) · standard(Omni 1080p) · best(Seedance 2.5 1080p, FAL 키 필요, 없으면 Omni)
+   해상도 4K는 resolution 으로 따로 지정 가능
+   ============================================================ */
+const { spawn, spawnSync } = require('child_process');
+const os = require('os');
+const OMNI_MODEL = process.env.GEMINI_OMNI_MODEL || 'gemini-omni-1.2-flash';
+const FAL_SEEDANCE_MODEL = process.env.FAL_SEEDANCE_MODEL || 'bytedance/seedance-2.5/us/image-to-video';
+const HAS_FFMPEG = (() => { try { return spawnSync('ffmpeg', ['-version']).status === 0; } catch (e) { return false; } })();
+const JOBS = new Map(); // id -> { status, error, file(Buffer), mime, created, provider }
+function newId() { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+setInterval(() => { const now = Date.now(); for (const [k, j] of JOBS) if (now - j.created > 3 * 3600 * 1000) JOBS.delete(k); }, 10 * 60 * 1000).unref();
+
+function videoPlan(quality, resolution) {
+  const q = ['draft', 'standard', 'best'].includes(quality) ? quality : 'standard';
+  let res = resolution || (q === 'draft' ? '720p' : '1080p');
+  if (q === 'best' && CFG.falKey) return { provider: 'seedance', resolution: res === '720p' ? '1080p' : res };
+  return { provider: 'omni', resolution: res };
+}
+async function omniVideo({ prompt, image, endImage, aspect, duration, resolution }) {
+  if (!CFG.geminiKey) { const e = new Error('GEMINI_API_KEY 미설정'); e.status = 400; throw e; }
+  const input = [];
+  for (const im of [image, endImage]) { const p = im && splitDataUrl(im); if (p) input.push({ type: 'image', mime_type: p.mimeType, data: p.data }); }
+  input.push({ type: 'text', text: prompt });
+  const rf = { type: 'video', aspect_ratio: aspect === '9:16' ? '9:16' : '16:9', duration: `${Math.max(3, Math.min(15, Math.round(duration || 4)))}s`, resolution: resolution || '1080p', delivery: 'uri' };
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': CFG.geminiKey, 'Api-Revision': '2026-05-20' },
+    body: JSON.stringify({ model: OMNI_MODEL, input, response_format: rf, store: true, generation_config: { video_config: { task: 'image_to_video' } } }),
+  });
+  if (!r.ok) { const t = await r.text().catch(() => ''); const e = new Error(`Omni ${r.status}: ${t.slice(0, 300)}`); e.status = 502; throw e; }
+  const j = await r.json();
+  // 1) 본문에 바로 들어온 경우
+  const inline = findVideoBlock(j);
+  if (inline && inline.data) return { file: Buffer.from(inline.data, 'base64'), mime: inline.mime || 'video/mp4' };
+  // 2) URI 전달 → 파일 상태 폴링 후 다운로드
+  const uri = (j.output_video && j.output_video.uri) || (inline && inline.uri);
+  if (!uri) { const e = new Error('Omni: 영상이 반환되지 않음 (안전 필터 또는 프롬프트 문제)'); e.status = 502; throw e; }
+  const fileId = String(uri).replace(/^.*files\//, '').split(/[/?:]/)[0];
+  for (let i = 0; i < 120; i++) {
+    const st = await fetch(`https://generativelanguage.googleapis.com/v1beta/files/${fileId}?key=${encodeURIComponent(CFG.geminiKey)}`).then(x => x.json()).catch(() => ({}));
+    if (st.state === 'ACTIVE') break;
+    if (st.state === 'FAILED') { const e = new Error('Omni: 생성 실패'); e.status = 502; throw e; }
+    await sleep(5000);
+  }
+  const dl = await fetch(`https://generativelanguage.googleapis.com/v1beta/files/${fileId}:download?alt=media&key=${encodeURIComponent(CFG.geminiKey)}`);
+  if (!dl.ok) { const e = new Error(`Omni 다운로드 ${dl.status}`); e.status = 502; throw e; }
+  return { file: Buffer.from(await dl.arrayBuffer()), mime: 'video/mp4' };
+}
+function findVideoBlock(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 8) return null;
+  if (o.type === 'video' && (o.data || o.uri)) return { data: o.data, uri: o.uri, mime: o.mime_type };
+  const keys = Array.isArray(o) ? o.map((_, i) => i).reverse() : Object.keys(o);
+  for (const k of keys) { const f = findVideoBlock(o[k], depth + 1); if (f) return f; }
+  return null;
+}
+async function seedanceVideo({ prompt, image, endImage, duration, resolution }) {
+  const auth = { 'Authorization': `Key ${CFG.falKey}`, 'Content-Type': 'application/json' };
+  const body = { prompt, image_url: image, resolution: resolution || '1080p', duration: String(Math.max(4, Math.min(30, Math.round(duration || 4)))), generate_audio: false, bitrate_mode: 'high' };
+  if (endImage) body.end_image_url = endImage;
+  const sub = await fetch(`https://queue.fal.run/${FAL_SEEDANCE_MODEL}`, { method: 'POST', headers: auth, body: JSON.stringify(body) });
+  if (!sub.ok) { const t = await sub.text().catch(() => ''); const e = new Error(`Seedance(fal) ${sub.status}: ${t.slice(0, 300)}`); e.status = 502; throw e; }
+  const q = await sub.json();
+  const statusUrl = q.status_url, resultUrl = q.response_url;
+  for (let i = 0; i < 180; i++) {
+    await sleep(5000);
+    const st = await fetch(statusUrl, { headers: auth }).then(x => x.json()).catch(() => ({}));
+    if (st.status === 'COMPLETED') break;
+    if (st.status === 'FAILED' || st.error) { const e = new Error(`Seedance 실패: ${st.error || ''}`); e.status = 502; throw e; }
+  }
+  const out = await fetch(resultUrl, { headers: auth }).then(x => x.json());
+  const url = out && out.video && out.video.url;
+  if (!url) { const e = new Error('Seedance: 결과 영상 없음'); e.status = 502; throw e; }
+  const dl = await fetch(url);
+  return { file: Buffer.from(await dl.arrayBuffer()), mime: 'video/mp4' };
+}
+function startVideoJob(body) {
+  const id = newId();
+  const plan = videoPlan(body.quality, body.resolution);
+  const job = { status: 'running', created: Date.now(), provider: plan.provider, resolution: plan.resolution };
+  JOBS.set(id, job);
+  (async () => {
+    try {
+      const args = { prompt: body.prompt, image: body.image, endImage: body.endImage, aspect: body.aspect, duration: body.duration, resolution: plan.resolution };
+      const out = plan.provider === 'seedance' ? await seedanceVideo(args) : await omniVideo(args);
+      Object.assign(job, { status: 'done', file: out.file, mime: out.mime });
+    } catch (e) { Object.assign(job, { status: 'error', error: e.message || String(e) }); }
+  })();
+  return { id, provider: plan.provider, resolution: plan.resolution };
+}
+
+// ffmpeg 편집: 컷별 시작점·길이로 자르고 이어 붙인 MP4 + 컷별 GIF(860px)
+function runFfmpeg(args) {
+  return new Promise((ok, no) => {
+    const p = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
+    let err = ''; p.stderr.on('data', d => { err += d; });
+    p.on('close', c => c === 0 ? ok() : no(new Error('ffmpeg: ' + err.slice(-400))));
+  });
+}
+async function assembleVideo({ cuts, aspect, resolution, music, endCard, endCardSec, gifWidth, gifCrop }) {
+  if (!HAS_FFMPEG) { const e = new Error('서버에 ffmpeg가 없어 편집을 못 해요 (Dockerfile 배포 시 포함됨)'); e.status = 400; throw e; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-'));
+  const [W, H] = aspect === '9:16' ? (resolution === '4k' ? [2160, 3840] : resolution === '720p' ? [720, 1280] : [1080, 1920])
+    : (resolution === '4k' ? [3840, 2160] : resolution === '720p' ? [1280, 720] : [1920, 1080]);
+  const vf = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=30,format=yuv420p`;
+  const parts = [], gifs = [];
+  try {
+    for (let i = 0; i < cuts.length; i++) {
+      const c = cuts[i]; const j = JOBS.get(c.jobId);
+      if (!j || j.status !== 'done') { const e = new Error(`${i + 1}번 컷 영상이 없어요`); e.status = 400; throw e; }
+      const src = path.join(dir, `src${i}.mp4`); fs.writeFileSync(src, j.file);
+      const out = path.join(dir, `cut${i}.mp4`);
+      await runFfmpeg(['-ss', String(Math.max(0, +c.start || 0)), '-t', String(Math.max(1, Math.min(6, +c.dur || 3))), '-i', src, '-an', '-vf', vf, '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', out]);
+      parts.push(out);
+      const gif = path.join(dir, `cut${i}.gif`);
+      const gw = Math.max(320, Math.min(1080, +gifWidth || 860));
+      const crop = gifCrop === '1:1' ? "crop='min(iw,ih)':'min(iw,ih)'," : gifCrop === '4:5' ? "crop='min(iw,ih*4/5)':'min(ih,iw*5/4)'," : '';
+      // 상세페이지 로딩을 위해 8MB를 넘으면 프레임·색·폭을 단계적으로 줄임
+      for (const [fps, colors, w] of [[15, 256, gw], [12, 160, gw], [10, 128, Math.min(gw, 720)], [10, 96, Math.min(gw, 600)]]) {
+        await runFfmpeg(['-i', out, '-vf', `${crop}fps=${fps},scale=${w}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle`, '-loop', '0', gif]);
+        if (fs.statSync(gif).size <= 8 * 1024 * 1024) break;
+      }
+      gifs.push(gif);
+    }
+    if (endCard) {
+      const png = path.join(dir, 'end.png'); fs.writeFileSync(png, Buffer.from(splitDataUrl(endCard).data, 'base64'));
+      const out = path.join(dir, 'end.mp4');
+      await runFfmpeg(['-loop', '1', '-t', String(Math.max(1, Math.min(5, +endCardSec || 2))), '-i', png, '-vf', vf, '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', out]);
+      parts.push(out);
+    }
+    const total = cuts.reduce((t, c) => t + Math.max(1, Math.min(6, +c.dur || 3)), 0) + (endCard ? Math.max(1, Math.min(5, +endCardSec || 2)) : 0);
+    const list = path.join(dir, 'list.txt'); fs.writeFileSync(list, parts.map(p => `file '${p}'`).join('\n'));
+    const joined = path.join(dir, 'joined.mp4');
+    await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
+    let final = joined;
+    if (music) {
+      const mp = splitDataUrl(music); const ext = /mpeg|mp3/.test(mp.mimeType) ? 'mp3' : /wav/.test(mp.mimeType) ? 'wav' : 'm4a';
+      const mf = path.join(dir, `music.${ext}`); fs.writeFileSync(mf, Buffer.from(mp.data, 'base64'));
+      final = path.join(dir, 'final.mp4');
+      await runFfmpeg(['-i', joined, '-i', mf, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-af', `afade=t=out:st=${Math.max(0, total - 1.2).toFixed(2)}:d=1.2`, '-shortest', final]);
+    }
+    const id = newId();
+    JOBS.set(id, { status: 'done', created: Date.now(), file: fs.readFileSync(final), mime: 'video/mp4' });
+    const gifIds = gifs.map(g => { const gid = newId(); JOBS.set(gid, { status: 'done', created: Date.now(), file: fs.readFileSync(g), mime: 'image/gif' }); return gid; });
+    return { id, gifs: gifIds, width: W, height: H };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/* ============================================================
    라우팅
    ============================================================ */
 const server = http.createServer(async (req, res) => {
@@ -397,6 +545,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           gemini: !!CFG.geminiKey, geminiModel: CFG.geminiModel,
           video: { enabled: videoEnabled(), provider: CFG.videoProvider || null },
+          video2: { omni: !!CFG.geminiKey, seedance: !!CFG.falKey, ffmpeg: HAS_FFMPEG },
         });
       }
       if (u.pathname === '/api/photo' && req.method === 'POST') {
@@ -409,6 +558,28 @@ const server = http.createServer(async (req, res) => {
       if (u.pathname === '/api/analyze' && req.method === 'POST') {
         const body = await readBody(req);
         return sendJson(res, 200, await analyzeProduct(body));
+      }
+      if (u.pathname === '/api/video2' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!body.prompt || !body.image) return sendJson(res, 400, { error: 'prompt·image 필요' });
+        if (!CFG.geminiKey && !(body.quality === 'best' && CFG.falKey)) return sendJson(res, 400, { error: '영상 API 키 미설정 (GEMINI_API_KEY 또는 FAL_KEY)' });
+        return sendJson(res, 200, startVideoJob(body));
+      }
+      if (u.pathname === '/api/video2/status' && req.method === 'GET') {
+        const j = JOBS.get(u.searchParams.get('id') || '');
+        if (!j) return sendJson(res, 404, { error: '작업 없음 (서버가 재시작됐을 수 있어요)' });
+        return sendJson(res, 200, { status: j.status, error: j.error || null, provider: j.provider || null, resolution: j.resolution || null });
+      }
+      if (u.pathname === '/api/video2/file' && req.method === 'GET') {
+        const j = JOBS.get(u.searchParams.get('id') || '');
+        if (!j || j.status !== 'done') return sendJson(res, 404, { error: '파일 없음' });
+        res.writeHead(200, { 'Content-Type': j.mime || 'video/mp4', 'Content-Length': j.file.length, 'Cache-Control': 'no-store' });
+        return res.end(j.file);
+      }
+      if (u.pathname === '/api/assemble' && req.method === 'POST') {
+        const body = await readBody(req, 60 * 1024 * 1024);
+        if (!Array.isArray(body.cuts) || !body.cuts.length) return sendJson(res, 400, { error: 'cuts 필요' });
+        return sendJson(res, 200, await assembleVideo(body));
       }
       if (u.pathname === '/api/video' && req.method === 'POST') {
         const body = await readBody(req);

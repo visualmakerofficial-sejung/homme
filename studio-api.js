@@ -27,7 +27,7 @@ const StudioAPI = (() => {
   }
 
   // 서버(백엔드) 연결 상태 — init()에서 채움
-  let server = { available: false, gemini: false, video: { enabled: false, provider: null } };
+  let server = { available: false, gemini: false, video: { enabled: false, provider: null }, video2: { omni: false, seedance: false, ffmpeg: false } };
 
   async function init() {
     // file:// 로 열면 서버가 없음 → 프로브 생략
@@ -36,7 +36,7 @@ const StudioAPI = (() => {
       const r = await fetch('/api/config', { cache: 'no-store' });
       if (r.ok) {
         const j = await r.json();
-        server = { available: true, gemini: !!j.gemini, video: j.video || { enabled: false, provider: null } };
+        server = { available: true, gemini: !!j.gemini, video: j.video || { enabled: false, provider: null }, video2: j.video2 || { omni: false, seedance: false, ffmpeg: false } };
       }
     } catch (e) { /* 서버 없음 */ }
     return server;
@@ -351,6 +351,24 @@ const StudioAPI = (() => {
      반환: { url } (재생/다운로드 가능한 mp4 URL)
      엔드포인트/응답 스키마는 제공사에 맞춰 조정하세요.
   ------------------------------------------------ */
+  /* ---------- 제품 영상 V2 (video.html) — 서버 전용 ---------- */
+  async function postJson(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error || `서버 오류 ${r.status}`);
+    return j;
+  }
+  const hasVideo2 = () => server.available && (server.video2.omni || server.video2.seedance);
+  function video2Start(body) { return postJson('/api/video2', body); }
+  async function video2Status(id) {
+    const r = await fetch('/api/video2/status?id=' + encodeURIComponent(id), { cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `서버 오류 ${r.status}`);
+    return j;
+  }
+  const video2FileUrl = id => '/api/video2/file?id=' + encodeURIComponent(id);
+  function assemble(body) { return postJson('/api/assemble', body); }
+
   async function grokVideo(prompt, refImages, opts = {}) {
     // 1순위: 백엔드 서버 (모델 사진+옷 사진 → 착장 스틸 → 회전 영상)
     if (server.available && server.video.enabled) {
@@ -751,7 +769,7 @@ const StudioAPI = (() => {
 
   return {
     getSettings, saveSettings, hasGemini, hasGrok,
-    geminiPhoto, geminiImage, grokVideo, analyzeProduct,
+    geminiPhoto, geminiImage, grokVideo, analyzeProduct, hasVideo2, video2Start, video2Status, video2FileUrl, assemble,
     init, getServer,
   };
 })();

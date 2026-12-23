@@ -4,11 +4,11 @@
 services:
   - type: web
     name: grok-studio
-    runtime: node
+    # 제품 영상 편집에 ffmpeg가 필요해서 Dockerfile로 배포 (node 런타임에는 ffmpeg가 없음)
+    runtime: docker
+    dockerfilePath: ./Dockerfile
     plan: free
     branch: claude/ai-product-showcase-tool-yobhdq
-    buildCommand: ""
-    startCommand: node server.js
     envVars:
       # 사진(실사 착장) — 필수. https://aistudio.google.com/apikey 에서 발급
       - key: GEMINI_API_KEY
@@ -22,3 +22,8 @@ services:
         sync: false
       - key: FAL_KLING_MODEL
         value: fal-ai/kling-video/v1.6/pro/image-to-video
+      # 제품 영상(video.html) — 초안·표준은 GEMINI_API_KEY(Omni Flash), 최고화질은 FAL_KEY(Seedance 2.5)
+      - key: GEMINI_OMNI_MODEL
+        value: gemini-omni-1.2-flash
+      - key: FAL_SEEDANCE_MODEL
+        value: bytedance/seedance-2.5/us/image-to-video
