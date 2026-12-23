@@ -130,6 +130,69 @@ async function generatePhoto({ prompt, modelImage, productImages, aspect }) {
 }
 
 /* ============================================================
+   사진 V2 — Nano Banana 3 / Pro / 2.1 (누끼 연출 스튜디오용)
+   2K·4K 해상도, 4:5 등 비율 지원. Interactions API 우선, 안 되면 generateContent
+   ============================================================ */
+const V2_MODELS = ['gemini-nano-banana-3', 'gemini-3-pro-image', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
+const V2_AR = ['1:1', '4:5', '5:4', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9', '21:9'];
+function findImageBlock(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 8) return null;
+  const inl = o.inline_data || o.inlineData;
+  if (inl && inl.data) return { data: inl.data, mime: inl.mime_type || inl.mimeType || 'image/png' };
+  if (o.type === 'image' && typeof o.data === 'string' && o.data.length > 100) return { data: o.data, mime: o.mime_type || o.mimeType || 'image/png' };
+  const keys = Array.isArray(o) ? o.map((_, i) => i).reverse() : Object.keys(o);
+  for (const k of keys) { const f = findImageBlock(o[k], depth + 1); if (f) return f; }
+  return null;
+}
+async function v2GenerateContent(model, prompt, images, aspect, size) {
+  const parts = [{ text: prompt }, ...inlineParts(images)];
+  const imageConfig = { aspectRatio: aspect };
+  if (size) imageConfig.imageSize = size;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(CFG.geminiKey)}`;
+  const hdr = { 'Content-Type': 'application/json' };
+  let r = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig } }) });
+  if (r.status === 400) r = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'] } }) });
+  if (!r.ok) { const t = await r.text().catch(() => ''); const e = new Error(`Gemini ${r.status}: ${t.slice(0, 300)}`); e.status = 502; e.skip = r.status === 404 || r.status === 400; throw e; }
+  const blk = findImageBlock(await r.json());
+  if (!blk) { const e = new Error('Gemini: 이미지가 반환되지 않음'); e.status = 502; throw e; }
+  return { image: `data:${blk.mime};base64,${blk.data}` };
+}
+async function v2Interactions(model, prompt, images, aspect, size, background) {
+  const input = [{ type: 'text', text: prompt }];
+  (images || []).forEach(d => { const p = splitDataUrl(d); if (p) input.push({ type: 'image', mime_type: p.mimeType, data: p.data }); });
+  const rf = { type: 'image', mime_type: 'image/png', aspect_ratio: aspect, image_size: size };
+  if (background === 'transparent') rf.background = 'transparent';
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': CFG.geminiKey, 'Api-Revision': '2026-05-20' },
+    body: JSON.stringify({ model, input, response_format: rf }),
+  });
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    if (r.status === 404 || r.status === 400) return v2GenerateContent(model, prompt, images, aspect, size);
+    const e = new Error(`Gemini ${r.status}: ${t.slice(0, 300)}`); e.status = 502; throw e;
+  }
+  const blk = findImageBlock(await r.json());
+  if (!blk) { const e = new Error('Gemini: 이미지가 반환되지 않음 (안전 필터 또는 프롬프트 문제)'); e.status = 502; throw e; }
+  return { image: `data:${blk.mime};base64,${blk.data}` };
+}
+async function generatePhotoV2({ prompt, productImages, aspect, imageSize, model, background }) {
+  if (!CFG.geminiKey) { const e = new Error('GEMINI_API_KEY 미설정'); e.status = 400; throw e; }
+  const ar = V2_AR.includes(aspect) ? aspect : '4:5';
+  const size = ['1K', '2K', '4K'].includes(imageSize) ? imageSize : '2K';
+  const models = [model, ...V2_MODELS].filter((v, i, a) => v && a.indexOf(v) === i);
+  let lastErr = '';
+  for (const m of models) {
+    try {
+      return /2\.5-flash-image|2\.0-flash/.test(m)
+        ? await v2GenerateContent(m, prompt, productImages, ar, null)
+        : await v2Interactions(m, prompt, productImages, ar, size, background);
+    } catch (e) { lastErr = e.message; if (e.skip) continue; throw e; }
+  }
+  const e = new Error(lastErr || '사용 가능한 이미지 생성 모델 없음'); e.status = 502; throw e;
+}
+
+/* ============================================================
    제품 AI 분석 — 제미나이 (브랜드 톤앤매너 + 컬러 팔레트)
    ============================================================ */
 const ANALYZE_PROMPT =
@@ -339,6 +402,8 @@ const server = http.createServer(async (req, res) => {
       if (u.pathname === '/api/photo' && req.method === 'POST') {
         const body = await readBody(req);
         if (!body.prompt) return sendJson(res, 400, { error: 'prompt 필요' });
+        // 누끼 스튜디오(신형 모델·해상도 지정)면 V2, 기존 스튜디오는 그대로
+        if (body.imageSize || body.model) return sendJson(res, 200, await generatePhotoV2(body));
         return sendJson(res, 200, await generatePhoto(body));
       }
       if (u.pathname === '/api/analyze' && req.method === 'POST') {

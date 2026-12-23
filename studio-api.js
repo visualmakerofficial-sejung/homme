@@ -127,6 +127,103 @@ const StudioAPI = (() => {
     throw new Error(lastErr || '사용 가능한 이미지 생성 모델을 찾지 못했습니다');
   }
 
+  /* ---------- 신형 이미지 생성 (Nano Banana 3 / Pro / 2.1) ----------
+     누끼 연출 스튜디오(nukki.html)용. 2K·4K 해상도, 4:5 등 넓은 비율 지원.
+     images: 참조 이미지 dataURL 배열 (누끼 1~4장)
+     opts: { aspect, size: '1K'|'2K'|'4K', model, background: 'transparent'|'opaque' }
+     반환: dataURL. 키·서버가 모두 없으면 null (호출 쪽에서 데모 처리)
+  ------------------------------------------------------------------ */
+  const V2_MODELS = ['gemini-nano-banana-3', 'gemini-3-pro-image', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
+  const LEGACY = m => /2\.5-flash-image|2\.0-flash/.test(m);
+  const V2_AR = ['1:1', '4:5', '5:4', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9', '21:9'];
+
+  // 응답 JSON 어디에 있든 이미지 블록을 찾아냄 (Interactions / generateContent 공통)
+  function findImageBlock(o, depth = 0) {
+    if (!o || typeof o !== 'object' || depth > 8) return null;
+    const inl = o.inline_data || o.inlineData;
+    if (inl && inl.data) return { data: inl.data, mime: inl.mime_type || inl.mimeType || 'image/png' };
+    if (o.type === 'image' && typeof o.data === 'string' && o.data.length > 100) return { data: o.data, mime: o.mime_type || o.mimeType || 'image/png' };
+    if (o.output_image && o.output_image.data) return { data: o.output_image.data, mime: o.output_image.mime_type || 'image/png' };
+    const keys = Array.isArray(o) ? o.map((_, i) => i).reverse() : Object.keys(o); // 마지막 이미지 우선
+    for (const k of keys) { const f = findImageBlock(o[k], depth + 1); if (f) return f; }
+    return null;
+  }
+
+  async function geminiImage(prompt, images, opts = {}) {
+    const aspect = V2_AR.includes(opts.aspect) ? opts.aspect : '4:5';
+    const size = ['1K', '2K', '4K'].includes(opts.size) ? opts.size : '2K';
+    if (server.available && server.gemini) {
+      const r = await fetch('/api/photo', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, productImages: images, aspect, imageSize: size, model: opts.model || '', background: opts.background || '' }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `서버 ${r.status}`);
+      return (await r.json()).image;
+    }
+    const s = getSettings();
+    if (!s.geminiKey) return null;
+    const models = [opts.model, ...V2_MODELS].filter((v, i, a) => v && a.indexOf(v) === i);
+    let lastErr = '';
+    for (const model of models) {
+      try {
+        const out = LEGACY(model)
+          ? await callGenerateContent(model, s.geminiKey, prompt, images, aspect, null)
+          : await callInteractions(model, s.geminiKey, prompt, images, aspect, size, opts.background);
+        if (out) return out;
+      } catch (e) {
+        lastErr = e.message || String(e);
+        if (e.skip) continue;      // 모델 미지원 → 다음 후보
+        throw e;
+      }
+    }
+    throw new Error(lastErr || '사용 가능한 이미지 생성 모델을 찾지 못했습니다');
+  }
+
+  async function callInteractions(model, key, prompt, images, aspect, size, background) {
+    const input = [{ type: 'text', text: prompt }];
+    (images || []).forEach(d => { const p = splitDataUrl(d); if (p) input.push({ type: 'image', mime_type: p.mimeType, data: p.data }); });
+    const rf = { type: 'image', mime_type: 'image/png', aspect_ratio: aspect, image_size: size };
+    if (background === 'transparent') rf.background = 'transparent';
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' },
+      body: JSON.stringify({ model, input, response_format: rf }),
+    }).catch(() => null);
+    // 네트워크/CORS 실패 → 같은 모델을 generateContent 로 재시도
+    if (!res) return callGenerateContent(model, key, prompt, images, aspect, size);
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      if (res.status === 404 || res.status === 400) {
+        // Interactions 미지원일 수 있음 → generateContent 로 한 번 더
+        try { return await callGenerateContent(model, key, prompt, images, aspect, size); }
+        catch (e) { const er = new Error(`Gemini ${res.status}: ${t.slice(0, 160)}`); er.skip = true; throw er; }
+      }
+      throw new Error(`Gemini ${res.status}: ${t.slice(0, 200)}`);
+    }
+    const blk = findImageBlock(await res.json());
+    if (!blk) throw new Error('Gemini: 이미지가 반환되지 않았습니다 (안전 필터 또는 프롬프트 문제일 수 있어요)');
+    return `data:${blk.mime};base64,${blk.data}`;
+  }
+
+  async function callGenerateContent(model, key, prompt, images, aspect, size) {
+    const parts = [{ text: prompt }, ...partsFromImages(images)];
+    const imageConfig = { aspectRatio: aspect };
+    if (size) imageConfig.imageSize = size;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    const hdr = { 'Content-Type': 'application/json' };
+    let res = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig } }) });
+    if (res.status === 400) res = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'] } }) });
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      const e = new Error(`Gemini ${res.status}: ${t.slice(0, 160)}`);
+      if (res.status === 404 || res.status === 400) e.skip = true;
+      throw e;
+    }
+    const blk = findImageBlock(await res.json());
+    if (!blk) throw new Error('Gemini: 이미지가 반환되지 않았습니다');
+    return `data:${blk.mime};base64,${blk.data}`;
+  }
+
   /* ---------- 제품 AI 분석 (브랜드 톤앤매너 + 컬러 팔레트) ---------- */
   const ANALYZE_MODELS = ['gemini-flash-latest', 'gemini-2.0-flash', 'gemini-2.5-flash'];
   const ANALYZE_PROMPT =
@@ -654,7 +751,7 @@ const StudioAPI = (() => {
 
   return {
     getSettings, saveSettings, hasGemini, hasGrok,
-    geminiPhoto, grokVideo, analyzeProduct,
+    geminiPhoto, geminiImage, grokVideo, analyzeProduct,
     init, getServer,
   };
 })();
