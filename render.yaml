@@ -4,11 +4,13 @@
 services:
   - type: web
     name: grok-studio
-    # 제품 영상 편집에 ffmpeg가 필요해서 Dockerfile로 배포 (node 런타임에는 ffmpeg가 없음)
-    runtime: docker
-    dockerfilePath: ./Dockerfile
+    # 지금 배포를 그대로 두려고 node 런타임 유지. 제품 영상의 MP4·GIF 편집(ffmpeg)까지 쓰려면
+    # 아래 세 줄을 runtime: docker / dockerfilePath: ./Dockerfile 로 바꾸고 다시 배포 (없으면 컷 ZIP으로 받음)
+    runtime: node
     plan: free
     branch: claude/ai-product-showcase-tool-yobhdq
+    buildCommand: ""
+    startCommand: node server.js
     envVars:
       # 사진(실사 착장) — 필수. https://aistudio.google.com/apikey 에서 발급
       - key: GEMINI_API_KEY
