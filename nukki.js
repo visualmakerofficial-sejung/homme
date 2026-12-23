@@ -62,6 +62,73 @@
       plate: 'An empty bold advertising set: a solid saturated background color that complements {c1} with a flat floor of the same color, hard direct light from the upper left. Clean and modern.',
       anchor: { cx: 0.5, by: 0.8, h: 0.55 } },
   ];
+  // ---- 광고 화보 스타일 (전문 광고 스튜디오 제품 포트폴리오의 공통 문법을 분석해 만든 연출) ----
+  const PRO = [
+    { id: 'mono', ic: '🟧', t: '톤온톤 컬러', u: '메인 비주얼 · 광고 소재', keep: true,
+      d: '배경·바닥·소품을 제품 색 하나로 통일',
+      scene: 'A monochromatic tone-on-tone advertising photograph: the backdrop, the floor and every prop are all variations of one hue taken from the product itself ({c1}), from pale tint to deep shade, so the product reads as part of a single color world. A few sculptural props in the same hue (glossy spheres, a low block). Large soft key light from the upper left plus a crisp strip light tracing the product edges.',
+      plate: 'An empty monochromatic set where backdrop, floor and a few sculptural props (glossy spheres, a low block at the edges) are all variations of {c1}, from pale tint to deep shade. Large soft key light from the upper left.',
+      anchor: { cx: 0.5, by: 0.8, h: 0.55 } },
+    { id: 'ingredient', ic: '🍊', t: '원료 스토리', u: '성분 · 원료 강조', keep: true,
+      d: '실제 원료·과일·식물을 조형적으로 배치',
+      scene: 'An art-directed ingredient still life: the product is balanced among real raw ingredients that tell its story (for a {type}: the actual fruits, botanicals, grains, flowers or materials it is made from), arranged sculpturally — stacked, perched and overlapping with a little gravity-defying tension, but never covering the label. Soft warm daylight-style key light, gentle reflection on a glossy surface, muted backdrop that lets the natural colors sing.',
+      plate: 'An empty art-directed ingredient set: a glossy surface with real raw ingredients, fruits, botanicals and flowers arranged sculpturally at the left and right edges and behind, leaving the center free. Soft warm key light, muted backdrop.',
+      anchor: { cx: 0.5, by: 0.76, h: 0.5 } },
+    { id: 'water', ic: '💧', t: '워터 리플', u: '수분 · 청량감', keep: true,
+      d: '얕은 물결·물줄기·물방울과 함께',
+      scene: 'A refreshing liquid advertising photograph: the product sits in a few millimetres of crystal-clear water on a reflective surface, with concentric ripples spreading around its base and a few fresh droplets on its body; caustic light patterns shimmer on the surface. Cool, clean palette harmonized with {c1}. Backlight plus a soft key from the front-left so the water glows.',
+      plate: 'An empty set with a few millimetres of crystal-clear water on a reflective surface, gentle concentric ripples and caustic light patterns, cool clean palette harmonized with {c1}, backlit so the water glows.',
+      anchor: { cx: 0.5, by: 0.78, h: 0.52 } },
+    { id: 'bubble', ic: '🫧', t: '버블 · 젤 구체', u: '제형 · 감각 표현', keep: true,
+      d: '투명 버블·젤리 구체가 제품을 감싸는 연출',
+      scene: 'A sensorial beauty-ad photograph: glossy translucent spheres and bubbles (like gel drops or soap bubbles) in tones of {c1} float and rest around the product at different sizes and depths, some in soft focus in the foreground. The product is tilted slightly for energy. Saturated smooth gradient background, crisp specular highlights on every sphere.',
+      plate: 'An empty set with glossy translucent spheres and bubbles in tones of {c1} at different sizes and depths around the edges, some in soft focus, a smooth saturated gradient background, crisp specular highlights; the center is left empty.',
+      anchor: { cx: 0.5, by: 0.78, h: 0.55 } },
+    { id: 'texture', ic: '🖌️', t: '텍스처 스와치', u: '제형 · 사용감', keep: false,
+      d: '제품 옆에 실제 내용물·제형을 발라 보여줌',
+      scene: 'A clean beauty-style texture photograph: the product lies at a slight angle on a smooth matte surface next to a generous, perfectly formed swatch or smear of its own contents (cream, gel, powder, liquid or the actual material it is made of), showing the real texture in sharp detail. Even soft top light, subtle shadow, neutral background that matches the product tones.',
+      plate: '', anchor: null },
+    { id: 'float', ic: '☁️', t: '공중 부양', u: 'SNS 광고 · 시선 집중', keep: false, float: true,
+      d: '하늘·파스텔 그라데이션 속에 기울어져 떠 있는 컷',
+      scene: 'A dreamy floating advertising photograph: the product floats in mid-air, tilted about 20 degrees, against a bright sky with soft white clouds (or a smooth pastel gradient harmonized with {c1}), with a soft shadow on a clean ledge far below. Crisp sunlight from the upper right, airy and weightless.',
+      plate: '', anchor: null },
+    { id: 'stack', ic: '🧱', t: '스택 · 조형', u: '브랜드 화보 · 표지', keep: false, multi: true,
+      d: '같은 제품 2~3개를 쌓거나 대각선으로 조형 배치',
+      scene: 'A sculptural brand-campaign photograph: two or three identical units of the product are stacked or balanced diagonally in an elegant, slightly gravity-defying composition, each one an exact copy of the reference with the label readable. Smooth backdrop in a tone harmonized with {c1}, crisp studio light with controlled reflections.',
+      plate: '', anchor: null },
+    { id: 'lineup', ic: '🎨', t: '라인업 반복', u: '옵션 · 컬러 구성', keep: false, multi: true,
+      d: '같은 제품을 리듬감 있게 줄지어 배치',
+      scene: 'A rhythmic line-up photograph: five to seven identical units of the product stand in a neat row with a gentle stagger in height or depth, creating a graphic repeating pattern; each unit is an exact copy of the reference. Clean light-grey seamless backdrop, soft even light, crisp reflections.',
+      plate: '', anchor: null },
+    { id: 'lab', ic: '🧪', t: '랩 · 클리닉', u: '효능 · 신뢰도', keep: true,
+      d: '유리 비커·실험 스탠드로 연구소 무드',
+      scene: 'A clinical laboratory-style product photograph: the product stands among clear laboratory glassware (beakers, flasks, a measuring cylinder) and a slim metal lab stand, on a clean white surface with a pale cool-grey background. Bright, precise, high-key lighting with glassy refractions — trustworthy, scientific, premium.',
+      plate: 'An empty clinical laboratory set: clear laboratory glassware (beakers, flasks, a measuring cylinder) and a slim metal lab stand at the left and right edges, clean white surface, pale cool-grey background, bright high-key light; the center is left empty.',
+      anchor: { cx: 0.5, by: 0.8, h: 0.55 } },
+    { id: 'noir', ic: '🖤', t: '다크 드라마', u: '프리미엄 · 남성 · 향', keep: true,
+      d: '검은 배경 + 강한 림라이트, 연기·금속 소품',
+      scene: 'A dramatic low-key advertising photograph: the product on a deep black background, sculpted by hard rim lights and one narrow top light that make its edges glow, with a wisp of smoke or a sleek metal element (a chain or a metal plate) adding tension. Rich blacks, controlled highlights, luxurious and bold.',
+      plate: 'An empty low-key set: deep black background, a dark glossy floor, a wisp of smoke and a sleek metal element at the edge, hard rim light from behind and one narrow top light; the center is left empty.',
+      anchor: { cx: 0.5, by: 0.8, h: 0.55 } },
+    { id: 'gift', ic: '🎁', t: '기프트 리본', u: '선물 · 시즌 프로모션', keep: true,
+      d: '광택 리본으로 감싼 선물 무드',
+      scene: 'A festive gift-campaign photograph: a glossy satin ribbon in a color harmonized with {c1} loops gracefully around and behind the product (never hiding the logo), on a soft tinted background, with a sense of celebration. Soft key light, bright highlights on the satin.',
+      plate: 'An empty gift-campaign set: a glossy satin ribbon in a color harmonized with {c1} curling gracefully across the edges, a soft tinted background, soft key light; the center is left empty.',
+      anchor: { cx: 0.5, by: 0.8, h: 0.55 } },
+    { id: 'kitsch', ic: '🧸', t: '키치 플랫레이', u: 'MZ 타깃 · SNS', keep: true, top: true,
+      d: '위에서 본, 소품이 흩어진 발랄한 배치',
+      scene: 'A playful top-down editorial flat lay shot from directly above: the product lies in the center, surrounded by a curated scatter of cute everyday objects its young target customer carries (accessories, charms, small toys, stationery) in a pastel palette harmonized with {c1}, on a pale gradient surface. Bright even light, crisp short shadows.',
+      plate: 'An empty top-down flat lay seen from directly above: a pale gradient surface with a curated scatter of cute everyday objects (accessories, charms, small toys, stationery) in a pastel palette harmonized with {c1} around the edges, a large clear area in the center. Bright even light.',
+      anchor: { cx: 0.5, cy: 0.5, h: 0.5 } },
+    { id: 'acrylic', ic: '🔮', t: '파스텔 반사', u: '썸네일 · 뷰티', keep: true,
+      d: '유리구슬과 반사되는 아크릴 바닥',
+      scene: 'A soft pastel beauty photograph: the product stands on a glossy reflective acrylic floor that mirrors it, with a few clear glass spheres of different sizes nearby, against a smooth pastel gradient background harmonized with {c1}. Soft, flattering light with a gentle bright fade at the bottom.',
+      plate: 'An empty pastel set: a glossy reflective acrylic floor, a few clear glass spheres of different sizes at the sides, a smooth pastel gradient background harmonized with {c1}, soft flattering light; the center is left empty.',
+      anchor: { cx: 0.5, by: 0.78, h: 0.55 } },
+  ];
+  PRO.forEach(c => { c.group = 'pro'; CONCEPTS.push(c); });
+  const PRO_SET = ['mono', 'ingredient', 'water', 'bubble', 'float', 'lab', 'noir', 'acrylic'];
+
   const SEASONS = {
     '연말·겨울': { en: 'the year-end holidays and winter', props: 'soft wool texture, a few pine sprigs, warm fairy-light bokeh, subtle ribbon' },
     '봄': { en: 'spring', props: 'fresh blossoms, soft pastel light, light fabric' },
@@ -82,6 +149,7 @@
 
   /* ---------------- 상태 ---------------- */
   const S = {
+    styleRefs: [],          // 스타일 참고 이미지(dataURL, 최대 2장)
     cutouts: [],            // { id, src(dataURL 원본 다듬음), ref(API용 축소본), w, h, transparent }
     concepts: new Set(WADIZ_SET),
     season: '연말·겨울',
@@ -106,19 +174,27 @@
   function fill(tpl, b) {
     return tpl.replace(/\{(\w+)\}/g, (_, k) => (b[k] || (k === 'size' ? 'its real size' : k === 'benefit' ? 'its key quality' : '')));
   }
-  const AVOID = 'no other products, no duplicate copies of the product, no invented logos or brand names, no changed or misspelled label text, no added text, captions or watermarks, nothing floating in the air, no distorted proportions or melted edges, no extra fingers, no cluttered props, no fake glow or lens flare';
+  const AVOID_PARTS = ['no other products', 'no duplicate copies of the product', 'no invented logos or brand names', 'no changed or misspelled label text', 'no added text, captions or watermarks', 'nothing floating in the air', 'no distorted proportions or melted edges', 'no extra fingers', 'no cluttered props', 'no fake glow or lens flare', 'no plastic CGI look'];
+  function avoidFor(c) {
+    return AVOID_PARTS.filter(a => !(c.multi && a.includes('duplicate')) && !(c.multi && a === 'no other products') && !((c.float || c.id === 'bubble') && a.includes('floating'))).join(', ');
+  }
+  const AVOID = avoidFor({});
+  // 전문 광고 스튜디오 수준의 촬영·리터칭 사양 (모든 컷 공통)
+  const PRO_SPEC = 'Shot like a top-tier Korean commercial product studio: medium-format digital camera, 100–120mm lens, f/8–f/11 so the whole product is edge-to-edge sharp, studio strobes with large softboxes and strip lights, controlled specular highlights running cleanly along the product edges, deliberate color harmony between product and set. High-end retouching: spotless dust-free surfaces, perfectly straight label, colors matched exactly to the reference, subtle dodge-and-burn for shape, smooth gradients without banding, a polished commercial color grade.';
 
   function aiPrompt(c, b, extra) {
     const n = S.cutouts.length;
     const lines = [
-      `ROLE & INTENT: You are a senior commercial product photographer and art director. Create one photorealistic image for a Korean crowdfunding (Wadiz) product detail page. This image is the "${c.t}" shot, used for: ${c.u}. The single message it must deliver: ${b.benefit || 'the product looks desirable, trustworthy and premium'}. Target customer: ${b.target}.`,
-      `PRODUCT: ${b.name ? `"${b.name}", ` : ''}a ${b.type}${b.size ? `, real size ${b.size}` : ''}. The ${n > 1 ? `${n} reference images all show the SAME single product from different angles` : 'reference image shows the product'}.`,
-      `IDENTITY LOCK (most important): Reproduce the product from the reference exactly — same shape, proportions, colors, materials, finish, logo, label layout and every letter of printed text. Do not redesign, simplify, recolor or re-letter anything. Show exactly one product unless the concept says otherwise. Keep its true real-world scale against any surrounding object.`,
+      `ROLE & INTENT: You are a senior commercial product photographer and art director. Create one photorealistic image ${c.group === 'pro' ? 'that works as an advertising-campaign key visual and on a Korean crowdfunding (Wadiz) product detail page' : 'for a Korean crowdfunding (Wadiz) product detail page'}. This image is the "${c.t}" shot, used for: ${c.u}. The single message it must deliver: ${b.benefit || 'the product looks desirable, trustworthy and premium'}.${b.target && b.target !== 'the target customer' ? ` Target customer: ${b.target}.` : ''}`,
+      `PRODUCT: ${b.name ? `"${b.name}", ` : ''}a ${b.type}${b.size ? `, real size ${b.size}` : ''}. The first ${n > 1 ? `${n} reference images all show the SAME single product from different angles` : 'reference image shows the product'}.`,
+      ...(S.styleRefs.length ? [`STYLE REFERENCE: the last ${S.styleRefs.length} attached image(s) are style references only. Match their lighting, color palette, set design, props style, camera angle and overall polish. Never copy their products, brand names, logos, text or people.`] : []),
+      `IDENTITY LOCK (most important): Reproduce the product from the reference exactly — same shape, proportions, colors, materials, finish, logo, label layout and every letter of printed text. Do not redesign, simplify, recolor or re-letter anything. ${c.multi ? 'Every unit in the scene is an identical copy of this one product.' : 'Show exactly one product.'} Keep its true real-world scale against any surrounding object.`,
       `SCENE: ${fill(c.scene, b)}${extra ? ` Additional direction: ${extra}.` : ''}`,
-      `MOOD & COLOR: ${b.mood}. Use the brand colors ${b.c1} and ${b.c2} only as quiet accents in the set; the product stays the hero.`,
+      `MOOD & COLOR: ${b.mood}. ${c.group === 'pro' ? `Build the set palette as described in SCENE around ${b.c1}${b.c2 ? ` with ${b.c2} as a secondary tone` : ''}; the product stays the hero and keeps its own exact colors.` : `Use the brand colors ${b.c1} and ${b.c2} only as quiet accents in the set; the product stays the hero.`}`,
       `COMPOSITION: one clear focal point (the product), clean visual hierarchy, intentional spacing and negative space, art-directed and balanced — like a premium brand campaign, not a template.${el('copySpace').checked && !c.top ? ' Keep the top quarter of the frame calm and uncluttered so a headline can be placed there later (do not write any text).' : ''}`,
       `REALISM: physically correct contact shadow where the product touches the surface, believable reflections on glossy parts, natural light falloff, the product in tack-sharp focus.`,
-      `AVOID: ${AVOID}${b.avoid ? `, ${b.avoid}` : ''}.`,
+      `PHOTOGRAPHY & RETOUCH: ${PRO_SPEC}`,
+      `AVOID: ${avoidFor(c)}${b.avoid ? `, ${b.avoid}` : ''}.`,
       `OUTPUT: a photorealistic commercial photograph, aspect ratio ${S.aspect}, no text anywhere.`,
     ];
     return lines.join('\n');
@@ -133,6 +209,8 @@
       `SCENE: ${fill(c.plate, b)}`,
       `${where}. Match the camera to a straight-on, front-facing packshot${c.top ? ' (top-down)' : ' (slightly above eye level)'} so the composited product looks natural. Keep the main light coming from the upper left.`,
       `MOOD & COLOR: ${b.mood}. Brand colors ${b.c1} and ${b.c2} as quiet accents.${el('copySpace').checked && !c.top ? ' Keep the top quarter calm and empty for a headline.' : ''}`,
+      ...(S.styleRefs.length ? [`STYLE REFERENCE: the attached image(s) are style references only. Match their lighting, palette, set design and polish, but leave the product area empty and never copy their products, logos, text or people.`] : []),
+      `PHOTOGRAPHY: ${PRO_SPEC}`,
       `AVOID: any product, bottle, box, packaging, device or object in the empty area, any text, logos or watermarks, clutter.`,
       `OUTPUT: photorealistic, aspect ratio ${S.aspect}.`,
     ].join('\n');
@@ -180,12 +258,12 @@
       const keepMode = job.mode === 'keep' && job.c.keep;
       if (keepMode) {
         job.prompt = platePrompt(job.c, b);
-        let plate = await StudioAPI.geminiImage(job.prompt, [], opts);
+        let plate = await StudioAPI.geminiImage(job.prompt, S.styleRefs.slice(), opts);
         if (!plate) { plate = demoPlate(job.c, b); job.demo = true; }
         job.result = await composite(plate, job.c);
       } else {
         job.prompt = aiPrompt(job.c, b, job.extra);
-        const refs = S.cutouts.map(x => x.ref);
+        const refs = [...S.cutouts.map(x => x.ref), ...S.styleRefs];
         let img = await StudioAPI.geminiImage(job.prompt, refs, opts);
         if (!img) { img = await composite(demoPlate(job.c, b), job.c.anchor ? job.c : { ...job.c, anchor: { cx: 0.5, by: 0.78, h: 0.5 } }); job.demo = true; }
         job.result = img;
@@ -348,7 +426,14 @@
   }
   function renderConcepts() {
     const g = el('conceptGrid'); g.innerHTML = '';
+    let lastGroup = null;
     CONCEPTS.forEach(c => {
+      const grp = c.group || 'base';
+      if (grp !== lastGroup) {
+        const h = document.createElement('div'); h.className = 'nk-cg-h';
+        h.innerHTML = grp === 'pro' ? '<b>광고 화보 스타일</b> 전문 스튜디오 제품 화보에서 자주 쓰는 연출 13종' : '<b>상세페이지 기본</b> 와디즈 상세페이지 흐름에 맞춘 10종';
+        g.appendChild(h); lastGroup = grp;
+      }
       const b = document.createElement('div');
       const dis = S.mode === 'keep' && !c.keep;
       b.className = 'nk-cc' + (S.concepts.has(c.id) ? ' on' : '') + (dis ? ' disabled' : '');
@@ -360,6 +445,14 @@
       g.appendChild(b);
     });
     el('conceptCount').textContent = `${S.concepts.size}개 선택`;
+  }
+  function renderStyleRefs() {
+    const box = el('styleThumbs'); box.innerHTML = '';
+    S.styleRefs.forEach((src, i) => {
+      const d = document.createElement('div'); d.innerHTML = `<img src="${src}" alt=""><button type="button" title="빼기">×</button>`;
+      d.querySelector('button').onclick = () => { S.styleRefs.splice(i, 1); renderStyleRefs(); };
+      box.appendChild(d);
+    });
   }
   function updateGenInfo() {
     const n = selectedConcepts().length * S.variants;
@@ -413,6 +506,15 @@
     bindSeg('sizeSeg', 'size', s => { S.size = s; });
     bindSeg('varSeg', 'v', n => { S.variants = parseInt(n, 10); });
     el('cWadiz').onclick = () => { S.concepts = new Set(WADIZ_SET); renderConcepts(); updateGenInfo(); };
+    el('btnStyleRef').onclick = () => el('styleInput').click();
+    el('styleInput').onchange = async e => {
+      for (const f of [...e.target.files].filter(f => /^image\//.test(f.type))) {
+        if (S.styleRefs.length >= 2) { toast('스타일 참고 이미지는 2장까지예요'); break; }
+        S.styleRefs.push(await VM.shrink(await fileToDataURL(f), 1536));
+      }
+      e.target.value = ''; renderStyleRefs();
+    };
+    el('cPro').onclick = () => { S.concepts = new Set(PRO_SET); renderConcepts(); updateGenInfo(); };
     el('cAll').onclick = () => { S.concepts = new Set(CONCEPTS.map(c => c.id)); renderConcepts(); updateGenInfo(); };
     el('cNone').onclick = () => { S.concepts.clear(); renderConcepts(); updateGenInfo(); };
     el('customConcept').oninput = updateGenInfo;

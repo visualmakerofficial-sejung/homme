@@ -105,3 +105,13 @@
   .nk-brief, .nk-opts, .nk-compare { grid-template-columns: 1fr; }
   .nk-wide { grid-column: auto; }
 }
+
+/* 컨셉 그룹 · 스타일 참고 */
+.nk-cg-h { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink3); padding: 6px 2px 0; }
+.nk-cg-h b { color: var(--ink); font-size: 12.5px; margin-right: 6px; }
+.nk-style-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.nk-style-thumbs { display: flex; gap: 6px; }
+.nk-style-thumbs div { position: relative; width: 58px; height: 72px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.nk-style-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.nk-style-thumbs button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: none; background: rgba(34,28,25,.7); color: #fff; font-size: 11px; cursor: pointer; line-height: 1; }
+.nk-style-s { font-size: 11px; color: var(--ink3); font-weight: 400; margin-top: 5px; line-height: 1.5; }

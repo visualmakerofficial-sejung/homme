@@ -92,6 +92,7 @@
       `SHOT: ${shot.key(m)}${row.note ? ` Extra direction: ${row.note}.` : ''}`,
       `MOOD: ${MOOD_EN[b.mood] || b.mood}. Use the brand colors ${b.c1} and ${b.c2} subtly in the set and light, never repaint the product.`,
       `FRAME: ${S.aspect} cinematic frame, product sharp with clean edges, realistic contact shadows, physically plausible light, full-frame camera look with a fitting prime or macro lens.`,
+      'PHOTOGRAPHY & RETOUCH: like a top-tier Korean commercial product studio — medium-format look, studio strobes with softboxes and strip lights, clean specular highlights along the edges, spotless retouching, label perfectly straight, colors matched to the reference, polished commercial grade.',
       'AVOID: hands, people, extra logos, watermarks, captions, text overlays, CGI look, plastic sheen, warped label, cluttered background.',
     ].join('\n');
   }
