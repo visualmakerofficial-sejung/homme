@@ -253,7 +253,8 @@
   async function runJob(job) {
     const b = brief();
     job.status = 'run'; job.err = ''; renderCard(job);
-    const opts = { aspect: S.aspect, size: job.size, model: el('modelSel').value };
+    const t0 = Date.now(); job.meta = null;
+    const opts = { aspect: S.aspect, size: job.size, model: el('modelSel').value, onMeta: m => { job.meta = { model: m.model, usage: m.usage }; } };
     try {
       const keepMode = job.mode === 'keep' && job.c.keep;
       if (keepMode) {
@@ -268,6 +269,9 @@
         if (!img) { img = await composite(demoPlate(job.c, b), job.c.anchor ? job.c : { ...job.c, anchor: { cx: 0.5, by: 0.78, h: 0.5 } }); job.demo = true; }
         job.result = img;
       }
+      const im = await loadImg(job.result);
+      job.info = `${im.width}×${im.height}px · ${((Date.now() - t0) / 1000).toFixed(1)}초${job.meta && job.meta.model ? ' · ' + job.meta.model : ''}`;
+      if (job.meta && job.meta.usage) console.log('[usage]', JSON.stringify(job.meta.usage));
       job.status = 'done';
     } catch (e) {
       job.status = 'err'; job.err = e.message || String(e);
@@ -323,7 +327,7 @@
       <div class="nk-card-img" data-act="view">${img}
         <span class="nk-card-badge${j.demo ? ' demo' : ''}">${j.demo ? 'DEMO' : modeTag} · ${j.size}</span></div>
       <div class="nk-card-body">
-        <div><div class="nk-card-t">${j.c.ic} ${j.c.t}${S.variants > 1 || j.variant > 1 ? ` #${j.variant}` : ''}</div><div class="nk-card-u">${j.c.u}</div></div>
+        <div><div class="nk-card-t">${j.c.ic} ${j.c.t}${S.variants > 1 || j.variant > 1 ? ` #${j.variant}` : ''}</div><div class="nk-card-u">${j.c.u}</div>${j.status === 'done' ? `<div class="nk-card-u" title="${j.meta && j.meta.usage ? escapeHtml(JSON.stringify(j.meta.usage)) : ''}">${escapeHtml(j.info || '')}</div>` : ''}</div>
         ${j.status === 'err' ? `<div class="nk-card-err">${escapeHtml(j.err)}</div>` : ''}
         ${j.status === 'done' ? `<div class="nk-qa">
           <label><input type="checkbox" data-qa="shape" ${j.qa.shape ? 'checked' : ''}>모양</label>
@@ -520,6 +524,12 @@
   function init() {
     const dz = el('dropZone'), fi = el('fileInput');
     dz.onclick = () => fi.click();
+    el('btnSample').onclick = async e => {
+      e.stopPropagation(); el('btnSample').disabled = true;
+      try { const r = await fetch('sample/cup.jpg'); if (!r.ok) throw new Error(r.status); addFiles([new File([await r.blob()], '예시_커피잔.jpg', { type: 'image/jpeg' })]); }
+      catch (err) { toast('예시 사진을 못 불러왔어요 (' + err.message + ')'); }
+      el('btnSample').disabled = false;
+    };
     dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') fi.click(); };
     fi.onchange = () => { addFiles(fi.files); fi.value = ''; };
     dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };

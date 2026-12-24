@@ -160,7 +160,9 @@ const StudioAPI = (() => {
         body: JSON.stringify({ prompt, productImages: images, aspect, imageSize: size, model: opts.model || '', background: opts.background || '' }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `서버 ${r.status}`);
-      return (await r.json()).image;
+      const j = await r.json();
+      if (opts.onMeta) opts.onMeta(j);
+      return j.image;
     }
     const s = getSettings();
     if (!s.geminiKey || sandboxed()) return null;

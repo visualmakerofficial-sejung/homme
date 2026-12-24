@@ -153,9 +153,9 @@ async function v2GenerateContent(model, prompt, images, aspect, size) {
   let r = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig } }) });
   if (r.status === 400) r = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'] } }) });
   if (!r.ok) { const t = await r.text().catch(() => ''); const e = new Error(`Gemini ${r.status}: ${t.slice(0, 300)}`); e.status = 502; e.skip = r.status === 404 || r.status === 400; throw e; }
-  const blk = findImageBlock(await r.json());
+  const j = await r.json(), blk = findImageBlock(j);
   if (!blk) { const e = new Error('Gemini: 이미지가 반환되지 않음'); e.status = 502; throw e; }
-  return { image: `data:${blk.mime};base64,${blk.data}` };
+  return { image: `data:${blk.mime};base64,${blk.data}`, model, usage: j.usageMetadata || null };
 }
 async function v2Interactions(model, prompt, images, aspect, size, background) {
   const input = [{ type: 'text', text: prompt }];
@@ -172,9 +172,9 @@ async function v2Interactions(model, prompt, images, aspect, size, background) {
     if (r.status === 404 || r.status === 400) return v2GenerateContent(model, prompt, images, aspect, size);
     const e = new Error(`Gemini ${r.status}: ${t.slice(0, 300)}`); e.status = 502; throw e;
   }
-  const blk = findImageBlock(await r.json());
+  const j = await r.json(), blk = findImageBlock(j);
   if (!blk) { const e = new Error('Gemini: 이미지가 반환되지 않음 (안전 필터 또는 프롬프트 문제)'); e.status = 502; throw e; }
-  return { image: `data:${blk.mime};base64,${blk.data}` };
+  return { image: `data:${blk.mime};base64,${blk.data}`, model, usage: j.usage || null };
 }
 async function generatePhotoV2({ prompt, productImages, aspect, imageSize, model, background }) {
   if (!CFG.geminiKey) { const e = new Error('GEMINI_API_KEY 미설정'); e.status = 400; throw e; }
@@ -183,10 +183,13 @@ async function generatePhotoV2({ prompt, productImages, aspect, imageSize, model
   const models = [model, ...V2_MODELS].filter((v, i, a) => v && a.indexOf(v) === i);
   let lastErr = '';
   for (const m of models) {
+    const t0 = Date.now();
     try {
-      return /2\.5-flash-image|2\.0-flash/.test(m)
+      const out = /2\.5-flash-image|2\.0-flash/.test(m)
         ? await v2GenerateContent(m, prompt, productImages, ar, null)
         : await v2Interactions(m, prompt, productImages, ar, size, background);
+      console.log(`[photo] ${m} ${size} ${ar} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+      return { ...out, model: out.model || m, ms: Date.now() - t0 };   // 실제로 쓴 모델·걸린 시간·토큰
     } catch (e) { lastErr = e.message; if (e.skip) continue; throw e; }
   }
   const e = new Error(lastErr || '사용 가능한 이미지 생성 모델 없음'); e.status = 502; throw e;
@@ -555,7 +558,7 @@ const server = http.createServer(async (req, res) => {
     try {
       if (u.pathname === '/api/config' && req.method === 'GET') {
         return sendJson(res, 200, {
-          gemini: !!CFG.geminiKey, geminiModel: CFG.geminiModel,
+          version: '2026-12-24b', gemini: !!CFG.geminiKey, geminiModel: CFG.geminiModel,
           video: { enabled: videoEnabled(), provider: CFG.videoProvider || null },
           video2: { omni: !!CFG.geminiKey, seedance: !!CFG.falKey, ffmpeg: HAS_FFMPEG },
         });
