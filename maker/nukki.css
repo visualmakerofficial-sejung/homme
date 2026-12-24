@@ -1,0 +1,117 @@
+/* ============ 누끼 컨셉 연출 — studio.css 위에 덧붙임 ============ */
+.nk { max-width: 1080px; }
+.nk-checker {
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #eee5e0 25%, transparent 25%), linear-gradient(-45deg, #eee5e0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #eee5e0 75%), linear-gradient(-45deg, transparent 75%, #eee5e0 75%);
+  background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* 누끼 목록 */
+.nk-cutouts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.nk-cut { position: relative; width: 150px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.nk-cut.main { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.nk-cut-img { height: 150px; display: flex; align-items: center; justify-content: center; }
+.nk-cut-img img { max-width: 90%; max-height: 90%; object-fit: contain; }
+.nk-cut-meta { font-size: 10.5px; color: var(--ink3); padding: 6px 8px; line-height: 1.4; border-top: 1px solid var(--line); }
+.nk-cut-meta b { color: var(--ink2); }
+.nk-cut-meta .warn { color: var(--amber); font-weight: 700; }
+.nk-cut-meta .ok { color: var(--green); font-weight: 700; }
+.nk-cut-x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: none; background: rgba(34,28,25,.7); color: #fff; cursor: pointer; font-size: 13px; line-height: 1; }
+.nk-cut-tag { position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 800; color: #fff; background: var(--accent); padding: 2px 7px; border-radius: 999px; }
+.nk-cut-fix { display: block; width: 100%; border: none; border-top: 1px solid var(--line); background: var(--panel2); font-family: inherit; font-size: 11px; font-weight: 700; color: var(--accent2); padding: 6px; cursor: pointer; }
+
+/* 브리프 폼 */
+.nk-brief { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.nk-f { display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--ink2); min-width: 0; }
+.nk-wide { grid-column: span 2; }
+.nk-f input:not([type=color]):not([type=checkbox]), .nk-f select, .nk-sel {
+  font-family: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line2);
+  border-radius: 9px; padding: 9px 11px; outline: none; width: 100%;
+}
+.nk-f input:focus, .nk-f select:focus, .nk-sel:focus { border-color: var(--accent); }
+.nk-colors { display: flex; align-items: center; gap: 8px; }
+.nk-colors input[type=color] { width: 40px; height: 36px; border: 1px solid var(--line2); border-radius: 8px; padding: 2px; background: var(--bg); cursor: pointer; }
+.nk-custom { margin-top: 12px; display: grid; grid-template-columns: 1fr; }
+.nk-custom .nk-wide { grid-column: auto; }
+
+/* 컨셉 카드 */
+.nk-cnt { font-size: 12px; color: var(--accent2); font-weight: 800; margin-left: 4px; }
+.nk-concepts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.nk-cc { position: relative; text-align: left; font-family: inherit; background: var(--panel); border: 1.5px solid var(--line); border-radius: 13px; padding: 12px 12px 11px; cursor: pointer; transition: .15s; }
+.nk-cc:hover { border-color: var(--line2); transform: translateY(-1px); }
+.nk-cc.on { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-soft), var(--panel) 70%); }
+.nk-cc-ic { font-size: 22px; }
+.nk-cc-t { font-size: 13px; font-weight: 800; color: var(--ink); margin-top: 6px; }
+.nk-cc-u { font-size: 10.5px; font-weight: 700; color: var(--accent2); margin-top: 3px; }
+.nk-cc-d { font-size: 10.5px; color: var(--ink3); margin-top: 5px; line-height: 1.45; word-break: keep-all; }
+.nk-cc-ck { position: absolute; top: 10px; right: 10px; width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--line2); display: flex; align-items: center; justify-content: center; font-size: 11px; color: #fff; }
+.nk-cc.on .nk-cc-ck { background: var(--accent); border-color: var(--accent); }
+.nk-cc.disabled { opacity: .45; }
+.nk-cc select { margin-top: 7px; font-family: inherit; font-size: 11px; border: 1px solid var(--line2); border-radius: 7px; padding: 3px 5px; background: var(--bg); color: var(--ink); }
+
+/* 출력 설정 */
+.nk-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.nk-opt-t { font-size: 12px; font-weight: 800; color: var(--ink2); margin-bottom: 8px; }
+.nk-opt-s { font-size: 11px; color: var(--ink3); margin-top: 7px; line-height: 1.5; word-break: keep-all; }
+.nk-opts .seg { flex-wrap: wrap; }
+.nk-check { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink2); cursor: pointer; }
+.nk-check input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+/* 결과 */
+.nk-res-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.nk-res-head .result-label { margin-bottom: 0; }
+.nk-res-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nk-qa-guide { font-size: 11.5px; color: var(--ink2); background: var(--accent-soft); border-radius: 10px; padding: 9px 12px; margin-bottom: 14px; line-height: 1.55; }
+.nk-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.nk-card { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; overflow: hidden; display: flex; flex-direction: column; }
+.nk-card.passed { border-color: var(--green); box-shadow: 0 0 0 2px rgba(46,158,107,.15); }
+.nk-card-img { position: relative; background: var(--panel2); cursor: zoom-in; }
+.nk-card-img img { display: block; width: 100%; height: auto; }
+.nk-card-img .nk-ph { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: var(--ink3); font-size: 12px; }
+.nk-card-badge { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800; color: #fff; background: rgba(34,28,25,.72); padding: 3px 8px; border-radius: 999px; }
+.nk-card-badge.demo { background: var(--amber); }
+.nk-card-body { padding: 10px 11px 11px; display: flex; flex-direction: column; gap: 8px; }
+.nk-card-t { font-size: 12.5px; font-weight: 800; }
+.nk-card-u { font-size: 10.5px; color: var(--accent2); font-weight: 700; }
+.nk-card-err { font-size: 11px; color: var(--red); line-height: 1.45; word-break: break-all; }
+.nk-qa { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--ink2); }
+.nk-qa label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.nk-qa input { accent-color: var(--green); }
+.nk-card-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.nk-btn { font-family: inherit; font-size: 11px; font-weight: 700; color: var(--ink); background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; padding: 5px 8px; cursor: pointer; text-decoration: none; }
+.nk-btn:hover { border-color: var(--accent); color: var(--accent2); }
+.nk-btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+.nk-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line2); border-top-color: var(--accent); animation: nkspin .9s linear infinite; }
+@keyframes nkspin { to { transform: rotate(360deg); } }
+
+/* 모달 */
+.nk-modal-p { font-size: 12.5px; color: var(--ink2); line-height: 1.6; margin-bottom: 14px; word-break: keep-all; }
+.nk-modal-acts { display: flex; gap: 8px; margin-top: 14px; }
+.modal.nk-view { max-width: 1000px; width: 94vw; }
+.nk-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 4px 18px 18px; }
+.nk-cmp-k { font-size: 12px; font-weight: 800; color: var(--ink2); margin-bottom: 6px; }
+.nk-cmp-img { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; max-height: 72vh; background: var(--panel2); }
+.nk-cmp-img img { max-width: 100%; max-height: 72vh; object-fit: contain; display: block; }
+
+@media (max-width: 900px) {
+  .nk-concepts { grid-template-columns: repeat(3, 1fr); }
+  .nk-gallery { grid-template-columns: repeat(2, 1fr); }
+  .nk-brief, .nk-opts { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .nk-concepts { grid-template-columns: 1fr 1fr; }
+  .nk-brief, .nk-opts, .nk-compare { grid-template-columns: 1fr; }
+  .nk-wide { grid-column: auto; }
+}
+
+/* 컨셉 그룹 · 스타일 참고 */
+.nk-cg-h { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink3); padding: 6px 2px 0; }
+.nk-cg-h b { color: var(--ink); font-size: 12.5px; margin-right: 6px; }
+.nk-style-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.nk-style-thumbs { display: flex; gap: 6px; }
+.nk-style-thumbs div { position: relative; width: 58px; height: 72px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.nk-style-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.nk-style-thumbs button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: none; background: rgba(34,28,25,.7); color: #fff; font-size: 11px; cursor: pointer; line-height: 1; }
+.nk-style-s { font-size: 11px; color: var(--ink3); font-weight: 400; margin-top: 5px; line-height: 1.5; }
