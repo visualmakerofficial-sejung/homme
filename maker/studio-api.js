@@ -36,7 +36,7 @@ const StudioAPI = (() => {
       const r = await fetch('/api/config', { cache: 'no-store' });
       if (r.ok) {
         const j = await r.json();
-        server = { available: true, gemini: !!j.gemini, video: j.video || { enabled: false, provider: null }, video2: j.video2 || { omni: false, seedance: false, ffmpeg: false } };
+        server = { available: true, review: !!j.review, gemini: !!j.gemini, video: j.video || { enabled: false, provider: null }, video2: j.video2 || { omni: false, seedance: false, ffmpeg: false } };
       }
     } catch (e) { /* 서버 없음 */ }
     return server;
@@ -325,6 +325,15 @@ const StudioAPI = (() => {
 - mood: 다음 중 하나만 그대로: 미니멀 프리미엄 / 따뜻한 내추럴 / 모던 시크 / 밝고 경쾌한 / 럭셔리 하이엔드 / 테크·미래적 / 귀엽고 친근한
 - target: 이 제품의 주 타깃 한국어 짧은 구 (예: 출퇴근하는 30대 직장인)
 - avoid: 연출에서 피할 것 한국어 짧은 구 1~2개 (제품 특성상 오해를 부르거나 어울리지 않는 연출)`;
+  // 결과 이미지 채점 (서버 연결 시에만)
+  const canReview = () => server.available && server.gemini && !!server.review;
+  async function reviewImage(product, result, info) {
+    const [p, r] = await Promise.all([product, result].map(async s => fileURL(await jpegBlob(s))));
+    const res = await fetch('/api/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product: p, result: r, ...info }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || `서버 ${res.status}`);
+    return j;
+  }
   const CLAUDE_ERR = {
     not_granted: 'Claude 사용을 허용해야 사진을 분석할 수 있어요. 페이지를 새로고침하고 허용을 눌러주세요',
     sampling_disabled: '이 계정에서는 페이지 안의 Claude 기능이 꺼져 있어요',
@@ -815,7 +824,7 @@ const StudioAPI = (() => {
   function nextFrame() { return new Promise(r => requestAnimationFrame(() => r())); }
 
   return {
-    getSettings, saveSettings, sandboxed, hasGemini, hasGrok,
+    getSettings, saveSettings, sandboxed, canReview, reviewImage, hasGemini, hasGrok,
     geminiPhoto, geminiImage, grokVideo, analyzeProduct, hasVideo2, video2Start, video2Status, video2FileUrl, assemble,
     init, getServer,
   };
