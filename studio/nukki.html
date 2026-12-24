@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VISUAL MAKER STUDIO — 누끼 컨셉 연출</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="nukki.css">
+</head>
+<body>
+<div class="stu nk">
+  <!-- ============ 상단바 ============ -->
+  <header class="stu-top">
+    <div class="stu-brand">
+      <h1>VISUAL MAKER <span class="stu-badge">누끼 연출</span></h1>
+      <p>누끼 이미지 <b>한 장</b>으로 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 한 번에. 컷마다 원본과 비교해 검수하고, 통과한 컷만 고화질로 내려받으세요.</p>
+    </div>
+    <div class="stu-top-actions">
+      <button class="tbtn" id="btnSettings">🔑 API 연결</button>
+      <a class="tbtn ghost" href="video.html">🎬 제품 영상</a>
+      <a class="tbtn ghost" href="studio.html">← 스튜디오</a>
+    </div>
+  </header>
+
+  <div class="conn-banner" id="connBanner"></div>
+
+  <!-- ============ 1. 누끼 업로드 ============ -->
+  <section class="step">
+    <div class="step-head">
+      <div class="step-t"><span class="step-n">1</span><span class="step-dot">·</span> 누끼 이미지 업로드</div>
+      <div class="step-hint">투명 배경 PNG · 긴 변 2000px 이상 권장 · 다른 각도 사진은 최대 4장까지</div>
+    </div>
+    <div class="drop" id="dropZone" tabindex="0">
+      <input type="file" id="fileInput" accept="image/*" multiple hidden>
+      <div class="drop-inner">
+        <div class="drop-ic">🪄</div>
+        <div class="drop-t">여기로 <b>누끼 이미지</b>를 끌어다 놓거나 눌러서 선택하세요</div>
+        <div class="drop-s">첫 번째 이미지가 대표 누끼가 됩니다 · JPG·PNG·WEBP · 최대 15MB</div>
+        <div class="drop-paste">📋 캡처 후 이 화면에서 <b>Ctrl+V</b> 로 붙여넣기도 됩니다</div>
+      </div>
+    </div>
+    <div class="nk-cutouts" id="cutouts"></div>
+  </section>
+
+  <!-- ============ 2. 제품 브리프 ============ -->
+  <section class="step">
+    <div class="step-head">
+      <div class="step-t"><span class="step-n">2</span><span class="step-dot">·</span> 제품 브리프</div>
+      <button type="button" class="link-btn" id="btnAutoFill">🧠 이미지로 자동 채우기</button>
+    </div>
+    <div class="nk-brief">
+      <label class="nk-f">제품명<input id="bName" placeholder="예: 비쥬얼 텀블러 500"></label>
+      <label class="nk-f">제품 종류<input id="bType" placeholder="예: 스테인리스 텀블러, 앰플, 무선 이어폰"></label>
+      <label class="nk-f nk-wide">가장 큰 장점 (하나만)<input id="bBenefit" placeholder="예: 24시간 보냉 · 한 손에 쏙 들어오는 슬림 바디"></label>
+      <label class="nk-f">주 타깃<input id="bTarget" placeholder="예: 출퇴근하는 30대 직장인"></label>
+      <label class="nk-f">실제 크기<input id="bSize" placeholder="예: 높이 22cm · 지름 7cm"></label>
+      <label class="nk-f">무드
+        <select id="bMood">
+          <option>미니멀 프리미엄</option><option>따뜻한 내추럴</option><option>모던 시크</option>
+          <option>밝고 경쾌한</option><option>럭셔리 하이엔드</option><option>테크·미래적</option><option>귀엽고 친근한</option>
+        </select>
+      </label>
+      <label class="nk-f">브랜드 컬러
+        <div class="nk-colors"><input type="color" id="bColor1" value="#e8553a"><input type="color" id="bColor2" value="#f4ede9"><button type="button" class="mini-link" id="btnPickColor">누끼에서 추출</button></div>
+      </label>
+      <label class="nk-f nk-wide">피할 것 (추가)<input id="bAvoid" placeholder="예: 물방울 연출 금지, 꽃 소품 금지"></label>
+    </div>
+  </section>
+
+  <!-- ============ 3. 컨셉 선택 ============ -->
+  <section class="step">
+    <div class="step-head">
+      <div class="step-t"><span class="step-n">3</span><span class="step-dot">·</span> 컨셉 선택 <span class="nk-cnt" id="conceptCount"></span></div>
+      <div class="concepts-quick">
+        <button type="button" class="mini-link" id="cWadiz">와디즈 추천 8종</button>
+        <button type="button" class="mini-link" id="cPro">광고 화보 추천 8종</button>
+        <button type="button" class="mini-link" id="cAll">전체</button>
+        <button type="button" class="mini-link" id="cNone">해제</button>
+      </div>
+    </div>
+    <div class="nk-concepts" id="conceptGrid"></div>
+    <div class="nk-custom">
+      <label class="nk-f nk-wide">직접 컨셉 추가 (선택)<input id="customConcept" placeholder="예: 캠핑장 우드 테이블 위, 해질녘 랜턴 불빛"></label>
+      <div class="nk-f nk-wide nk-style">스타일 참고 이미지 (선택 · 최대 2장)
+        <div class="nk-style-row"><button type="button" class="mini-link" id="btnStyleRef">🖼️ 참고 이미지 넣기</button><input type="file" id="styleInput" accept="image/*" multiple hidden><div class="nk-style-thumbs" id="styleThumbs"></div></div>
+        <div class="nk-style-s">이런 느낌으로 만들고 싶은 광고 사진을 넣으면 조명·색감·세트 느낌만 따라 해요. 참고 사진 속 제품·로고·글자·인물은 가져오지 않아요.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. 출력 설정 ============ -->
+  <section class="step">
+    <div class="step-head">
+      <div class="step-t"><span class="step-n">4</span><span class="step-dot">·</span> 출력 설정</div>
+    </div>
+    <div class="nk-opts">
+      <div class="nk-opt">
+        <div class="nk-opt-t">생성 방식</div>
+        <div class="seg" id="modeSeg">
+          <button type="button" class="seg-btn on" data-mode="ai">🎨 AI 연출 (자연스러움)</button>
+          <button type="button" class="seg-btn" data-mode="keep">🔒 라벨 보존 (실제 누끼 합성)</button>
+        </div>
+        <div class="nk-opt-s" id="modeNote"></div>
+      </div>
+      <div class="nk-opt">
+        <div class="nk-opt-t">비율</div>
+        <div class="seg" id="arSeg">
+          <button type="button" class="seg-btn on" data-ar="4:5">4:5 와디즈</button>
+          <button type="button" class="seg-btn" data-ar="1:1">1:1 썸네일</button>
+          <button type="button" class="seg-btn" data-ar="3:4">3:4</button>
+          <button type="button" class="seg-btn" data-ar="9:16">9:16 릴스</button>
+          <button type="button" class="seg-btn" data-ar="16:9">16:9 배너</button>
+        </div>
+      </div>
+      <div class="nk-opt">
+        <div class="nk-opt-t">해상도</div>
+        <div class="seg" id="sizeSeg">
+          <button type="button" class="seg-btn" data-size="1K">1K 시안</button>
+          <button type="button" class="seg-btn on" data-size="2K">2K 기본</button>
+          <button type="button" class="seg-btn" data-size="4K">4K 인쇄·확대</button>
+        </div>
+      </div>
+      <div class="nk-opt">
+        <div class="nk-opt-t">이미지 모델</div>
+        <select id="modelSel" class="nk-sel">
+          <option value="gemini-nano-banana-3">Nano Banana 3 (추천 · 최신)</option>
+          <option value="gemini-3-pro-image">Nano Banana Pro (라벨 글자·디테일)</option>
+          <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (빠르고 저렴)</option>
+          <option value="gemini-2.5-flash-image">Nano Banana 구형 (기존 스튜디오와 같음)</option>
+        </select>
+      </div>
+      <div class="nk-opt">
+        <div class="nk-opt-t">컷당 시안 수</div>
+        <div class="seg" id="varSeg">
+          <button type="button" class="seg-btn on" data-v="1">1장</button>
+          <button type="button" class="seg-btn" data-v="2">2장</button>
+        </div>
+      </div>
+      <div class="nk-opt">
+        <div class="nk-opt-t">카피 여백</div>
+        <label class="nk-check"><input type="checkbox" id="copySpace" checked> 위쪽에 헤드라인 들어갈 여백 남기기</label>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 생성 ============ -->
+  <div class="gen-bar">
+    <button class="gen-btn" id="btnGen">✨ 연출컷 만들기</button>
+    <div class="gen-info" id="genInfo"></div>
+  </div>
+
+  <!-- ============ 결과 ============ -->
+  <section class="results" id="results" hidden>
+    <div class="nk-res-head">
+      <div class="result-label">🖼️ 연출 결과 <span id="resCount"></span></div>
+      <div class="nk-res-acts">
+        <label class="nk-check"><input type="checkbox" id="onlyPassed"> 검수 통과만</label>
+        <button class="tbtn" id="btnZip">⬇ ZIP 다운로드</button>
+        <button class="tbtn" id="btnJson">📄 프롬프트·설정 저장</button>
+      </div>
+    </div>
+    <div class="nk-qa-guide">컷마다 <b>모양 · 로고/글자 · 색</b>을 원본과 비교해 체크하세요. 셋 다 체크된 컷이 '검수 통과'예요. 제품이 바뀐 컷은 <b>🔒 라벨 보존</b>으로 다시 뽑으면 원본 누끼가 그대로 들어가요.</div>
+    <div class="nk-gallery" id="gallery"></div>
+  </section>
+</div>
+
+<!-- ============ API 연결 모달 ============ -->
+<div class="modal-ov" id="settingsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-t">🔑 API 연결</div>
+      <button class="modal-x" data-close="settingsModal">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="nk-modal-p">서버에 키가 있으면 서버로 생성하고, 없으면 여기 넣은 키로 이 브라우저에서 바로 생성해요. 키는 이 브라우저에만 저장돼요. 키가 없으면 <b>데모 모드</b>로 화면 흐름만 확인할 수 있어요.</p>
+      <label class="nk-f nk-wide">Gemini API 키<input id="setKey" type="password" placeholder="AIza..."></label>
+      <div class="nk-modal-acts">
+        <button class="tbtn" id="btnSaveKey">저장</button>
+        <button class="tbtn ghost" id="btnClearKey">키 지우기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 크게 보기 / 원본 비교 ============ -->
+<div class="modal-ov" id="viewModal">
+  <div class="modal nk-view">
+    <div class="modal-head">
+      <div class="modal-t" id="viewTitle">원본 비교</div>
+      <button class="modal-x" data-close="viewModal">×</button>
+    </div>
+    <div class="nk-compare" id="compareBox">
+      <div class="nk-cmp-col"><div class="nk-cmp-k">원본 누끼</div><div class="nk-cmp-img nk-checker"><img id="cmpOrig" alt="원본"></div></div>
+      <div class="nk-cmp-col"><div class="nk-cmp-k">연출 결과</div><div class="nk-cmp-img"><img id="cmpRes" alt="결과"></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="studio-api.js"></script>
+<script src="vm-shared.js"></script>
+<script src="nukki.js"></script>
+</body>
+</html>
