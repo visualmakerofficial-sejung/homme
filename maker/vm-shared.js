@@ -66,6 +66,33 @@ const VM = (() => {
     ctx.putImageData(id, 0, 0);
     return cv.toDataURL('image/png');
   }
+  /* ---------- 제품 누끼 AI (cutout/worker.js · 브라우저 안에서 실행) ---------- */
+  let cutW = null, cutSeq = 0; const cutJobs = new Map();
+  function cutFail(msg) { cutJobs.forEach(j => j.no(new Error(msg))); cutJobs.clear(); if (cutW) cutW.terminate(); cutW = null; }
+  function cutWorker() {
+    if (cutW) return cutW;
+    cutW = new Worker(new URL('cutout/worker.js', document.baseURI), { type: 'module' });
+    cutW.onerror = e => cutFail('누끼 AI를 시작하지 못했어요' + (e.message ? ` (${e.message})` : ''));
+    cutW.onmessage = async ({ data: m }) => {
+      const j = cutJobs.get(m.id); if (!j) return;
+      if (m.step === 'done') { cutJobs.delete(m.id); fileToDataURL(m.blob).then(j.ok, j.no); }
+      else if (m.step === 'error') { cutJobs.delete(m.id); j.no(new Error(m.message)); }
+      else if (j.onStep) j.onStep(m);
+    };
+    return cutW;
+  }
+  // 사진(dataURL) → 제품만 남긴 투명 PNG(dataURL)
+  async function cutout(dataURL, onStep) {
+    const img = await loadImg(dataURL), sc = Math.min(1, 3000 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const bitmap = await createImageBitmap(cv), id = ++cutSeq;
+    return new Promise((ok, no) => {
+      cutJobs.set(id, { ok, no, onStep });
+      try { cutWorker().postMessage({ id, bitmap, base: String(new URL('cutout/', document.baseURI)) }, [bitmap]); }
+      catch (e) { cutJobs.delete(id); no(e); }
+    });
+  }
   // 대표색 2개
   async function pickColors(dataURL) {
     const img = await loadImg(dataURL);
@@ -140,8 +167,19 @@ const VM = (() => {
     end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
     return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
   }
-  function download(href, name) { const a = document.createElement('a'); a.href = href; a.download = name; a.click(); }
-  function downloadBlob(blob, name) { const u = URL.createObjectURL(blob); download(u, name); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+  // 저장: claude.ai 안에서는 브라우저 다운로드가 막혀 있어 전용 저장 기능을 씀
+  async function downloadBlob(blob, name) {
+    if (window.claude && claude.use) {
+      const dl = await claude.use('downloads');
+      if (!dl) { toast('이 화면에서는 파일을 저장할 수 없어요'); return; }
+      try { await dl.save({ filename: name, data: blob }); }
+      catch (e) { if (e.code !== 'declined') toast('저장하지 못했어요: ' + (e.message || e.code)); }
+      return;
+    }
+    const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 5000);
+  }
+  function download(href, name) { return downloadBlob(new Blob([dataURLBytes(href)], { type: (/^data:([^;,]+)/.exec(href) || [])[1] || 'image/png' }), name); }
 
-  return { today, safeName, loadImg, fileToDataURL, toast, escapeHtml, shrink, prepCutout, removeWhiteBg, pickColors, shade, composite, crc32, dataURLBytes, makeZip, download, downloadBlob };
+  return { today, safeName, loadImg, fileToDataURL, toast, escapeHtml, shrink, prepCutout, removeWhiteBg, cutout, pickColors, shade, composite, crc32, dataURLBytes, makeZip, download, downloadBlob };
 })();
