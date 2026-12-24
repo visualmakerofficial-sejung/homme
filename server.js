@@ -594,7 +594,7 @@ const server = http.createServer(async (req, res) => {
     try {
       if (u.pathname === '/api/config' && req.method === 'GET') {
         return sendJson(res, 200, {
-          version: '2026-12-24c', review: true, gemini: !!CFG.geminiKey, geminiModel: CFG.geminiModel,
+          version: '2026-12-24d', review: true, gemini: !!CFG.geminiKey, geminiModel: CFG.geminiModel,
           video: { enabled: videoEnabled(), provider: CFG.videoProvider || null },
           video2: { omni: !!CFG.geminiKey, seedance: !!CFG.falKey, ffmpeg: HAS_FFMPEG },
         });
