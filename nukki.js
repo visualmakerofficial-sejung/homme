@@ -279,7 +279,8 @@
     await Promise.all(Array.from({ length: N }, async () => { while (q.length) await runJob(q.shift()); }));
   }
   async function generate() {
-    if (!S.cutouts.length) { toast('누끼 이미지를 먼저 올려주세요'); return; }
+    if (!S.cutouts.length) { toast('제품 사진을 먼저 올려주세요'); return; }
+    if (S.cutouts.some(c => c.busy)) { toast('배경을 지우는 중이에요. 끝나면 다시 눌러주세요'); return; }
     const list = selectedConcepts();
     if (!list.length) { toast('컨셉을 하나 이상 골라주세요'); return; }
     const jobs = [];
@@ -348,7 +349,7 @@
       el('cmpOrig').src = S.cutouts[0].src; el('cmpRes').src = j.result;
       el('viewModal').classList.add('open'); return;
     }
-    if (act === 'dl') { const a = document.createElement('a'); a.href = j.result; a.download = fileName(j); a.click(); return; }
+    if (act === 'dl') return VM.download(j.result, fileName(j));
     if (act === 'copy') { await navigator.clipboard.writeText(j.prompt).catch(() => {}); toast('프롬프트를 복사했어요'); return; }
     if (act === 'redo') { j.qa = { shape: false, logo: false, color: false }; j.demo = false; return runJob(j); }
     if (act === 'keep' || act === '4k') {
@@ -371,58 +372,64 @@
     const files = jobs.map(j => ({ name: fileName(j), data: dataURLBytes(j.result) }));
     files.push({ name: `${today()}_${safeName(v('bName') || '제품')}_프롬프트_설정.json`, data: new TextEncoder().encode(JSON.stringify(projectJson(jobs), null, 2)) });
     files.push({ name: `원본누끼_${safeName(v('bName') || '제품')}.png`, data: dataURLBytes(S.cutouts[0].src) });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files));
-    a.download = `${today()}_${safeName(v('bName') || '제품')}_연출컷.zip`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    VM.downloadBlob(makeZip(files), `${today()}_${safeName(v('bName') || '제품')}_연출컷.zip`);
   }
   function exportJson() {
     const jobs = S.jobs.filter(j => j.prompt);
     const blob = new Blob([JSON.stringify(projectJson(jobs), null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `${today()}_${safeName(v('bName') || '제품')}_프롬프트_설정.json`; a.click();
+    VM.downloadBlob(blob, `${today()}_${safeName(v('bName') || '제품')}_프롬프트_설정.json`);
   }
 
   /* ---------------- 입력 UI ---------------- */
+  // 사진을 올리면: 바로 목록에 보임 → 배경 제거(브라우저 안 AI) + 제품 분석이 같이 자동 실행
   async function addFiles(files) {
-    const imgs = [...files].filter(f => /^image\//.test(f.type)).slice(0, 4 - S.cutouts.length);
-    if (!imgs.length) { if (S.cutouts.length >= 4) toast('누끼는 최대 4장까지예요'); return; }
+    const room = 4 - S.cutouts.length;
+    const imgs = [...files].filter(f => /^image\//.test(f.type)).slice(0, room);
+    if (!imgs.length) { toast(room <= 0 ? '제품 사진은 최대 4장까지예요' : '이미지 파일만 넣을 수 있어요'); return; }
+    const first = !S.cutouts.length, added = [];
     for (const f of imgs) {
       if (f.size > 15 * 1024 * 1024) { toast(`${f.name}: 15MB를 넘어요`); continue; }
-      const c = await prepCutout(await fileToDataURL(f));
-      S.cutouts.push({ id: Date.now() + Math.random(), ...c });
+      try {
+        const orig = await fileToDataURL(f);
+        const c = { id: ++cutSeq, orig, busy: '', err: '', ...(await prepCutout(orig)) };
+        if (!c.transparent) c.busy = '준비 중…';
+        S.cutouts.push(c); added.push(c);
+      } catch (e) { toast(`${f.name}: 열 수 없는 이미지예요 (JPG·PNG·WEBP로 바꿔주세요)`); }
     }
-    renderCutouts();
-    if (S.cutouts.length === 1) { const [a, b] = await pickColors(S.cutouts[0].src); el('bColor1').value = a; el('bColor2').value = b; }
-    updateGenInfo();
+    renderCutouts(); updateGenInfo();
+    if (!added.length) return;
+    if (first) { tone = ''; autoFill(); applyColors(); }
+    for (const c of added) if (!c.transparent) await cutBackground(c);
+  }
+  let cutSeq = 0;
+  async function cutBackground(c) {
+    const alive = () => S.cutouts.includes(c);
+    if (!alive()) return;
+    const say = t => { c.busy = t; const n = el('cutouts').querySelector(`[data-busy="${c.id}"]`); if (n) n.textContent = t; };
+    c.err = ''; c.busy = '준비 중…'; renderCutouts(); updateGenInfo();
+    try {
+      const out = await VM.cutout(c.orig, m => say(m.step === 'load' ? `누끼 AI 불러오는 중 ${m.p}%` : '배경 지우는 중…'));
+      Object.assign(c, await prepCutout(out));
+      if (!c.transparent) c.err = '배경을 구분하지 못했어요';
+    } catch (e) { c.err = e.message || String(e); }
+    c.busy = '';
+    if (!alive()) return;
+    renderCutouts(); updateGenInfo();
+    if (S.cutouts[0] === c) applyColors();
   }
   function renderCutouts() {
     const box = el('cutouts'); box.innerHTML = '';
     S.cutouts.forEach((c, i) => {
-      const d = document.createElement('div'); d.className = 'nk-cut' + (i === 0 ? ' main' : '');
-      d.innerHTML = `<div class="nk-cut-img nk-checker"><img src="${c.src}"></div>
+      const d = document.createElement('div'); d.className = 'nk-cut' + (i === 0 ? ' main' : '') + (c.busy ? ' busy' : '');
+      d.innerHTML = `<div class="nk-cut-img nk-checker"><img src="${c.src}" alt="제품 사진 ${i + 1}">${c.busy ? `<div class="nk-cut-busy"><div class="nk-spin"></div><span data-busy="${c.id}">${escapeHtml(c.busy)}</span></div>` : ''}</div>
         ${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button class="nk-cut-x" title="삭제">×</button>
-        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? '<span class="ok">투명 배경 ✓</span>' : '<span class="warn">배경 있음</span>'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}</div>
-        ${!c.transparent ? '<button class="nk-cut-fix">배경 지우기</button>' : ''}`;
-      d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(i, 1); renderCutouts(); updateGenInfo(); };
+        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : '<span class="warn">배경 있음</span>'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.err ? `<br><span class="warn">${escapeHtml(c.err)}</span>` : ''}</div>
+        ${c.busy ? '' : c.transparent ? '<button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : '<button class="nk-cut-fix" data-a="cut">배경 다시 지우기</button>'}`;
+      d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(S.cutouts.indexOf(c), 1); renderCutouts(); updateGenInfo(); if (i === 0) applyColors(); };
       const fix = d.querySelector('.nk-cut-fix');
-      if (fix) fix.onclick = () => fixBackground(i, fix);
+      if (fix) fix.onclick = () => fix.dataset.a === 'save' ? VM.download(c.src, `${today()}_${safeName(v('bName') || '제품')}_누끼${i ? '_' + (i + 1) : ''}.png`) : cutBackground(c);
       box.appendChild(d);
     });
-  }
-  async function fixBackground(i, btn) {
-    btn.disabled = true; btn.textContent = '지우는 중…';
-    try {
-      const c = S.cutouts[i];
-      let out = null;
-      if (StudioAPI.hasGemini()) {
-        const ratio = c.w / c.h; const ar = ratio > 1.4 ? '16:9' : ratio > 1.1 ? '4:3' : ratio > 0.9 ? '1:1' : ratio > 0.7 ? '3:4' : '9:16';
-        out = await StudioAPI.geminiImage('Remove the background completely. Output only this exact product, unchanged in every detail (shape, colors, logo, every letter of the label), on a fully transparent background. No shadow, no new elements.', [c.ref], { aspect: ar, size: '2K', model: el('modelSel').value, background: 'transparent' });
-      }
-      if (!out) out = await removeWhiteBg(c.src);
-      S.cutouts[i] = { id: c.id, ...(await prepCutout(out)) };
-      toast(S.cutouts[i].transparent ? '배경을 지웠어요. 가장자리를 확인해 주세요' : '배경을 다 지우지 못했어요. 누끼 PNG를 따로 준비해 주세요');
-    } catch (e) { toast('배경 지우기 실패: ' + (e.message || e)); }
-    renderCutouts();
   }
   function renderConcepts() {
     const g = el('conceptGrid'); g.innerHTML = '';
@@ -457,8 +464,8 @@
   function updateGenInfo() {
     const n = selectedConcepts().length * S.variants;
     const live = StudioAPI.hasGemini();
-    el('genInfo').innerHTML = !S.cutouts.length ? '누끼 이미지를 올리면 시작할 수 있어요'
-      : `<b>${n}장</b> 생성 · ${S.size} · ${S.aspect} · ${S.mode === 'keep' ? '라벨 보존' : 'AI 연출'}${live ? '' : ' · <b>데모 모드</b>(API 키를 넣으면 실제 생성)'}`;
+    el('genInfo').innerHTML = !S.cutouts.length ? '제품 사진을 올리면 시작할 수 있어요'
+      : `<b>${n}장</b> 생성 · ${S.size} · ${S.aspect} · ${S.mode === 'keep' ? '라벨 보존' : 'AI 연출'}${live ? '' : ' · <b>데모 모드</b>(배경은 색면으로 대체)'}`;
     el('modeNote').innerHTML = S.mode === 'keep'
       ? '배경만 AI로 만들고 <b>실제 누끼를 그대로 합성</b>해요. 로고·글자가 절대 안 바뀌어요. 손에 든 컷·클로즈업은 AI 연출로 만들어요.'
       : 'AI가 제품까지 다시 그려서 빛·그림자가 가장 자연스러워요. 라벨이 바뀌면 그 컷만 <b>🔒 보존으로</b> 다시 뽑으세요.';
@@ -468,18 +475,35 @@
       el(id).querySelectorAll('.seg-btn').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset[attr]); updateGenInfo();
     });
   }
+  // 자동 채우기: 직접 쓴 칸은 건드리지 않고, 빈 칸과 지난번 자동으로 채운 칸만 새로 채움
+  const autoVal = {}; let colorTouched = false, tone = '', fillSeq = 0;
+  async function applyColors() {
+    const c = S.cutouts[0]; if (!c || colorTouched) return;
+    const [a, b] = await pickColors(c.src).catch(() => []); if (!a) return;
+    el('bColor1').value = a; el('bColor2').value = tone || b;
+  }
+  function briefStatus(kind, msg) { const s = el('briefStatus'); s.className = 'nk-brief-st ' + kind; s.textContent = msg; s.hidden = !msg; }
   async function autoFill() {
-    if (!S.cutouts.length) { toast('누끼 이미지를 먼저 올려주세요'); return; }
-    const btn = el('btnAutoFill'); btn.disabled = true; btn.textContent = '🧠 분석 중…';
+    if (!S.cutouts.length) { toast('제품 사진을 먼저 올려주세요'); return; }
+    const my = ++fillSeq, btn = el('btnAutoFill'); btn.disabled = true; btn.textContent = '🧠 분석 중…';
+    briefStatus('run', '제품 사진을 분석하고 있어요. 허용을 묻는 창이 뜨면 허용을 눌러주세요 (보통 10초~1분)');
     try {
-      const an = await StudioAPI.analyzeProduct(S.cutouts.map(c => c.ref));
-      const set = (id, val) => { if (val && !v(id)) el(id).value = val; };
-      set('bName', an.productName); set('bType', an.category || an.bottleShape); set('bBenefit', an.features); set('bSize', an.size);
-      if (an.productColor) el('bColor1').value = an.productColor;
-      if (an.palette && an.palette[0]) el('bColor2').value = an.palette[0];
-      toast(StudioAPI.hasGemini() ? '빈 칸을 채웠어요. 내용을 확인해 주세요' : '데모 분석이에요. 키를 넣으면 실제로 읽어요');
-    } catch (e) { toast('분석 실패: ' + (e.message || e)); }
-    btn.disabled = false; btn.textContent = '🧠 이미지로 자동 채우기';
+      const an = await StudioAPI.analyzeProduct(S.cutouts.map(c => c.orig), { brief: true });
+      if (my !== fillSeq) return;
+      if (an.demo) throw new Error('분석 AI가 연결돼 있지 않아요. 서버에 GEMINI_API_KEY를 넣거나 API 연결에 Gemini 키를 넣어주세요');
+      if (!an.category && !an.productName && !an.features) throw new Error('사진에서 제품 정보를 읽지 못했어요. 제품이 크게 나온 사진으로 다시 해주세요');
+      const empty = [];
+      const set = (id, val, name) => {
+        const cur = v(id); if (cur && cur !== autoVal[id]) return;
+        el(id).value = val || ''; autoVal[id] = val || ''; if (!val) empty.push(name);
+      };
+      set('bName', an.productName, '제품명'); set('bType', an.category || an.bottleShape, '제품 종류'); set('bBenefit', an.features, '가장 큰 장점');
+      set('bTarget', an.target, '주 타깃'); set('bSize', an.size, '실제 크기'); set('bAvoid', an.avoid, '피할 것');
+      const mood = el('bMood'); if (!mood.dataset.touched && [...mood.options].some(o => o.value === an.mood)) mood.value = an.mood;
+      tone = an.palette[0]; applyColors();
+      briefStatus('ok', '브리프를 채웠어요. AI가 사진만 보고 쓴 내용이라 확인하고 고쳐주세요.' + (empty.length ? ` 사진에서 확인이 안 된 칸: ${empty.join(', ')}` : ''));
+    } catch (e) { if (my === fillSeq) briefStatus('err', '분석 실패: ' + (e.message || e)); }
+    finally { if (my === fillSeq) { btn.disabled = false; btn.textContent = '🧠 이미지로 자동 채우기'; } }
   }
   async function connBanner() {
     await StudioAPI.init();
@@ -487,7 +511,9 @@
     b.className = 'conn-banner ' + (live ? 'live' : 'demo');
     b.innerHTML = live
       ? `🟢 실제 생성 연결됨 (${srv.available && srv.gemini ? '서버 키' : '이 브라우저의 키'})`
-      : '🟡 데모 모드 — 화면 흐름만 확인돼요. 실제 생성은 오른쪽 위 <b>🔑 API 연결</b>에 Gemini 키를 넣으세요.';
+      : StudioAPI.sandboxed()
+      ? '<div>🟢 배경 제거 · 제품 분석: <b>키 없이 작동</b><br>🟡 연출컷 생성: <b>데모</b>. 이 미리보기는 외부 API가 막혀 있어 키를 넣어도 안 돼요. 실제 생성은 서버에 <b>GEMINI_API_KEY</b>를 넣은 개발 사이트에서 돼요.</div>'
+      : '<div>🟢 배경 제거: <b>키 없이 작동</b><br>🟡 제품 분석 · 연출컷: 서버에 Gemini 키가 없어요. 오른쪽 위 <b>🔑 API 연결</b>에 키를 넣으면 이 브라우저에서 바로 실제 생성돼요.</div>';
     updateGenInfo();
   }
 
@@ -518,8 +544,11 @@
     el('cAll').onclick = () => { S.concepts = new Set(CONCEPTS.map(c => c.id)); renderConcepts(); updateGenInfo(); };
     el('cNone').onclick = () => { S.concepts.clear(); renderConcepts(); updateGenInfo(); };
     el('customConcept').oninput = updateGenInfo;
-    el('btnPickColor').onclick = async () => { if (!S.cutouts.length) return toast('누끼 이미지를 먼저 올려주세요'); const [a, b] = await pickColors(S.cutouts[0].src); el('bColor1').value = a; el('bColor2').value = b; };
+    el('btnPickColor').onclick = async () => { if (!S.cutouts.length) return toast('제품 사진을 먼저 올려주세요'); const [a, b] = await pickColors(S.cutouts[0].src); el('bColor1').value = a; el('bColor2').value = b; };
     el('btnAutoFill').onclick = autoFill;
+    ['bColor1', 'bColor2'].forEach(id => el(id).addEventListener('input', () => { colorTouched = true; }));
+    el('bMood').onchange = () => { el('bMood').dataset.touched = '1'; };
+    if (StudioAPI.sandboxed()) el('keyNote').innerHTML = '이 미리보기에서는 외부 API 호출이 막혀 있어 여기에 키를 넣어도 연결되지 않아요. 배경 제거와 제품 분석은 키 없이 돼요. 연출컷 실제 생성은 개발 사이트 서버에 <b>GEMINI_API_KEY</b>를 넣어야 해요.';
     el('btnGen').onclick = generate;
     el('btnZip').onclick = exportZip;
     el('btnJson').onclick = exportJson;

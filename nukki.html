@@ -14,7 +14,7 @@
   <header class="stu-top">
     <div class="stu-brand">
       <h1>VISUAL MAKER <span class="stu-badge">누끼 연출</span></h1>
-      <p>누끼 이미지 <b>한 장</b>으로 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 한 번에. 컷마다 원본과 비교해 검수하고, 통과한 컷만 고화질로 내려받으세요.</p>
+      <p>제품 사진 <b>한 장</b>으로 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 한 번에. 컷마다 원본과 비교해 검수하고, 통과한 컷만 고화질로 내려받으세요.</p>
     </div>
     <div class="stu-top-actions">
       <button class="tbtn" id="btnSettings">🔑 API 연결</button>
@@ -28,15 +28,15 @@
   <!-- ============ 1. 누끼 업로드 ============ -->
   <section class="step">
     <div class="step-head">
-      <div class="step-t"><span class="step-n">1</span><span class="step-dot">·</span> 누끼 이미지 업로드</div>
-      <div class="step-hint">투명 배경 PNG · 긴 변 2000px 이상 권장 · 다른 각도 사진은 최대 4장까지</div>
+      <div class="step-t"><span class="step-n">1</span><span class="step-dot">·</span> 제품 사진 업로드</div>
+      <div class="step-hint">올리면 배경 제거와 제품 분석이 자동으로 시작돼요 · 긴 변 2000px 이상 권장 · 최대 4장</div>
     </div>
     <div class="drop" id="dropZone" tabindex="0">
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
       <div class="drop-inner">
         <div class="drop-ic">🪄</div>
-        <div class="drop-t">여기로 <b>누끼 이미지</b>를 끌어다 놓거나 눌러서 선택하세요</div>
-        <div class="drop-s">첫 번째 이미지가 대표 누끼가 됩니다 · JPG·PNG·WEBP · 최대 15MB</div>
+        <div class="drop-t">여기로 <b>제품 사진</b>을 끌어다 놓거나 눌러서 선택하세요</div>
+        <div class="drop-s">배경이 있어도 돼요 · 첫 번째 사진이 대표 누끼가 됩니다 · JPG·PNG·WEBP · 최대 15MB</div>
         <div class="drop-paste">📋 캡처 후 이 화면에서 <b>Ctrl+V</b> 로 붙여넣기도 됩니다</div>
       </div>
     </div>
@@ -49,6 +49,7 @@
       <div class="step-t"><span class="step-n">2</span><span class="step-dot">·</span> 제품 브리프</div>
       <button type="button" class="link-btn" id="btnAutoFill">🧠 이미지로 자동 채우기</button>
     </div>
+    <div class="nk-brief-st" id="briefStatus" role="status" hidden></div>
     <div class="nk-brief">
       <label class="nk-f">제품명<input id="bName" placeholder="예: 비쥬얼 텀블러 500"></label>
       <label class="nk-f">제품 종류<input id="bType" placeholder="예: 스테인리스 텀블러, 앰플, 무선 이어폰"></label>
@@ -173,7 +174,7 @@
       <button class="modal-x" data-close="settingsModal">×</button>
     </div>
     <div class="modal-body">
-      <p class="nk-modal-p">서버에 키가 있으면 서버로 생성하고, 없으면 여기 넣은 키로 이 브라우저에서 바로 생성해요. 키는 이 브라우저에만 저장돼요. 키가 없으면 <b>데모 모드</b>로 화면 흐름만 확인할 수 있어요.</p>
+      <p class="nk-modal-p" id="keyNote">서버에 키가 있으면 서버로 생성하고, 없으면 여기 넣은 키로 이 브라우저에서 바로 생성해요. 키는 이 브라우저에만 저장돼요. 키가 없으면 <b>데모 모드</b>로 화면 흐름만 확인할 수 있어요.</p>
       <label class="nk-f nk-wide">Gemini API 키<input id="setKey" type="password" placeholder="AIza..."></label>
       <div class="nk-modal-acts">
         <button class="tbtn" id="btnSaveKey">저장</button>

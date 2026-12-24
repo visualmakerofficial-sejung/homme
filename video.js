@@ -128,7 +128,7 @@
       if (f.size > 15 * 1024 * 1024) { toast('15MB 이하 사진만 넣을 수 있어요'); continue; }
       let url = await fileToDataURL(f);
       let p = await prepCutout(url);
-      if (!p.transparent) { try { p = await prepCutout(await removeWhiteBg(url)); } catch (e) { /* 그대로 */ } }
+      if (!p.transparent) { try { p = await prepCutout(await VM.cutout(url, m => toast(m.step === 'load' ? `누끼 AI 불러오는 중 ${m.p}%` : '배경 지우는 중…'))); toast('배경을 지웠어요'); } catch (e) { toast('배경 지우기 실패: ' + (e.message || e)); } }
       S.photos.push(p);
       if (S.photos.length === 1) { try { const [c1] = await pickColors(p.src); el('bColor2').value = c1; } catch (e) { /* 무시 */ } }
     }
