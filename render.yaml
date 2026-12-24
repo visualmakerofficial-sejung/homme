@@ -9,6 +9,7 @@ services:
     runtime: node
     plan: free
     branch: claude/ai-product-showcase-tool-yobhdq
+    autoDeployTrigger: commit   # 이 브랜치에 커밋하면 자동 배포
     buildCommand: ""
     startCommand: node server.js
     envVars:
@@ -19,7 +20,7 @@ services:
         value: gemini-2.5-flash-image
       # 영상 — 클링(fal.ai 게이트웨이). FAL_KEY 는 Render Environment 에 직접 입력
       - key: VIDEO_PROVIDER
-        value: kling
+        value: gemini_veo
       - key: FAL_KEY
         sync: false
       - key: FAL_KLING_MODEL
