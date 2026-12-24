@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 누끼 컨셉 연출</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261224b">
-<link rel="stylesheet" href="nukki.css?v=20261224b">
+<link rel="stylesheet" href="studio.css?v=20261224c">
+<link rel="stylesheet" href="nukki.css?v=20261224c">
 </head>
 <body>
 <div class="stu nk">
@@ -77,6 +77,7 @@
       <div class="concepts-quick">
         <button type="button" class="mini-link" id="cWadiz">와디즈 추천 8종</button>
         <button type="button" class="mini-link" id="cPro">광고 화보 추천 8종</button>
+        <button type="button" class="mini-link" id="cModel">모델 화보 4종</button>
         <button type="button" class="mini-link" id="cAll">전체</button>
         <button type="button" class="mini-link" id="cNone">해제</button>
       </div>
@@ -140,8 +141,18 @@
         </div>
       </div>
       <div class="nk-opt">
+        <div class="nk-opt-t">모델 (모델 화보·손 컷)</div>
+        <select id="modelType" class="nk-sel">
+          <option>한국 여성 20대</option><option>한국 여성 30~40대</option><option>한국 남성 20~30대</option><option>글로벌 여성</option>
+        </select>
+      </div>
+      <div class="nk-opt">
+        <div class="nk-opt-t">자동 품질 보정</div>
+        <label class="nk-check"><input type="checkbox" id="autoFix" checked> 광고 화보 기준으로 채점하고, 부족하면 한 번 다시 만들기</label>
+      </div>
+      <div class="nk-opt">
         <div class="nk-opt-t">카피 여백</div>
-        <label class="nk-check"><input type="checkbox" id="copySpace" checked> 위쪽에 헤드라인 들어갈 여백 남기기</label>
+        <label class="nk-check"><input type="checkbox" id="copySpace"> 위쪽에 헤드라인 들어갈 여백 남기기</label>
       </div>
     </div>
   </section>
@@ -199,8 +210,8 @@
   </div>
 </div>
 
-<script src="studio-api.js?v=20261224b"></script>
-<script src="vm-shared.js?v=20261224b"></script>
-<script src="nukki.js?v=20261224b"></script>
+<script src="studio-api.js?v=20261224c"></script>
+<script src="vm-shared.js?v=20261224c"></script>
+<script src="nukki.js?v=20261224c"></script>
 </body>
 </html>
