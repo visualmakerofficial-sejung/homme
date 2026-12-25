@@ -20,6 +20,15 @@
   async function im(p) { if (!p) return null; if (!IM.has(p.id)) IM.set(p.id, await loadImg(p.url)); return IM.get(p.id); }
   const name = () => safeName(S.b.name || '제품'), fbase = () => `${today()}_${name()}_${S.mode === 'wadiz' ? '와디즈' : '상세페이지'}`;
 
+  // 확인·입력창: 미리보기 안에서는 브라우저 기본 창이 막혀서 직접 만듦
+  function ask(msg, o = {}) {
+    return new Promise(ok => {
+      const d = document.createElement('dialog'); d.className = 'pool'; d.innerHTML = `<p style="font-weight:700;margin-bottom:12px"></p>${o.text ? '<textarea class="in" rows="3" style="margin-bottom:12px"></textarea>' : ''}<div class="row"><button class="btn" data-no>취소</button><button class="btn pri" data-ok></button></div>`;
+      d.querySelector('p').textContent = msg; d.querySelector('[data-ok]').textContent = o.go || '계속하기'; const t = d.querySelector('textarea'); if (t) t.placeholder = o.text; let v = o.text ? null : false;
+      d.querySelector('[data-no]').onclick = () => d.close(); d.querySelector('[data-ok]').onclick = () => { v = t ? t.value.trim() : true; d.close(); }; d.onclose = () => { d.remove(); ok(v); }; document.body.appendChild(d); d.showModal();
+    });
+  }
+
   /* ---------------- 공통 화면 ---------------- */
   function steps() {
     el('steps').innerHTML = STEPS.map((t, i) => `<button type="button" data-i="${i}" ${i === S.step ? 'aria-current="step"' : ''} ${i > 1 && !(plan() && plan().approved) || i === 1 && !plan() ? 'disabled' : ''}><i>${i + 1}</i>${t}</button>`).join('');
@@ -64,8 +73,8 @@
     main.querySelectorAll('.ph').forEach(d => { const p = poolOf(d.dataset.id); d.querySelector('.x').onclick = () => { p.product = false; if (!Object.values(S.plans).some(q => q && q.sections.some(s => s.img === p.id))) S.pool = S.pool.filter(x => x !== p); touch(); render(); }; Product.bindRole(d, p, touch); });
     const a = el('addP'); if (a) a.onclick = () => pick(fs => addPhotos(fs, true));
     el('kind').onchange = e => { S.kind = e.target.value; touch(); }; el('fill').onclick = fill; el('mk').onclick = makePlan;
-    el('blank').onclick = () => { if (plan() && !confirm('지금 기획이 빈 틀로 바뀌어요. 계속할까요?')) return; S.plans[S.mode] = Story.blank(S.mode, S.len); go(1); };
-    el('ex').onclick = () => { if (S.b.name && !confirm('적은 내용이 예시로 바뀌어요. 계속할까요?')) return; Object.assign(S.b, EX); touch(); render(); toast('가상의 예시 제품이에요. 실제 판매용으로 쓰지 마세요'); };
+    el('blank').onclick = async () => { if (plan() && !await ask('지금 기획이 빈 틀로 바뀌어요. 계속할까요?')) return; S.plans[S.mode] = Story.blank(S.mode, S.len); go(1); };
+    el('ex').onclick = async () => { if (S.b.name && !await ask('적은 내용이 예시로 바뀌어요. 계속할까요?')) return; Object.assign(S.b, EX); touch(); render(); toast('가상의 예시 제품이에요. 실제 판매용으로 쓰지 마세요'); };
   }
   const EX = { name: '(예시) 한빛 텀블러 500', type: '스테인리스 텀블러', features: '진공 이중 구조, 원터치 손잡이 뚜껑, 분말 도장 무광 마감, 차량 컵홀더에 들어가는 지름 7cm', target: '아침에 얼음을 담아 오후 회의까지 마시는 직장인. 가방 안에서 새는 게 걱정인 사람', price: '정가 39,000원', size: '500ml, 높이 22cm, 지름 7cm, 320g', spec: '본체 스테인리스 304, 뚜껑 PP, 패킹 실리콘', proof: '자체 테스트: 실내 24도에서 얼음 200g이 12시간 뒤에도 남음', rival: '뚜껑이 두 조각이라 잃어버리고, 가방 안에서 샌다', ship: '평일 오후 2시 이전 주문 당일 발송, 수령 후 7일 이내 교환', maker: '금속 가공 일을 10년 한 김한빛', making: '회의 때마다 가방에서 샌 텀블러 때문에 노트북을 적신 뒤 만들기 시작. 뚜껑 시제품 6번 실패', reward: '얼리버드 1개 29,900원 / 2개 세트 57,000원', why: '뚜껑 금형 제작비 마련', schedule: '3월 2일 오픈, 4월 10일부터 순차 발송, 택배' };
   function pick(fn, multi = true) { const i = el('picInput'); i.multiple = multi; i.value = ''; i.onchange = () => i.files.length && fn([...i.files]); i.click(); }
@@ -84,7 +93,7 @@
     const set = (k, v) => { if (v && !S.b[k]) S.b[k] = v; }; set('name', a.productName); set('type', a.category); set('features', a.features); set('size', a.size); set('target', a.target); set('facts', a.facts); set('avoid', a.avoid); if (!S.kind) S.kind = a.kind; Product.applyRoles(P, a); toast('빈칸만 채웠어요. AI가 사진만 보고 쓴 거라 확인하세요');
   });
   const roleText = P => P.map(p => ({ role: Product.ROLES[p.role].ko, note: p.note }));
-  const makePlan = () => { if (!S.b.name && !S.b.type) return toast('제품명이나 종류를 적어주세요'); if (plan() && !confirm('지금 기획이 새 기획으로 바뀌어요. 계속할까요?')) return; const mode = S.mode; return work('plan', async () => {
+  const makePlan = async () => { if (!S.b.name && !S.b.type) return toast('제품명이나 종류를 적어주세요'); if (plan() && !await ask('지금 기획이 새 기획으로 바뀌어요. 계속할까요?')) return; const mode = S.mode; return work('plan', async () => {
     const P = photos(), r = await StudioAPI.askJson('plan', Story.planPrompt(S.b, mode, S.len, roleText(P)), await refs(P), '상세페이지를 기획할까요?'); S.usd += r.usd || 0;
     const p = Story.normalize(r.data, mode, P.length); p.model = r.model; const maker = P.find(x => /메이커|대표/.test(x.note)); p.sections.forEach(s => { if (s.type === 'maker') s.img = maker ? maker.id : null; else if (s.visual.kind === 'photo') s.img = P[s.visual.photo - 1] ? P[s.visual.photo - 1].id : null; });
     S.plans[mode] = p; delete S.ai[mode]; S.step = 1;
@@ -119,10 +128,10 @@
     el('addS').onclick = () => { p.sections.push(Story.section({ type: 'point' })); touch(); render(); main.querySelector('.sec:last-of-type').scrollIntoView({ block: 'center' }); };
     el('ok').onclick = () => { p.approved = true; go(2); };
   }
-  function secAct(i, a) {
+  async function secAct(i, a) {
     const p = plan(), L = p.sections, x = L[i];
-    if (a === 'up' && i) [L[i - 1], L[i]] = [L[i], L[i - 1]]; else if (a === 'down' && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]]; else if (a === 'del') { if (!confirm(`"${Story.plain(x.headline) || T[x.type].ko}" 섹션을 뺄까요?`)) return; L.splice(i, 1); } else if (a === 're') { const ask = prompt('어떻게 고칠까요? (비우면 더 구체적으로)', ''); if (ask === null) return; return work('sec' + x.id, async () => {
-      const P = photos(), r = await StudioAPI.askJson('section', Story.sectionPrompt(S.b, S.mode, p, i, ask, roleText(P)), [], '이 섹션을 다시 쓸까요?'); S.usd += r.usd || 0; const n = Story.section({ ...(r.data.section || r.data), type: x.type }, P.length), at = L.findIndex(q => q.id === x.id); if (at >= 0) L[at] = { ...n, id: x.id, layout: x.layout, tone: x.tone, img: x.img, visual: x.img ? { ...n.visual, kind: x.visual.kind } : n.visual };
+    if (a === 'up' && i) [L[i - 1], L[i]] = [L[i], L[i - 1]]; else if (a === 'down' && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]]; else if (a === 'del') { if (!await ask(`"${Story.plain(x.headline) || T[x.type].ko}" 섹션을 뺄까요?`)) return; L.splice(i, 1); } else if (a === 're') { const want = await ask('어떻게 고칠까요?', { text: '예: 더 짧고 담백하게. 비우면 더 구체적으로 써요', go: '다시 쓰기' }); if (want === null) return; return work('sec' + x.id, async () => {
+      const P = photos(), r = await StudioAPI.askJson('section', Story.sectionPrompt(S.b, S.mode, p, i, want, roleText(P)), [], '이 섹션을 다시 쓸까요?'); S.usd += r.usd || 0; const n = Story.section({ ...(r.data.section || r.data), type: x.type }, P.length), at = L.findIndex(q => q.id === x.id); if (at >= 0) L[at] = { ...n, id: x.id, layout: x.layout, tone: x.tone, img: x.img, visual: x.img ? { ...n.visual, kind: x.visual.kind } : n.visual };
     }); }
     touch(); render();
   }
@@ -225,7 +234,7 @@
     main.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const s = p.sections[+b.dataset.n - 1]; if (!s) return; S.sel = s.id; go(1); const d = main.querySelector(`[data-s="${+b.dataset.n - 1}"]`); if (d) d.scrollIntoView({ block: 'start' }); });
     el('ai').onclick = () => work('ai', async () => { const r = await StudioAPI.askJson('check', Story.checkPrompt(S.b, S.mode, p), [], '원고를 검수할까요?'), d = r.data; S.usd += r.usd || 0; S.ai[S.mode] = { score: Math.max(0, Math.min(100, Math.round(+d.score) || 0)), verdict: String(d.verdict || ''), issues: (Array.isArray(d.issues) ? d.issues : []).slice(0, 8).map(x => ({ n: Math.min(p.sections.length, Math.max(0, Math.round(+x.n) || 0)), level: LV[x.level] ? x.level : 'mid', what: String(x.what || ''), fix: String(x.fix || '') })) }; });
     main.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { X.w = +b.dataset.w; render(); }); main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { X.f = b.dataset.f; render(); }); el('x2').onclick = () => { X.x2 = !X.x2; render(); };
-    const gate = fn => () => { if (hi && !confirm(`꼭 고칠 항목이 ${hi}개 남아 있어요. 그래도 내보낼까요?`)) return; return work('ex', fn); };
+    const gate = fn => async () => { if (hi && !await ask(`꼭 고칠 항목이 ${hi}개 남아 있어요. 그래도 내보낼까요?`)) return; return work('ex', fn); };
     el('zipS').onclick = gate(zipShop); el('svg').onclick = gate(saveSvg); el('md').onclick = () => downloadBlob(new Blob([Story.toMd(p, S.b)], { type: 'text/markdown' }), `${fbase()}_기획안.md`); if (wz) { el('zipW').onclick = gate(zipWadiz); el('copyW').onclick = copyStory; }
   }
   const bytes = async b => new Uint8Array(await b.arrayBuffer()), enc = t => new TextEncoder().encode(t), clean = t => t.replace(/[^가-힣A-Za-z0-9]/g, ''), toBlob = (cv, f) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('이미지가 너무 커서 못 만들었어요. 2배 화질을 끄고 다시 해주세요')), f === 'png' ? 'image/png' : 'image/jpeg', .93));
@@ -253,8 +262,8 @@
   /* ---------------- 시작 ---------------- */
   el('btnSave').onclick = () => downloadBlob(new Blob([JSON.stringify(S)], { type: 'application/json' }), `${fbase()}_작업파일.json`);
   el('btnOpen').onclick = () => { el('openInput').value = ''; el('openInput').click(); };
-  el('openInput').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.v !== 1 || !Array.isArray(d.pool) || !d.plans || !d.b) throw 0; if (d.pool.some(p => !/^data:image\/(png|jpeg|webp|gif);base64,/.test(p.url) || !TAG[p.src] || !/^\w+$/.test(p.id))) throw 0; if (S.b.name && !confirm('지금 작업이 불러온 작업으로 바뀌어요. 계속할까요?')) return; S = { ...fresh(), ...d }; for (const k of Object.keys(S.plans)) S.plans[k].sections.forEach(s => { if (!T[s.type]) s.type = 'point'; if (!/^\w+$/.test(s.id)) s.id = pid(); if (s.img && !/^\w+$/.test(s.img)) s.img = null; }); if (!/^#[0-9a-f]{6}$/i.test(S.accent)) S.accent = '#d9452b'; IM.clear(); touch(); render(); toast('불러왔어요'); } catch (x) { toast('이 사이트에서 저장한 작업 파일이 아니에요'); } };
-  el('btnNew').onclick = () => { if (!confirm('지금 작업을 지우고 새로 시작할까요? 필요하면 먼저 작업 파일로 저장하세요.')) return; S = fresh(); IM.clear(); touch(); render(); };
+  el('openInput').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.v !== 1 || !Array.isArray(d.pool) || !d.plans || !d.b) throw 0; if (d.pool.some(p => !/^data:image\/(png|jpeg|webp|gif);base64,/.test(p.url) || !TAG[p.src] || !/^\w+$/.test(p.id))) throw 0; if (S.b.name && !await ask('지금 작업이 불러온 작업으로 바뀌어요. 계속할까요?')) return; S = { ...fresh(), ...d }; for (const k of Object.keys(S.plans)) S.plans[k].sections.forEach(s => { if (!T[s.type]) s.type = 'point'; if (!/^\w+$/.test(s.id)) s.id = pid(); if (s.img && !/^\w+$/.test(s.img)) s.img = null; }); if (!/^#[0-9a-f]{6}$/i.test(S.accent)) S.accent = '#d9452b'; IM.clear(); touch(); render(); toast('불러왔어요'); } catch (x) { toast('이 사이트에서 저장한 작업 파일이 아니에요'); } };
+  el('btnNew').onclick = async () => { if (!await ask('지금 작업을 지우고 새로 시작할까요? 필요하면 먼저 작업 파일로 저장하세요.')) return; S = fresh(); IM.clear(); touch(); render(); };
   StudioAPI.onChange(() => { conn(); if (!document.activeElement || !/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) render(); });
   (async () => { try { const d = await DB.run('readonly', s => s.get('cur')); if (d && d.v === 1) { S = { ...fresh(), ...d }; el('saved').textContent = '지난 작업을 이어서 열었어요'; } } catch (e) { /* 저장소를 못 쓰는 화면 */ } render(); StudioAPI.init(); })();
   window.__pg = { get S() { return S; }, render, Layout };
