@@ -54,6 +54,14 @@
       scene: 'A graphic top-down arrangement: the product and three or four parts that truly belong to it (its cap, its contents, its box, a tool used with it) laid on a flat colored ground with exact parallel edges and unequal, rhythmic gaps, one item cropped by the frame. Every object throws the same crisp shadow in the same direction.',
       plate: 'An empty top-down flat lay surface seen from directly above (90 degrees): a {c2} colored surface with a few related small items arranged neatly around the edges, leaving a large clear empty area in the center. Soft even daylight, very soft shadows.',
       anchor: { cx: 0.5, cy: 0.52, h: 0.5 } },
+    { id: 'pack', ic: '📦', t: '패키지와 함께', u: '구성 안내 · 선물', keep: false, needs: 'package',
+      d: '실제 패키지 옆에 제품을 꺼내 놓은 컷 (패키지 사진 필요)',
+      scene: 'The product and its own real retail package together: the package stands slightly behind and to one side, exactly as in the package reference with its printing intact, the product in front as if just taken out. Correct size relation between the two. One inner paper or tray may show if it is in the references. Nothing else.',
+      plate: '', anchor: null },
+    { id: 'set', ic: '🧩', t: '구성품 전체', u: '구성품 · 스펙 섹션', keep: false, needs: 'parts',
+      d: '들어 있는 구성품을 한 화면에 정렬 (구성품 사진 필요)',
+      scene: 'A precise knolling photograph of everything that comes with the product: the product itself is the largest item, every accessory from the parts reference appears exactly once, in the correct number and true relative size, aligned on an invisible grid with even gaps. No invented extra items.',
+      plate: '', anchor: null },
     { id: 'hand', ic: '✋', t: '손에 든 컷', u: '크기감 · 사용감', wadiz: true, keep: false,
       d: '손만 보이게. 실제 크기가 바로 느껴지는 컷',
       scene: 'One real human hand takes hold of the product with a confident, slightly unexpected gesture (pinched by two fingertips, offered on a flat palm, lifted by the cap), showing its true scale ({size}). Only the hand, wrist and a little forearm enter from one edge; no face. The hand and the product make one clear line.',
@@ -226,6 +234,7 @@
     season: '연말·겨울',
     mode: 'ai', aspect: '4:5', size: '2K', variants: 1,
     jobs: [],               // { id, c, plan(컷 설계), variant, prompt, mode, size, status, result, err, near(비슷한 컷), m(무료 측정), review, qa }
+    autoSet: true,          // 컨셉을 직접 고르기 전까지는 제품 종류에 맞는 추천을 따라감
     seed: 1, plans: new Map(), // 만들기 전 컷 설계표: 'id#시안번호' → 설계
   };
   let jobSeq = 0;
@@ -235,10 +244,16 @@
   function v(id) { const e = el(id); return e ? e.value.trim() : ''; }
 
   /* ---------------- 프롬프트 ---------------- */
+  const kindId = () => v('bKind') || Product.guessKind(v('bType') + ' ' + v('bName')), kindOf = () => Product.KINDS[kindId()];
+  const sceneOf = c => (kindOf().scene || {})[c.id] || c.scene;
+  // 이 컷에 보낼 제품 사진: 컨셉에 필요한 역할만 골라 씀
+  const refsFor = c => Product.pick(S.cutouts, c.id);
+  const refOf = c => c === S.cutouts[0] || c.transparent ? c.ref : c.refJ;
   function brief() {
+    const K = kindOf(), place = K.place;
     const sz = SEASONS[S.season] || SEASONS['연말·겨울'];
     return {
-      name: v('bName'), type: v('bType') || 'product', benefit: v('bBenefit'), target: v('bTarget') || 'the target customer',
+      place, facts: v('bFacts'), name: v('bName'), type: v('bType') || 'product', benefit: v('bBenefit'), target: v('bTarget') || 'the target customer',
       size: v('bSize'), mood: MOOD_EN[v('bMood')] || 'minimal and premium', c1: el('bColor1').value, c2: el('bColor2').value,
       avoid: v('bAvoid'), season: sz.en, seasonProps: sz.props,
     };
@@ -254,18 +269,19 @@
   // 화보 기준(criteria.js)과 같은 내용을 만드는 쪽 지시로 옮긴 것
   const FINISH = 'A real medium-format studio photograph, not a render. TONE: the frame contains near-white highlights that still hold detail AND true deep darks (inside shadows, label ink, dark reflections); never an all-midtone, milky picture. MATERIAL: glass shows its thickness and bends the light, liquid has a meniscus and beads of mixed sizes, metal reflects one bright and one dark card, plastic has a soft sheen, paper and fabric show fibre. RETOUCH: dust-free, straight label, product colors matched to the reference, one cohesive grade, very subtle film grain.';
   const FINISH_PERSON = 'SKIN: luminous like a top beauty campaign but alive: visible pores, fine facial hair, natural lip lines, a few baby hairs, highlight on cheekbone, nose bridge and collarbone; no blur, no plastic. HANDS: five fingers each, natural nails, believable grip pressure, fingertips never over the label.';
-  // o: { n: 제품 사진 수, styles: 스타일 참고 수, aspect, copySpace, model: 모델 설명 }
+  // o: { refs: 이 컷에 보낼 제품 사진들, styles: 스타일 참고 수, aspect, copySpace, model: 모델 설명 }
   const PLAN_LIGHT = (c, p) => !p || CutPlan.O[c.id] && CutPlan.O[c.id].light[0] === p.light;   // 컨셉 고유의 빛 묘사는 설계된 빛과 같은 계열일 때만 덧붙임
   function buildPrompt(c, b, o, extra) {
     const p = o.plan, v2 = { ...b, model: o.model, ...(p && c.id !== 'mono' ? { c1: p.hex } : {}) };
     return [
       `You are the lead photographer of a top Seoul advertising studio shooting the key visual of a brand campaign ("${c.t}"). Make ONE finished photograph that would sit in the studio's portfolio.${b.benefit ? ` What it must make people feel: ${b.benefit}.` : ''}`,
-      `PRODUCT: ${b.name ? `"${b.name}", ` : ''}a ${b.type}${b.size ? ` (real size ${b.size})` : ''}. ${o.n > 1 ? `The first ${o.n} reference images show the same product from different angles.` : 'The first reference image shows it.'}`,
-      `KEEP THE PRODUCT IDENTICAL: same silhouette, proportions, materials, colors, cap, logo, label layout and every printed letter. Only its angle, lighting and reflections may change to fit the scene. ${c.multi ? 'Every unit is an exact copy of this one product.' : 'Show it once.'} True real-world scale.`,
+      `PRODUCT: ${b.name ? `"${b.name}", ` : ''}a ${b.type}.`,
+      Product.refText(o.refs), Product.facts(kindId(), b),
+      `KEEP THE PRODUCT IDENTICAL: same silhouette, proportions, materials, colors, parts, logo, label layout and every printed letter. Only its angle, lighting and reflections may change to fit the scene. ${c.multi ? 'Every unit is an exact copy of this one product.' : 'Show it once.'} True real-world scale.`,
       ...(o.styles ? [`STYLE REFERENCE: the last ${o.styles} image(s) are for lighting, palette and mood only. Never copy their products, logos, text or people.`] : []),
-      `SCENE: ${fill(c.scene, v2)}${extra ? ` Also: ${extra}.` : ''}`,
+      `SCENE: ${fill(sceneOf(c), v2)}${extra ? ` Also: ${extra}.` : ''}`,
       ...(p ? [CutPlan.en(p, { person: c.person && !c.noFace })] : []),
-      ...(c.light && PLAN_LIGHT(c, p) ? [`LIGHT DETAIL: ${fill(c.light, v2)}.`] : []),
+      ...(c.light && sceneOf(c) === c.scene && PLAN_LIGHT(c, p) ? [`LIGHT DETAIL: ${fill(c.light, v2)}.`] : []),
       `COLOR & MOOD: ${b.mood}. One controlled color world built on the backdrop above; the product keeps its own exact colors and separates clearly: the area right behind it is noticeably lighter or darker than the product. No stray colors.`,
       `COMPOSITION: ${c.noFace ? 'a tight still-life crop where hands and product fill the frame, no face visible' : c.person ? 'fashion-editorial framing, the arms or the gaze draw one clear line to the product' : 'one dominant diagonal or one strong axis, something out of focus in front and something behind for depth'}; few elements, each cropped, touching or leaning on purpose.${o.copySpace && !c.top ? ' Keep one calm, uncluttered area near the top for a headline to be added later.' : ''}`,
       `FINISH: ${FINISH}${c.noFace || c.id === 'hand' ? ' Hands: five correct fingers, real skin texture, knuckle lines and natural nails.' : c.person ? ' ' + FINISH_PERSON : ''} The product label is tack sharp. ${c.float ? 'The shadow and light on the floating product match its surroundings.' : 'Gravity is believable: every tilted, hung or stacked object is visibly held by something, with correct contact shadows and reflections.'}`,
@@ -274,7 +290,7 @@
     ].join('\n');
   }
   function aiPrompt(c, b, extra, plan) {
-    return buildPrompt(c, b, { plan, n: S.cutouts.length, styles: S.styleRefs.length, aspect: S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra);
+    return buildPrompt(c, b, { plan, refs: refsFor(c), styles: S.styleRefs.length, aspect: S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra);
   }
   // 라벨 보존: 설계표의 크기·위치를 실제 합성 자리로 옮김
   function planAnchor(c, p) {
@@ -289,7 +305,7 @@
       : `Leave the spot at ${Math.round(a.cx * 100)}% from the left, with its bottom edge about ${Math.round(a.by * 100)}% down from the top, completely empty: a clear flat surface where a product about ${Math.round(a.h * 100)}% of the frame height will be placed later in post-production`;
     return [
       `Create ONLY the empty background scene for a commercial product photograph (a "background plate") for a Korean Wadiz product detail page. A real ${b.type} will be composited into it later, so the scene must contain no product at all.`,
-      `SCENE: ${fill(c.plate, b)}`,
+      `SCENE: ${kindOf().big ? `An empty full-size set or location for a ${b.type}: ${fill(['life', 'mood', 'season', 'nature'].includes(c.id) ? '{place}' : 'a large seamless studio cyclorama', b)}, real floor or ground in the foreground, room-scale perspective` : fill(c.plate, b)}`,
       `${where}. Match the camera to a straight-on, front-facing packshot${c.top ? ' (top-down)' : ' (slightly above eye level)'} so the composited product looks natural.`,
       ...(p ? [`BACKDROP: ${CutPlan.BG[p.bg].en.replace('{x}', p.hex)}. LIGHT: ${CutPlan.LIGHT[p.light].en}. (Light the empty set exactly this way.)`] : []),
       `MOOD & COLOR: ${b.mood}. Tight palette built on ${b.c1} and ${b.c2}.${el('copySpace').checked && !c.top ? ' Keep the top quarter calm and empty for a headline.' : ''}`,
@@ -331,8 +347,8 @@
   function makeJob(c, variant, mode, size, plan) {
     return { id: ++jobSeq, c, variant, mode, size, plan, status: 'wait', result: '', err: '', prompt: '', qa: { shape: false, logo: false, color: false } };
   }
-  const refCount = mode => mode === 'keep' ? S.styleRefs.length : S.cutouts.length + S.styleRefs.length;
-  const costItem = j => ({ t: 'image', model: el('modelSel').value, size: j.size, refs: refCount(j.mode === 'keep' && j.c.keep ? 'keep' : 'ai') });
+  const refCount = (mode, c) => mode === 'keep' ? S.styleRefs.length : (S.cutouts.length ? refsFor(c).length : 1) + S.styleRefs.length;
+  const costItem = j => ({ t: 'image', model: el('modelSel').value, size: j.size, refs: refCount(j.mode === 'keep' && j.c.keep ? 'keep' : 'ai', j.c) });
   // 자동 보정을 켠 경우: 채점 2번 + 재생성 1장까지 미리 견적에 넣음
   const fixItems = j => el('autoFix').checked && StudioAPI.canReview() && j.mode !== 'keep' ? [{ t: 'review' }, costItem(j), { t: 'review' }] : [];
   async function runJob(job, autoFix) {
@@ -346,7 +362,7 @@
         job.result = await composite(await StudioAPI.geminiImage(job.prompt, S.styleRefs.slice(), opts), job.c, job.plan);
       } else {
         job.prompt = aiPrompt(job.c, b, job.extra, job.plan);
-        const refs = [...S.cutouts.map(x => x.ref), ...S.styleRefs];
+        const refs = [...refsFor(job.c).map(refOf), ...S.styleRefs];
         job.result = await StudioAPI.geminiImage(job.prompt, refs, opts);
         if (autoFix) await selfFix(job, b, refs, opts);
       }
@@ -367,7 +383,7 @@
       if ((j.near && j.near.k) !== was) renderCard(j);
     });
   }
-  const reviewInfo = (job, b) => ({ concept: job.c.t, person: !!job.c.person || job.c.id === 'hand', scene: fill(job.c.scene, { ...b, model: 'the model' }) + (job.plan ? ' ' + CutPlan.en(job.plan) : ''), light: job.plan ? CutPlan.LIGHT[job.plan.light].en : '' });
+  const reviewInfo = (job, b) => ({ concept: job.c.t, person: !!job.c.person || job.c.id === 'hand', scene: fill(sceneOf(job.c), { ...b, model: 'the model' }) + (job.plan ? ' ' + CutPlan.en(job.plan) : ''), light: job.plan ? CutPlan.LIGHT[job.plan.light].en : '' });
   // 자동 보정(기본 꺼짐): 화보 기준으로 채점 → 부족하면 지적된 점만 고쳐 1번 다시 만들고, 나은 쪽을 남김
   async function selfFix(job, b, refs, opts) {
     const product = S.cutouts[0].ref, info = reviewInfo(job, b);
@@ -390,6 +406,7 @@
     const st = StudioAPI.status('image');
     if (!st.ok && st.code !== 'LOGIN') { toast(st.reason); return; }
     if (!S.cutouts.length) { toast('제품 사진을 먼저 올려주세요'); return; }
+    const lack = selectedConcepts().find(c => c.needs && !S.cutouts.some(p => p.role === c.needs)); if (lack) { toast(`'${lack.t}' 컷은 ${Product.ROLES[lack.needs].ko} 사진이 있어야 해요. 사진을 넣고 역할을 골라주세요`); return; }
     if (S.cutouts.some(c => c.busy)) { toast('배경을 지우는 중이에요. 끝나면 다시 눌러주세요'); return; }
     const list = ensurePlans(); if (!list.length) { toast('컨셉을 하나 이상 골라주세요'); return; }
     if (!st.ok && !await StudioAPI.login()) return;
@@ -496,7 +513,7 @@
   function projectJson(jobs) {
     return {
       tool: 'VISUAL MAKER STUDIO · 누끼 연출', created: new Date().toISOString(),
-      brief: { 제품명: v('bName'), 종류: v('bType'), 장점: v('bBenefit'), 타깃: v('bTarget'), 크기: v('bSize'), 무드: v('bMood'), 컬러: [el('bColor1').value, el('bColor2').value], 피할것: v('bAvoid') },
+      brief: { 제품명: v('bName'), 종류: v('bType'), 장점: v('bBenefit'), 타깃: v('bTarget'), 크기: v('bSize'), 무드: v('bMood'), 제품군: kindOf().ko, 구조: v('bFacts'), 사진: S.cutouts.map(c => ({ 역할: Product.ROLES[c.role].ko, 메모: c.note })), 컬러: [el('bColor1').value, el('bColor2').value], 피할것: v('bAvoid') },
       settings: { 비율: S.aspect, 모델: el('modelSel').value, 시즌: S.season },
       cuts: jobs.map(j => ({ file: fileName(j), 컨셉: j.c.t, 용도: j.c.u, 방식: j.mode === 'keep' && j.c.keep ? '라벨 보존(AI 배경 + 누끼 합성)' : 'AI 생성', 설계: j.plan ? CutPlan.ko(j.plan) : null, 생성모델: j.meta && j.meta.model, 걸린초: j.sec && +j.sec.toFixed(1), 예상비용USD: j.usd, 해상도: j.size, 비슷한컷: j.near ? j.near.k.c.t : null, 채점: j.review ? j.review.scores : null, 검수통과: passed(j), prompt: j.prompt })),
     };
@@ -518,27 +535,27 @@
   /* ---------------- 입력 UI ---------------- */
   // 사진을 올리면: 바로 목록에 보임 → 배경 제거(브라우저 안 AI) + 제품 분석이 같이 자동 실행
   async function addFiles(files) {
-    const room = 4 - S.cutouts.length;
+    const room = Product.MAX - S.cutouts.length;
     const imgs = [...files].filter(f => /^image\//.test(f.type)).slice(0, room);
-    if (!imgs.length) { toast(room <= 0 ? '제품 사진은 최대 4장까지예요' : '이미지 파일만 넣을 수 있어요'); return; }
+    if (!imgs.length) { toast(room <= 0 ? `제품 사진은 최대 ${Product.MAX}장까지예요` : '이미지 파일만 넣을 수 있어요'); return; }
     const first = !S.cutouts.length, added = [];
     for (const f of imgs) {
       if (f.size > 15 * 1024 * 1024) { toast(`${f.name}: 15MB를 넘어요`); continue; }
       try {
         const orig = await fileToDataURL(f);
-        const c = { id: ++cutSeq, orig, busy: '', err: '', ...(await prepCutout(orig)) };
-        if (!c.transparent) c.busy = '준비 중…';
+        const c = { id: ++cutSeq, orig, busy: '', err: '', role: Product.guessRole(f.name, S.cutouts.length), note: '', refJ: await VM.refJpeg(orig), ...(await prepCutout(orig)) };
+        if (!c.transparent && !S.cutouts.length) c.busy = '준비 중…';
         S.cutouts.push(c); added.push(c);
       } catch (e) { toast(`${f.name}: 열 수 없는 이미지예요 (JPG·PNG·WEBP로 바꿔주세요)`); }
     }
-    renderCutouts(); updateGenInfo();
+    renderCutouts(); photoTip(''); renderConcepts(); updateGenInfo();
     if (!added.length) return;
     if (first) {
       tone = ''; applyColors();
       if (StudioAPI.sandboxed() && !StudioAPI.getServer().available) autoFill();   // claude.ai 안에서는 API 요금이 없어 바로 분석
       else briefStatus('', `자동 분석은 유료(1회 약 ${Pricing.usd(Pricing.TEXT.analyze)})라 바로 실행하지 않았어요. '이미지로 자동 채우기'를 누르거나 직접 적어주세요`);
     }
-    for (const c of added) if (!c.transparent) await cutBackground(c);
+    if (first && !added[0].transparent) await cutBackground(added[0]);   // 대표 사진만 배경을 지움. 나머지는 원본 그대로 참고용
   }
   let cutSeq = 0;
   async function cutBackground(c) {
@@ -562,13 +579,26 @@
       const d = document.createElement('div'); d.className = 'nk-cut' + (i === 0 ? ' main' : '') + (c.busy ? ' busy' : '');
       d.innerHTML = `<div class="nk-cut-img nk-checker"><img src="${c.src}" alt="제품 사진 ${i + 1}">${c.busy ? `<div class="nk-cut-busy"><div class="nk-spin"></div><span data-busy="${c.id}">${escapeHtml(c.busy)}</span></div>` : ''}</div>
         ${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button class="nk-cut-x" title="삭제">×</button>
-        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : '<span class="warn">배경 있음</span>'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.err ? `<br><span class="warn">${escapeHtml(c.err)}</span>` : ''}</div>
-        ${c.busy ? '' : c.transparent ? '<button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : '<button class="nk-cut-fix" data-a="cut">배경 다시 지우기</button>'}`;
-      d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(S.cutouts.indexOf(c), 1); renderCutouts(); updateGenInfo(); if (i === 0) applyColors(); };
+        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : i === 0 ? '<span class="warn">배경 있음</span>' : '참고 사진'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.err ? `<br><span class="warn">${escapeHtml(c.err)}</span>` : ''}</div>
+        ${Product.roleUI(c)}${c.busy ? '' : c.transparent ? '<button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : `<button class="nk-cut-fix" data-a="cut">${i ? '배경 지우기' : '배경 다시 지우기'}</button>`}`;
+      d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(S.cutouts.indexOf(c), 1); renderCutouts(); photoTip(''); renderConcepts(); updateGenInfo(); if (i === 0) applyColors(); };
+      Product.bindRole(d, c, () => { renderConcepts(); updateGenInfo(); photoTip(); });
       const fix = d.querySelector('.nk-cut-fix');
       if (fix) fix.onclick = () => fix.dataset.a === 'save' ? VM.download(c.src, `${today()}_${safeName(v('bName') || '제품')}_누끼${i ? '_' + (i + 1) : ''}.png`) : cutBackground(c);
       box.appendChild(d);
     });
+  }
+  function photoTip(unseen) {
+    if (unseen != null) S.unseen = unseen;
+    const t = el('photoTip'), miss = S.cutouts.length ? Product.missing(kindId(), S.cutouts) : []; t.hidden = !S.cutouts.length;
+    t.innerHTML = [S.cutouts.length === 1 ? '사진이 1장이면 보이는 각도 근처로만 만들어요.' : `사진 ${S.cutouts.length}장을 합쳐서 하나의 제품으로 이해시켜요. 컷마다 필요한 사진만 골라 보내요.`, miss.length ? `<b>${kindOf().ko}</b>는 <b>${miss.join('·')}</b> 사진이 더 있으면 정확해져요.` : '', S.unseen ? `AI가 못 본 부분: ${escapeHtml(S.unseen)}` : ''].filter(Boolean).join('<br>');
+  }
+  // 제품 종류가 바뀌면 추천 컨셉도 바뀜 (직접 고른 뒤에는 건드리지 않음)
+  let lastKind = '';
+  function syncKind() {
+    const k = kindId(); el('kindNow').textContent = v('bKind') ? '' : `지금: ${kindOf().ko}`;
+    if (k !== lastKind) { lastKind = k; if (S.autoSet) S.concepts = new Set(kindOf().fit.filter(id => { const c = CONCEPTS.find(x => x.id === id); return c && (!c.needs || S.cutouts.some(p => p.role === c.needs)); })); renderConcepts(); }
+    photoTip(); updateGenInfo();
   }
   function renderConcepts() {
     const g = el('conceptGrid'); g.innerHTML = '';
@@ -577,16 +607,16 @@
       const grp = c.group || 'base';
       if (grp !== lastGroup) {
         const h = document.createElement('div'); h.className = 'nk-cg-h';
-        h.innerHTML = grp === 'model' ? '<b>모델 화보</b> 코스메틱·룩북 화보 문법으로 만드는 5종 (AI 가상 인물)' : grp === 'pro' ? '<b>광고 화보 스타일</b> 전문 스튜디오 제품 화보에서 자주 쓰는 연출 16종' : '<b>상세페이지 기본</b> 와디즈 상세페이지 흐름에 맞춘 10종';
+        h.innerHTML = grp === 'model' ? '<b>모델 화보</b> 코스메틱·룩북 화보 문법으로 만드는 5종 (AI 가상 인물)' : grp === 'pro' ? '<b>광고 화보 스타일</b> 전문 스튜디오 제품 화보에서 자주 쓰는 연출 16종' : '<b>상세페이지 기본</b> 와디즈 상세페이지 흐름에 맞춘 12종';
         g.appendChild(h); lastGroup = grp;
       }
       const b = document.createElement('div');
       const dis = S.mode === 'keep' && !c.keep;
       b.className = 'nk-cc' + (S.concepts.has(c.id) ? ' on' : '') + (dis ? ' disabled' : '');
       b.innerHTML = `<div class="nk-cc-ck">✓</div><div class="nk-cc-ic">${c.ic}</div><div class="nk-cc-t">${c.t}</div><div class="nk-cc-u">${c.u}</div>
-        <div class="nk-cc-d">${c.d}${dis ? ' · <b>라벨 보존에선 AI 연출로 만들어요</b>' : ''}</div>
+        <div class="nk-cc-d">${c.d}${dis ? ' · <b>라벨 보존에선 AI 연출로 만들어요</b>' : ''}</div>${c.needs && !S.cutouts.some(p => p.role === c.needs) ? `<div class="nk-cc-w">${Product.ROLES[c.needs].ko} 사진 필요</div>` : Product.unfit(kindId(), c.id) ? `<div class="nk-cc-w">${kindOf().ko}엔 잘 안 맞아요</div>` : ''}
         ${c.season ? `<select>${Object.keys(SEASONS).map(k => `<option ${k === S.season ? 'selected' : ''}>${k}</option>`).join('')}</select>` : ''}`;
-      b.onclick = e => { if (e.target.tagName === 'SELECT' || e.target.tagName === 'OPTION') return; S.concepts.has(c.id) ? S.concepts.delete(c.id) : S.concepts.add(c.id); renderConcepts(); updateGenInfo(); };
+      b.onclick = e => { if (e.target.tagName === 'SELECT' || e.target.tagName === 'OPTION') return; S.autoSet = false; S.concepts.has(c.id) ? S.concepts.delete(c.id) : S.concepts.add(c.id); renderConcepts(); updateGenInfo(); };
       const sel = b.querySelector('select'); if (sel) sel.onchange = () => { S.season = sel.value; };
       g.appendChild(b);
     });
@@ -637,7 +667,7 @@
     const my = ++fillSeq, btn = el('btnAutoFill'); btn.disabled = true; btn.textContent = '🧠 분석 중…';
     briefStatus('run', '제품 사진을 분석하고 있어요. 허용을 묻는 창이 뜨면 허용을 눌러주세요 (보통 10초~1분)');
     try {
-      const an = await StudioAPI.analyzeProduct(S.cutouts.map(c => c.orig), { brief: true });
+      const an = await StudioAPI.analyzeProduct(S.cutouts.map(c => c.refJ), { brief: true });
       if (my !== fillSeq) return;
       if (!an.category && !an.productName && !an.features) throw new Error('사진에서 제품 정보를 읽지 못했어요. 제품이 크게 나온 사진으로 다시 해주세요');
       const empty = [];
@@ -647,6 +677,8 @@
       };
       set('bName', an.productName, '제품명'); set('bType', an.category || an.bottleShape, '제품 종류'); set('bBenefit', an.features, '가장 큰 장점');
       set('bTarget', an.target, '주 타깃'); set('bSize', an.size, '실제 크기'); set('bAvoid', an.avoid, '피할 것');
+      set('bFacts', an.facts, '제품 구조'); if (!el('bKind').dataset.touched) el('bKind').value = an.kind;
+      Product.applyRoles(S.cutouts, an); renderCutouts(); photoTip(an.unseen); syncKind();
       const mood = el('bMood'); if (!mood.dataset.touched && [...mood.options].some(o => o.value === an.mood)) mood.value = an.mood;
       tone = an.palette[0]; applyColors();
       briefStatus('ok', '브리프를 채웠어요. AI가 사진만 보고 쓴 내용이라 확인하고 고쳐주세요.' + (empty.length ? ` 사진에서 확인이 안 된 칸: ${empty.join(', ')}` : ''));
@@ -686,7 +718,8 @@
     bindSeg('arSeg', 'ar', a => { S.aspect = a; });
     bindSeg('sizeSeg', 'size', s => { S.size = s; });
     bindSeg('varSeg', 'v', n => { S.variants = parseInt(n, 10); });
-    el('cWadiz').onclick = () => { S.concepts = new Set(WADIZ_SET); renderConcepts(); updateGenInfo(); };
+    el('cWadiz').onclick = () => { S.autoSet = true; lastKind = ''; syncKind(); };
+    el('bKind').innerHTML = Product.kindOptions(''); el('bKind').onchange = () => { el('bKind').dataset.touched = '1'; syncKind(); }; ['bType', 'bName'].forEach(id => el(id).addEventListener('change', syncKind));
     el('btnStyleRef').onclick = () => el('styleInput').click();
     el('styleInput').onchange = async e => {
       for (const f of [...e.target.files].filter(f => /^image\//.test(f.type))) {
@@ -695,6 +728,7 @@
       }
       e.target.value = ''; renderStyleRefs(); updateGenInfo();
     };
+    ['cPro', 'cModel', 'cAll', 'cNone'].forEach(id => el(id).addEventListener('click', () => { S.autoSet = false; }));
     el('cPro').onclick = () => { S.concepts = new Set(PRO_SET); renderConcepts(); updateGenInfo(); };
     el('cModel').onclick = () => { S.concepts = new Set(MODEL.map(c => c.id)); renderConcepts(); updateGenInfo(); };
     el('cAll').onclick = () => { S.concepts = new Set(CONCEPTS.map(c => c.id)); renderConcepts(); updateGenInfo(); };
@@ -716,7 +750,7 @@
     document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => el(b.dataset.close).classList.remove('open'));
     document.querySelectorAll('.modal-ov').forEach(m => m.onclick = e => { if (e.target === m) m.classList.remove('open'); });
 
-    renderConcepts(); connBanner(); StudioAPI.init();
+    syncKind(); connBanner(); StudioAPI.init();
   }
   document.addEventListener('DOMContentLoaded', init);
 })();

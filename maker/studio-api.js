@@ -22,7 +22,7 @@ const StudioAPI = (() => {
   }
 
   // 서버(백엔드) 연결 상태 — init()에서 채움
-  const NO_SERVER = { available: false, gemini: false, auth: { ready: false, ok: false }, usage: null, video2: { omni: false, seedance: false, ffmpeg: false } };
+  const NO_SERVER = { available: false, gemini: false, auth: { ready: false, ok: false }, usage: null, video2: { engines: {}, ffmpeg: false } };
   let server = { ...NO_SERVER };
   const listeners = [];
   const onChange = fn => listeners.push(fn);
@@ -259,7 +259,7 @@ const StudioAPI = (() => {
       bottleShape: str(d.bottleShape), material: str(d.material),
       labelPosition: str(d.labelPosition), lighting: str(d.lighting),
       category: str(d.category), texture: str(d.texture), mood: str(d.mood), target: str(d.target), avoid: str(d.avoid),
-      toneSummary: str(d.toneSummary), palette: pal,
+      toneSummary: str(d.toneSummary), palette: pal, ...(typeof Product === 'object' ? Product.normalize(d) : {}),
     };
   }
 
@@ -306,7 +306,7 @@ const StudioAPI = (() => {
     const lim = await sample.limits().catch(() => null);
     if (!lim || !lim.images) throw new Error(CLAUDE_ERR.images_unavailable);
     const images = await Promise.all(productImages.slice(0, lim.images.maxCount).map(jpegBlob));
-    try { return await sample.json(ANALYZE_PROMPT + BRIEF_RULES, { images }); }
+    try { return await sample.json(ANALYZE_PROMPT + BRIEF_RULES + Product.RULES, { images }); }
     catch (e) { throw new Error(CLAUDE_ERR[e.code] || '일시적인 오류예요. 다시 눌러주세요 (' + (e.code || e.message) + ')'); }
   }
   const fileURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
@@ -331,7 +331,7 @@ const StudioAPI = (() => {
     // 3순위: 클라이언트 제미나이 키 (사용 가능한 모델을 순서대로 시도)
     const s = getSettings();
     if (s.geminiKey) {
-      const parts = [{ text: ANALYZE_PROMPT + (brief ? BRIEF_RULES : '') }, ...partsFromImages(productImages)];
+      const parts = [{ text: ANALYZE_PROMPT + (brief ? BRIEF_RULES + Product.RULES : '') }, ...partsFromImages(productImages)];
       const body = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } });
       let lastErr = '';
       for (const model of ANALYZE_MODELS) {

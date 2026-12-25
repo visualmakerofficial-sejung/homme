@@ -68,22 +68,30 @@
   const MIN = 3, MAX = 5;
   const MOOD_EN = { '미니멀 프리미엄': 'minimal premium', '따뜻한 내추럴': 'warm natural', '모던 시크': 'modern chic', '밝고 경쾌한': 'bright, energetic', '럭셔리 하이엔드': 'luxurious high-end', '테크·미래적': 'precise, futuristic', '귀엽고 친근한': 'playful, friendly' };
   const MODELS = { '한국 여성 20대': 'a Korean woman in her mid-20s with a natural, distinctive face', '한국 여성 30~40대': 'an elegant Korean woman around 40', '한국 남성 20~30대': 'a Korean man around 30 with short hair', '글로벌 여성': 'a woman in her mid-20s with freckles and curly hair' };
-  const QUALITY = {
-    draft:    { label: '초안 720p', engine: 'omni', res: '720p', img: '1K', note: 'Gemini Omni 720p. 움직임 확인용. 여기서 통과한 컷만 1080p로 다시 만드는 순서를 추천해요.' },
-    standard: { label: '납품 1080p', engine: 'omni', res: '1080p', img: '2K', note: 'Gemini Omni 1080p (구글 쪽에서 키운 해상도).' },
-    best:     { label: '고급 1080p', engine: 'seedance', res: '1080p', img: '2K', note: 'Seedance 2.5 (fal). 서버에 FAL_KEY가 있어야 해요. 단가는 다시 확인하지 못했어요.' },
+  // 영상 AI: 키가 서버에 있는 것만 고를 수 있음
+  const ENGINE = {
+    omni:      { name: 'Gemini Omni', d: '기본값. 가장 싸고 빠름' },
+    kling_hf:  { name: 'Kling 4.0 · 힉스필드', d: '사람 동작과 무게감 있는 움직임용' },
+    seed_hf:   { name: 'Seedance 2.5 · 힉스필드', d: '가장 비쌈. 최종 1컷용' },
+    kling_fal: { name: 'Kling 4.0 · fal', d: '같은 Kling. fal 계정이 있을 때' },
+    seedance:  { name: 'Seedance 2.5 · fal', d: '같은 Seedance. fal 계정이 있을 때' },
   };
+  const Q = () => ({ engine: S.engine, res: S.res, img: S.res === '720p' ? '1K' : '2K', label: `${ENGINE[S.engine].name} ${S.res}` });
   const JOINS = { cut: ['바로 컷', 0], flash: ['섬광', 0.17], whip: ['휙 넘김', 0.21], dissolve: ['겹침', 0.25], dip: ['암전', 0.25] };
   const SPEEDS = { real: ['제 속도', 1], fast: ['1.5배', 1.5], snap: ['빠르게 → 제 속도', 1.25] };
 
   /* ---------------- 상태 ---------------- */
-  const S = { photos: [], sb: [], style: 'powder', preset: 'trio', quality: 'draft', aspect: '9:16', gifCrop: 'orig', logo: null, music: null, uid: 1, final: null, person: null };
+  const S = { photos: [], sb: [], style: 'powder', preset: 'trio', engine: 'omni', res: '720p', aspect: '9:16', gifCrop: 'orig', logo: null, music: null, uid: 1, final: null, person: null };
   const MAT_EN = [[/커피\s*원두|원두/, 'roasted coffee beans'], [/찻잎|녹차잎/, 'dried tea leaves'], [/섀도|파우더|가루|분말/, 'crumbled powder chunks and fine pigment dust in the product color'], [/물방울|물\b|워터/, 'clear water with beads of mixed sizes'],
     [/모래/, 'fine sand'], [/꽃잎|꽃/, 'flower petals'], [/얼음/, 'cracked ice'], [/우유|밀크/, 'thick milk'], [/글리터|반짝이|펄/, 'shimmering glitter'], [/오일|세럼|앰플/, 'golden viscous serum'], [/크림|젤/, 'glossy cream'],
     [/거품|버블/, 'foam and bubbles'], [/과일/, 'fresh fruit pieces with juice'], [/곡물|쌀/, 'grains'], [/허브|잎/, 'fresh green leaves'], [/초콜릿|카카오/, 'chocolate shards and cocoa dust'], [/암석|돌/, 'broken mineral stone and dust']];
+  const kindId = () => v('bKind') || Product.guessKind(v('bType') + ' ' + v('bName')), kindOf = () => Product.KINDS[kindId()];
+  // 가구·자전거·텐트처럼 큰 제품은 후킹·등장·마지막 장면을 제품군에 맞는 것으로 바꿔 씀
+  const txt = (r, k, b) => { const f = (kindOf().film || {})[r.id]; return f ? f[k] : shot(r.id)[k](b); };
+  const refsFor = r => Product.pick(S.photos, shot(r.id).role === 'hook' ? 'macro' : shot(r.id).person ? 'person' : 'hero', 6);
   function brief() {
     const m = v('bMaterial'), hit = MAT_EN.find(([re]) => re.test(m));
-    return { name: v('bName') || '제품', type: v('bType') || 'product', benefit: v('bBenefit'), endLine: v('bEndLine'), mood: MOOD_EN[v('bMood')] || 'premium', c1: el('bColor1').value, c2: el('bColor2').value, materialEn: hit ? hit[1] : m || STYLES[S.style].mat, model: MODELS[v('modelType')] || Object.values(MODELS)[0] };
+    return { name: v('bName') || '제품', type: v('bType') || 'product', benefit: v('bBenefit'), endLine: v('bEndLine'), mood: MOOD_EN[v('bMood')] || 'premium', c1: el('bColor1').value, c2: el('bColor2').value, materialEn: hit ? hit[1] : m || (S.style === kindOf().style && kindOf().matter) || STYLES[S.style].mat, place: kindOf().place, facts: v('bFacts'), model: MODELS[v('modelType')] || Object.values(MODELS)[0] };
   }
   const place = () => S.aspect === '9:16' ? { side: 'lower half of the frame, centered', space: 'across the upper third' } : { side: 'right third of the frame', space: 'on the left half' };
   const fill = (t, b) => { const o = { ...b, ...place() }; return t.replace(/\{(\w+)\}/g, (_, k) => o[k] || ''); };
@@ -92,11 +100,12 @@
     const b = brief(), s = shot(r.id), st = STYLES[S.style];
     return [
       'You are the director of photography of a top Korean product-film studio composing the FIRST FRAME of one shot in a 3 to 5 second product film.',
-      `PRODUCT: a ${b.type}${b.name !== '제품' ? ` called "${b.name}"` : ''}. The attached photo(s) show the exact product.`,
+      `PRODUCT: a ${b.type}${b.name !== '제품' ? ` called "${b.name}"` : ''}. `,
+      Product.refText(refsFor(r)), Product.facts(kindId(), b),
       'IDENTITY LOCK: exact shape, proportions, colors, materials, logo and every printed letter as in the reference. Never redesign, add or translate text. One product only.',
-      `FRAME: ${fill(s.key(b), b)}${r.note ? ` Also: ${r.note}.` : ''}`,
+      `FRAME: ${fill(txt(r, 'key', b), b)}${r.note ? ` Also: ${r.note}.` : ''}`,
       `WORLD: ${st.look}. Every shot of this film shares this one world, colors ${b.c1} and ${b.c2}, mood ${b.mood}.`,
-      `CAMERA: ${S.aspect} frame, high-speed cinema camera with a macro or probe lens, very thin depth of field, layers of blur in front and behind. The frame must look like it was taken in the middle of an action, with clear potential for motion.`,
+      `CAMERA: ${S.aspect} frame, ${kindOf().big && s.role !== 'hook' ? 'cinema camera with a 35 to 50 mm lens far enough away to show the whole full-size product, natural depth of field.' : 'high-speed cinema camera with a macro or probe lens, very thin depth of field, layers of blur in front and behind.'} The frame must look like it was taken in the middle of an action, with clear potential for motion.`,
       'TONE: true deep darks and near-white sparkles in the same frame, never flat or milky. Real matter: mixed particle sizes, irregular shapes, correct shadows. Not CGI.',
       ...(s.person ? ['PEOPLE: skin with real pores and fine hair, luminous, no plastic; hands with five correct fingers.', ...(S.person && S.person.uid !== r.uid ? ['The LAST attached image shows the person of this film: keep exactly the same face, hair and clothing.'] : [])] : ['No people, no hands.']),
       'AVOID: a static centered packshot on an empty gradient, extra logos, captions, watermarks, warped label, cartoon splash shapes, uniform particle confetti.',
@@ -105,7 +114,7 @@
   function motionPrompt(r) {
     const b = brief(), s = shot(r.id);
     return [
-      `One continuous high-speed product film shot of ${genSec(r)} seconds, starting exactly from the given frame. ACTION: ${fill(s.act(b), b)}${r.note ? ` ${r.note}.` : ''}`,
+      `One continuous high-speed product film shot of ${genSec(r)} seconds, starting exactly from the given frame. ACTION: ${fill(txt(r, 'act', b), b)}${r.note ? ` ${r.note}.` : ''}`,
       'The subject and the material must really move with believable weight, collisions and inertia. A camera move alone over a frozen picture is a failure.',
       `Shot at a high frame rate: fast at the beginning, then slow and detailed. ${STYLES[S.style].look}.`,
       'The product keeps the same shape, label, logo, letters and colors in every frame; it never morphs, melts or duplicates. No new text, no cuts, no flicker.',
@@ -117,10 +126,10 @@
   const total = () => Math.round(S.sb.reduce((t, r) => t + r.dur, 0) * 10) / 10;
   const joinSec = i => i < S.sb.length - 1 ? JOINS[S.sb[i].join][1] : 0;
   const useSec = r => (r.dur + joinSec(S.sb.indexOf(r))) * SPEEDS[r.speed][1];
-  const genSec = r => Math.max(Pricing.VIDEO[QUALITY[S.quality].engine].min, Math.ceil(useSec(r) + 0.3));   // 앞뒤 여유를 두고 만들어 좋은 구간만 씀
-  const refsOf = r => S.photos.length + (shot(r.id).person && S.person && S.person.uid !== r.uid ? 1 : 0);
-  const keyItem = r => ({ t: 'image', model: StudioAPI.IMAGE_MODEL, size: QUALITY[S.quality].img, refs: Math.max(1, refsOf(r)) });
-  const vidItem = r => ({ t: 'video', engine: QUALITY[S.quality].engine, res: QUALITY[S.quality].res, sec: genSec(r) });
+  const genSec = r => Math.max(Pricing.VIDEO[Q().engine].min, Math.ceil(useSec(r) + 0.3));   // 앞뒤 여유를 두고 만들어 좋은 구간만 씀
+  const refsOf = r => refsFor(r).length + (shot(r.id).person && S.person && S.person.uid !== r.uid ? 1 : 0);
+  const keyItem = r => ({ t: 'image', model: StudioAPI.IMAGE_MODEL, size: Q().img, refs: Math.max(1, refsOf(r)) });
+  const vidItem = r => ({ t: 'video', engine: Q().engine, res: Q().res, sec: genSec(r) });
   const sum = a => { const q = a.length ? Pricing.quote(a) : { total: 0 }; return q ? q.total : 0; };
 
   /* ---------------- 연결 상태 ---------------- */
@@ -129,25 +138,54 @@
     b.innerHTML = st.ok ? `<b>실제 생성 가능</b> · 편집(자막·전환·소리): ${sv.video2.ffmpeg ? '가능' : '<b>불가</b> (서버에 ffmpeg 없음)'}${sv.usage ? ` · 오늘 ${U(sv.usage.spent)} / 한도 ${U(sv.usage.limit)}` : ''}`
       : `<b>생성 잠김</b> · ${escapeHtml(st.reason)}${st.code === 'LOGIN' ? ' <button type="button" class="mini-link" id="btnLogin">비밀번호 입력</button>' : ''}<br>구성과 자막은 여기서 비용 없이 짜 볼 수 있어요.`;
     const l = el('btnLogin'); if (l) l.onclick = () => StudioAPI.login();
-    const sd = document.querySelector('[data-q=best]'); if (sd) { sd.disabled = !!(st.ok && !sv.video2.seedance); }
+    renderEngines();
     renderTotals(); renderCuts();
   }
 
   /* ---------------- 1. 사진 ---------------- */
   async function addFiles(files) {
-    for (const f of [...files].filter(f => /^image\//.test(f.type)).slice(0, 5 - S.photos.length)) {
+    for (const f of [...files].filter(f => /^image\//.test(f.type)).slice(0, Product.MAX - S.photos.length)) {
       if (f.size > 15 * 1024 * 1024) { toast('15MB 이하 사진만 넣을 수 있어요'); continue; }
-      const url = await fileToDataURL(f); let p = await prepCutout(url);
-      if (!p.transparent) { try { p = await prepCutout(await VM.cutout(url, m => toast(m.step === 'load' ? `누끼 AI 불러오는 중 ${m.p}%` : '배경 지우는 중…'))); toast('배경을 지웠어요'); } catch (e) { toast('배경 지우기 실패: ' + (e.message || e)); } }
-      S.photos.push(p);
+      const url = await fileToDataURL(f), i = S.photos.length; let p = await prepCutout(url);
+      if (!p.transparent && !i) { try { p = await prepCutout(await VM.cutout(url, m => toast(m.step === 'load' ? `누끼 AI 불러오는 중 ${m.p}%` : '배경 지우는 중…'))); toast('배경을 지웠어요'); } catch (e) { toast('배경 지우기 실패: ' + (e.message || e)); } }
+      S.photos.push(Object.assign(p, { role: Product.guessRole(f.name, i), note: '', refJ: await VM.refJpeg(url) }));
       if (S.photos.length === 1) { try { const [a] = await pickColors(p.src); el('bColor2').value = a; } catch (e) { /* 무시 */ } }
     }
     renderPhotos();
   }
   function renderPhotos() {
     el('cutouts').innerHTML = S.photos.map((p, i) => `<div class="nk-cut"><div class="nk-cut-img nk-checker"><img src="${p.src}" alt=""></div>${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button type="button" class="nk-cut-x" data-i="${i}" title="빼기">×</button>
-      <div class="nk-cut-meta"><b>${p.w}×${p.h}px</b><br>${p.transparent ? '<span class="ok">배경 없음 ✓</span>' : '<span class="warn">배경 있음 (AI가 정리)</span>'}${Math.max(p.w, p.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}</div></div>`).join('');
+      <div class="nk-cut-meta"><b>${p.w}×${p.h}px</b><br>${p.transparent ? '<span class="ok">배경 없음 ✓</span>' : '참고 사진'}${Math.max(p.w, p.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}</div>${Product.roleUI(p)}</div>`).join('');
+    [...el('cutouts').children].forEach((d, i) => Product.bindRole(d, S.photos[i], () => { photoTip(); renderTotals(); })); photoTip();
     el('cutouts').querySelectorAll('.nk-cut-x').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.i, 1); renderPhotos(); }); renderTotals();
+  }
+
+  function photoTip() {
+    const t = el('photoTip'), miss = S.photos.length ? Product.missing(kindId(), S.photos) : []; t.hidden = !S.photos.length;
+    t.innerHTML = [S.photos.length === 1 ? '사진이 1장이면 보이는 각도 근처로만 만들어요.' : `사진 ${S.photos.length}장을 합쳐서 하나의 제품으로 이해시켜요.`, miss.length ? `<b>${kindOf().ko}</b>는 <b>${miss.join('·')}</b> 사진이 더 있으면 정확해져요.` : '', S.unseen ? `AI가 못 본 부분: ${escapeHtml(S.unseen)}` : ''].filter(Boolean).join('<br>');
+  }
+  let lastKind = '';
+  function syncKind() {
+    const k = kindId(); el('kindNow').textContent = v('bKind') ? '' : `지금: ${kindOf().ko}`;
+    if (k !== lastKind) { lastKind = k; if (!S.styleTouched && !hasKeys() && STYLES[kindOf().style]) { S.style = kindOf().style; el('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.s === S.style)); applyPreset(); } }
+    photoTip(); renderTotals();
+  }
+  const auto = {};
+  async function autoFill() {
+    if (!S.photos.length) return toast('제품 사진을 먼저 넣어 주세요');
+    const btn = el('btnAutoFill'); btn.disabled = true; btn.textContent = '분석 중…';
+    try {
+      const an = await StudioAPI.analyzeProduct(S.photos.map(p => p.refJ), { brief: true }), set = (id, val) => { const cur = v(id); if (cur && cur !== auto[id]) return; el(id).value = val || ''; auto[id] = val || ''; };
+      set('bName', an.productName); set('bType', an.category); set('bBenefit', an.features); set('bFacts', an.facts); set('bMaterial', an.matter);
+      if (!el('bKind').dataset.touched) el('bKind').value = an.kind; S.unseen = an.unseen; Product.applyRoles(S.photos, an); renderPhotos(); syncKind(); renderSB(); toast('채웠어요. 사진만 보고 쓴 내용이라 확인하고 고쳐주세요');
+    } catch (e) { toast(e.code === 'CANCELLED' ? '분석하지 않았어요' : '분석 실패: ' + (e.message || e)); }
+    btn.disabled = false; btn.textContent = `사진 보고 자동 채우기 ${U(Pricing.TEXT.analyze)}`;
+  }
+  function renderEngines() {
+    const sv = StudioAPI.getServer(), av = sv.video2.engines || {}, know = sv.available;
+    if (know && !av[S.engine]) S.engine = 'omni';
+    el('engSeg').innerHTML = Object.entries(ENGINE).map(([k, e]) => { const m = Pricing.VIDEO[k], off = know ? !av[k] : k !== 'omni', p = m[S.res]; return `<button type="button" data-e="${k}" class="${k === S.engine ? 'on' : ''}" ${off ? 'disabled' : ''}><b>${e.name}</b><span>${e.d}<br>1초 약 $${p.toFixed(p < .1 ? 3 : 2)}${m.min > 3 ? ` · 최소 ${m.min}초` : ''}${off && k !== 'omni' ? `<br>서버에 ${Pricing.KEYS[m.key]} 필요` : ''}</span></button>`; }).join('');
+    el('engSeg').querySelectorAll('button').forEach(b => b.onclick = () => { S.engine = b.dataset.e; renderEngines(); renderTotals(); renderCuts(); });
   }
 
   /* ---------------- 3. 구성 ---------------- */
@@ -194,10 +232,10 @@
   const idle = c => !c || (c.keyStatus !== 'run' && c.vStatus !== 'run');
   const keyTodo = () => S.sb.filter(r => !(r.cut && r.cut.key)), vidTodo = () => S.sb.filter(r => r.cut && r.cut.key && r.cut.vStatus !== 'done');
   function renderTotals() {
-    const err = lenErr(), st = StudioAPI.status('video'), lock = !st.ok && st.code !== 'LOGIN', busy = !S.sb.every(r => idle(r.cut)), q = QUALITY[S.quality];
+    const err = lenErr(), st = StudioAPI.status('video'), lock = !st.ok && st.code !== 'LOGIN', busy = !S.sb.every(r => idle(r.cut)), q = Q();
     el('sbTotal').textContent = S.sb.length ? `${S.sb.length}컷 · ${total()}초` : ''; el('sbTotal').classList.toggle('bad', !!err);
     const K = sum(S.sb.map(keyItem)), V = sum(S.sb.map(vidItem));
-    el('qNote').textContent = q.note;
+    el('qNote').textContent = S.res === '720p' ? '움직임 확인용이에요. 여기서 통과한 컷만 1080p로 다시 만드세요.' : S.engine === 'omni' ? '구글 쪽에서 키운 1080p예요.' : '납품용 1080p예요.';
     el('costBox').innerHTML = `이 구성 전체 예상 <b>약 ${U(K + V)}</b> · 첫 장면 ${S.sb.length}장 ${U(K)} + 영상 ${S.sb.length}컷 ${U(V)} <span>(${S.sb.map(r => genSec(r) + '초').join('+')} 생성 → ${total()}초만 골라 씀 · 재시도 제외)</span>`;
     const kt = keyTodo(), vt = vidTodo(), bk = el('btnKey'), ba = el('btnAnimate');
     bk.disabled = lock || busy || !!err || !kt.length; bk.textContent = lock ? '생성 잠김' : `① 첫 장면 ${kt.length}장 · 약 ${U(sum(kt.map(keyItem)))}`;
@@ -234,7 +272,7 @@
         ${s.risky ? '<div class="nk-tip">부품이 움직이는 컷은 모양이 바뀌기 쉬워요. 실사 촬영이 더 안전해요.</div>' : ''}
         ${c.err ? `<div class="vd-err">${escapeHtml(c.err)}</div>` : ''}
         <div class="vd-acts"><button type="button" data-a="key">${c.key ? '첫 장면 다시' : '첫 장면'} ${U(Pricing.price(keyItem(r)).usd)}</button>
-          ${c.key ? `<button type="button" class="pri" data-a="anim">${c.vStatus === 'done' ? '영상 다시' : '영상으로'} ${U(Pricing.price(vidItem(r)).usd)}</button><button type="button" data-a="dl">⬇ 장면</button>` : ''}
+          ${c.key ? `<button type="button" class="pri" data-a="anim">${c.vStatus === 'done' ? '영상 다시' : '영상으로'} ${U(Pricing.price(vidItem(r)).usd)}</button>${c.vStatus === 'done' ? '<button type="button" data-a="dlv"><b>⬇ 영상 저장</b></button>' : ''}<button type="button" data-a="dl">⬇ 첫 장면</button>` : ''}
           ${c.vStatus === 'done' && can ? `<button type="button" data-a="review">AI 채점 ${U(Pricing.TEXT.review)}</button>` : ''}
           <button type="button" data-a="prompt">프롬프트 복사</button></div></div></div>`;
     }).join('');
@@ -251,6 +289,7 @@
   async function act(r, a) {
     const c = cutFor(r);
     if (a === 'dl') return VM.download(c.key, `${today()}_${safeName(brief().name)}_${shot(r.id).name}_첫장면.png`);
+    if (a === 'dlv') { if (!c.blob) return toast('영상 파일이 없어요'); VM.downloadBlob(c.blob, `${today()}_${safeName(brief().name)}_${String(S.sb.indexOf(r) + 1).padStart(2, '0')}_${safeName(shot(r.id).name)}_${c.vm.res}.mp4`); return toast('원본 컷을 저장했어요 (자막·소리 없음)'); }
     if (a === 'prompt') { if (navigator.clipboard) await navigator.clipboard.writeText(`[첫 장면]\n${keyPrompt(r)}\n\n[움직임]\n${motionPrompt(r)}`).catch(() => {}); return toast('프롬프트를 복사했어요'); }
     if (a === 'review') { try { const x = await StudioAPI.reviewImage(S.photos[0].ref, c.motion.sheet, { kind: 'video', concept: shot(r.id).name, scene: motionPrompt(r), light: STYLES[S.style].look, person: false }); c.review = x; c.usd += x.usd || 0; } catch (e) { toast(e.message); } return renderCuts(); }
     await batch([r], a === 'key' ? 'key' : 'vid');
@@ -261,7 +300,7 @@
     if (!S.photos.length) return toast('제품 사진을 먼저 넣어 주세요');
     const n = list.length;
     try {
-      const ok = await StudioAPI.confirmCost(list.map(kind === 'key' ? keyItem : vidItem), kind === 'key' ? { title: `첫 장면 ${n}장을 만들까요?` } : { title: `영상 ${n}컷을 만들까요?`, note: `${QUALITY[S.quality].label}. 첫 장면에서 제품 모양과 라벨을 확인한 컷만 넘기세요.` });
+      const ok = await StudioAPI.confirmCost(list.map(kind === 'key' ? keyItem : vidItem), kind === 'key' ? { title: `첫 장면 ${n}장을 만들까요?` } : { title: `영상 ${n}컷을 만들까요?`, note: `${Q().label}. 첫 장면에서 제품 모양과 라벨을 확인한 컷만 넘기세요.` });
       if (!ok) return toast('만들지 않았어요. 비용은 없어요');
     } catch (e) { return toast(e.message); }
     list.forEach(r => { const c = cutFor(r); c.err = ''; if (kind === 'key') c.keyStatus = 'run'; else c.vStatus = 'run'; }); renderCuts();
@@ -275,14 +314,14 @@
     const c = cutFor(r); let m = null;
     try {
       const person = shot(r.id).person && S.person && S.person.uid !== r.uid ? [S.person.img] : [];
-      const out = await StudioAPI.geminiImage(keyPrompt(r), [...S.photos.map(p => p.ref), ...person], { aspect: S.aspect, size: keyItem(r).size, model: StudioAPI.IMAGE_MODEL, onMeta: x => { m = x; } });
+      const out = await StudioAPI.geminiImage(keyPrompt(r), [...refsFor(r).map(p => p === S.photos[0] || p.transparent ? p.ref : p.refJ), ...person], { aspect: S.aspect, size: keyItem(r).size, model: StudioAPI.IMAGE_MODEL, onMeta: x => { m = x; } });
       Object.assign(c, { key: out, keyStatus: 'done', vStatus: 'idle', url: null, blob: null, jobId: null, motion: null, review: null, vm: null, qa: {}, start: 0, km: { model: m.model, sec: (m.ms / 1000).toFixed(1), usd: m.usd } }); c.usd += m.usd || 0;
       if (shot(r.id).person && (!S.person || S.person.uid === r.uid)) S.person = { uid: r.uid, img: await VM.shrink(out, 1536) };
     } catch (e) { c.keyStatus = c.key ? 'done' : 'error'; c.err = '첫 장면: ' + (e.message || e); }
     renderCuts();
   }
   async function animate(r) {
-    const c = cutFor(r), q = QUALITY[S.quality], sec = genSec(r);
+    const c = cutFor(r), q = Q(), sec = genSec(r);
     try {
       const j = await StudioAPI.videoStart({ prompt: motionPrompt(r), image: await VM.shrink(c.key, 2048), aspect: S.aspect, duration: sec, engine: q.engine, resolution: q.res });
       const d = await StudioAPI.videoWait(j.id, null, window.__vdPoll || 5000);
@@ -325,7 +364,7 @@
   async function assemble() {
     const btn = el('btnAssemble'); btn.disabled = true; btn.textContent = '편집 중…'; toast('무료 서버는 느려서 편집에 몇 분 걸려요. 이 창을 닫지 마세요');
     try {
-      const body = async () => ({ cuts: S.sb.map(r => ({ jobId: r.cut.jobId, start: Math.min(r.cut.start, Math.max(0, r.cut.len - useSec(r))), dur: r.dur, speed: r.speed })), joins: S.sb.slice(0, -1).map(r => r.join), aspect: S.aspect, resolution: QUALITY[S.quality].res, captions: await captions(), music: await soundtrack(), gif: el('useGif').checked, gifCrop: S.gifCrop });
+      const body = async () => ({ cuts: S.sb.map(r => ({ jobId: r.cut.jobId, start: Math.min(r.cut.start, Math.max(0, r.cut.len - useSec(r))), dur: r.dur, speed: r.speed })), joins: S.sb.slice(0, -1).map(r => r.join), aspect: S.aspect, resolution: Q().res, captions: await captions(), music: await soundtrack(), gif: el('useGif').checked, gifCrop: S.gifCrop });
       let j; try { j = await StudioAPI.assemble(await body()); }
       catch (e) { if (e.code !== 'CLIP_GONE') throw e; for (const r of S.sb) r.cut.jobId = await StudioAPI.clipUpload(r.cut.blob); j = await StudioAPI.assemble(await body()); }   // 서버가 쉬면서 지워진 컷은 브라우저 파일로 다시 올림
       const d = await StudioAPI.videoWait(j.id, s => { btn.textContent = `${s.step || '편집 중'}…`; }, window.__vdPoll || 2500);
@@ -370,18 +409,20 @@
     el('btnPickColor').onclick = async () => { if (!S.photos[0]) return toast('사진을 먼저 넣어 주세요'); const [a] = await pickColors(S.photos[0].src); el('bColor2').value = a; };
     el('logoInput').onchange = async e => { const f = e.target.files[0]; S.logo = f ? await fileToDataURL(f) : null; };
     el('musicInput').onchange = async e => { const f = e.target.files[0]; S.music = f ? await fileToDataURL(f) : null; if (f) el('soundSel').value = 'file'; };
+    el('bKind').innerHTML = Product.kindOptions(''); el('bKind').onchange = () => { el('bKind').dataset.touched = '1'; syncKind(); }; ['bType', 'bName'].forEach(id => el(id).addEventListener('change', syncKind));
+    el('btnAutoFill').onclick = autoFill; el('btnAutoFill').textContent = `사진 보고 자동 채우기 ${U(Pricing.TEXT.analyze)}`;
     ['bName', 'bBenefit', 'bEndLine'].forEach(id => el(id).addEventListener('change', renderSB));
     el('styleSeg').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" class="vd-style ${k === S.style ? 'on' : ''}" data-s="${k}"><b>${s.name}</b><span>${s.d}</span></button>`).join('');
-    el('styleSeg').querySelectorAll('button').forEach(b => b.onclick = () => { const old = S.style; S.style = b.dataset.s; if (!applyPreset()) { S.style = old; return; } el('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+    el('styleSeg').querySelectorAll('button').forEach(b => b.onclick = () => { const old = S.style; S.styleTouched = true; S.style = b.dataset.s; if (!applyPreset()) { S.style = old; return; } el('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
     el('presetSeg').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="seg-btn ${k === S.preset ? 'on' : ''}" data-p="${k}">${p.name}</button>`).join('');
     seg('presetSeg', 'p', p => { const old = S.preset; S.preset = p; if (!applyPreset()) { S.preset = old; return false; } });
-    seg('qSeg', 'q', q => { S.quality = q; renderTotals(); renderCuts(); });
+    seg('qSeg', 'q', q => { S.res = q; renderEngines(); renderTotals(); renderCuts(); });
     seg('arSeg', 'ar', a => { if (a === S.aspect) return; if (hasKeys() && !confirm('비율을 바꾸면 만든 컷이 화면에서 사라져요. 바꿀까요?')) return false; S.aspect = a; S.person = null; document.querySelector('.vd').classList.toggle('v916', a === '9:16'); S.sb.forEach(r => { r.cut = null; }); renderCuts(); });
     seg('gifSeg', 'g', g => { S.gifCrop = g; });
     el('btnKey').onclick = () => batch(keyTodo(), 'key'); el('btnAnimate').onclick = () => batch(vidTodo(), 'vid');
     el('btnAssemble').onclick = assemble; el('btnZip').onclick = zipAll;
     StudioAPI.onChange(conn);
   }
-  bind(); applyPreset(); conn(); StudioAPI.init();
+  bind(); applyPreset(); syncKind(); conn(); StudioAPI.init();
   window.__vd = { S, SHOTS, PRESETS, STYLES, keyPrompt, motionPrompt, genSec, captions };
 })();

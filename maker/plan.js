@@ -76,6 +76,8 @@
     pedestal:  { bg: ['stone', 'cream', 'warm'], light: ['rake', 'sun', 'halo'], cam: ['low', 'eye'], size: ['mid', 'small'], pos: ['center', 'right', 'left'], pose: 'stand', prop: 'stone' },
     season:    { bg: ['night', 'deep', 'cream', 'room'], light: ['spot', 'window', 'halo'], cam: ['tq', 'eye'], size: ['mid', 'big'], pos: ['left', 'right', 'center'], pose: 'stand', prop: 'season' },
     flatlay:   { bg: ['cream', 'silver', 'side', 'pastel'], light: ['sun', 'flash', 'window'], cam: ['top'], size: ['mid', 'small'], pos: ['center', 'diag', 'left'], pose: 'lie', prop: 'kit' },
+    pack:      { bg: ['side', 'cream', 'silver', 'tonal'], light: ['sun', 'halo', 'strip'], cam: ['tq', 'eye', 'low'], size: ['mid', 'big'], pos: ['center', 'left', 'right'], pose: 'pair', prop: 'box' },
+    set:       { bg: ['silver', 'cream', 'pale', 'side'], light: ['sun', 'high', 'window'], cam: ['top', 'tq'], size: ['mid', 'big'], pos: ['center'], pose: 'grid', prop: 'parts' },
     hand:      { bg: ['side', 'cream', 'contrast', 'room'], light: ['sun', 'window', 'beauty'], cam: ['eye', 'dutch', 'tq'], size: ['mid', 'big'], pos: ['center', 'right', 'left'], pose: 'held', prop: 'hand' },
     nature:    { bg: ['green', 'water', 'stone'], light: ['through', 'rake', 'window'], cam: ['low', 'tq'], size: ['mid', 'big'], pos: ['right', 'left', 'center'], pose: 'stand', prop: 'moss' },
     pop:       { bg: ['contrast', 'warm', 'cobalt', 'side'], light: ['sun', 'flash'], cam: ['top', 'dutch', 'wide'], size: ['crop', 'big'], pos: ['diag'], pose: 'tilt', prop: 'block' },

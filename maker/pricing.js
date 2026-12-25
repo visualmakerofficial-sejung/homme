@@ -12,8 +12,14 @@
   const REF = 0.002;                                  // 참조 사진 1장 입력 (토큰 수로 어림)
   const VIDEO = {
     omni:     { name: 'Gemini Omni 1.2 Flash', key: 'gemini', '720p': 0.07, '1080p': 0.104, '4k': 0.209, min: 3, max: 15 },
-    seedance: { name: 'Seedance 2.5 (fal)',    key: 'fal',    '1080p': 1.164, '4k': 1.84, min: 4, max: 15, unverified: true },
+    // 힉스필드 API: 정가 기준 (할인 중이면 실제로는 더 적게 나감). 단가 확인 2026-12-25 open.higgsfield.ai
+    kling_hf: { name: 'Kling 4.0 (힉스필드)',     key: 'higgsfield', '720p': 0.157,  '1080p': 0.235,  min: 3, max: 15 },
+    seed_hf:  { name: 'Seedance 2.5 (힉스필드)',  key: 'higgsfield', '720p': 0.2647, '1080p': 0.6518, min: 4, max: 15 },
+    // fal.ai: 단가 확인 2026-12-25 fal.ai/learn/tools/kling-api
+    kling_fal: { name: 'Kling 4.0 (fal)',      key: 'fal',    '720p': 0.157, '1080p': 0.235, min: 3, max: 15 },
+    seedance: { name: 'Seedance 2.5 (fal)',    key: 'fal',    '720p': 0.473, '1080p': 1.164, min: 4, max: 15 },
   };
+  const KEYS = { gemini: 'GEMINI_API_KEY', higgsfield: 'HIGGSFIELD_API_KEY', fal: 'FAL_KEY' };   // 엔진이 쓰는 서버 환경변수
   const TEXT = { analyze: 0.02, review: 0.02 };       // 사진 읽기 1회 (넉넉히 잡은 어림값)
   const r4 = n => Math.round(n * 1e4) / 1e4;
 
@@ -22,7 +28,7 @@
     if (!it) return null;
     if (it.t === 'image') {
       const m = IMAGE[it.model], p = m && m[it.size]; if (!p) return null;
-      const refs = Math.max(0, Math.min(8, Math.round(it.refs || 0)));
+      const refs = Math.max(0, Math.min(14, Math.round(it.refs || 0)));
       return { usd: r4(p + refs * REF), label: `이미지 · ${m.name} · ${it.size}` };
     }
     if (it.t === 'video') {
@@ -42,5 +48,5 @@
     return { total: r4(total), lines: Object.values(lines) };
   }
   const usd = n => '$' + (n < 0.995 ? n.toFixed(n < 0.1 ? 3 : 2) : n.toFixed(2));
-  return { IMAGE, VIDEO, TEXT, REF, price, key, quote, usd };
+  return { IMAGE, VIDEO, KEYS, TEXT, REF, price, key, quote, usd };
 });
