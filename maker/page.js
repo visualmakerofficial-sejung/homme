@@ -75,7 +75,7 @@
   async function vivid(p) {
     const g = await im(p), c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), k = Math.min(g.width, g.height) * .7; x.drawImage(g, (g.width - k) / 2, (g.height - k) / 2, k, k, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data, B = {};
     for (let i = 0; i < d.length; i += 4) { const [r, q, b] = [d[i], d[i + 1], d[i + 2]], mx = Math.max(r, q, b), mn = Math.min(r, q, b), s = mx ? (mx - mn) / mx : 0; if (d[i + 3] < 200 || s < .5 || mx - mn < 32) continue; const t = mx === r ? ((q - b) / (mx - mn) + 6) % 6 : mx === q ? (b - r) / (mx - mn) + 2 : (r - q) / (mx - mn) + 4, h2 = Math.round(t * 1.5) % 9, w = s * s * Math.sqrt(mx / 255); const e = B[h2] = B[h2] || [0, 0, 0, 0]; e[0] += r * w; e[1] += q * w; e[2] += b * w; e[3] += w; }
-    const e = Object.values(B).sort((a, b) => b[3] - a[3])[0]; return e && e[3] > 12 ? '#' + e.slice(0, 3).map(v => Math.round(v / e[3]).toString(16).padStart(2, '0')).join('') : '';
+    const e = Object.values(B).sort((a, b) => b[3] - a[3])[0]; return e && e[3] > 12 && Math.max(e[0], e[1], e[2]) / e[3] > 95 ? '#' + e.slice(0, 3).map(v => Math.round(v / e[3]).toString(16).padStart(2, '0')).join('') : '';
   }
   const refs = async (list) => Promise.all(list.map(p => refJpeg(p.url, 1536)));
   const fill = () => work('fill', async () => {
