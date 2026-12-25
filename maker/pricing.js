@@ -20,7 +20,7 @@
     seedance: { name: 'Seedance 2.5 (fal)',    key: 'fal',    '720p': 0.473, '1080p': 1.164, min: 4, max: 15 },
   };
   const KEYS = { gemini: 'GEMINI_API_KEY', higgsfield: 'HIGGSFIELD_API_KEY', fal: 'FAL_KEY' };   // 엔진이 쓰는 서버 환경변수
-  const TEXT = { analyze: 0.02, review: 0.02 };       // 사진 읽기 1회 (넉넉히 잡은 어림값)
+  const TEXT = { analyze: 0.02, review: 0.02, plan: 0.06, section: 0.02, check: 0.03 };       // 사진 읽기 1회 (넉넉히 잡은 어림값)
   const r4 = n => Math.round(n * 1e4) / 1e4;
 
   // 항목 → { ok, usd, label } · 표에 없는 조합은 만들지 않음
@@ -35,7 +35,7 @@
       const m = VIDEO[it.engine], p = m && m[it.res], s = Math.round(it.sec); if (!p || !(s >= m.min && s <= m.max)) return null;
       return { usd: r4(p * s + REF), label: `영상 · ${m.name} · ${it.res} · ${s}초`, unverified: !!m.unverified };
     }
-    if (TEXT[it.t]) return { usd: TEXT[it.t], label: it.t === 'analyze' ? '제품 사진 분석' : 'AI 채점' };
+    if (TEXT[it.t]) return { usd: TEXT[it.t], label: { analyze: '제품 사진 분석', review: 'AI 채점', plan: '상세페이지 기획 1벌', section: '섹션 1개 다시 쓰기', check: '원고 검수' }[it.t] };
     return null;
   }
   const key = it => it.t === 'image' ? `image|${it.model}|${it.size}` : it.t === 'video' ? `video|${it.engine}|${it.res}|${Math.round(it.sec)}` : it.t;

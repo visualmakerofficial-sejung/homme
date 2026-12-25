@@ -1,0 +1,131 @@
+/* ============================================================
+   layout.js — 상세페이지 디자인 엔진 (화면 전용)
+   · 섹션 → 그릴 요소 목록(사각형·사진·글자) → 같은 목록으로 화면·JPG·PNG·SVG를 만듦 (보이는 그대로 나옴)
+   · 기준 폭 860px. 휴대폰에서 읽히도록 본문 30px, 제목 58~72px
+   · SVG는 글자가 글자로 남아서 피그마·일러스트레이터에서 고칠 수 있음
+   ============================================================ */
+const Layout = (() => {
+  const W = 860, P = 64, IW = W - P * 2, SANS = "'Noto Sans KR', sans-serif", SERIF = "'Noto Serif KR', serif";
+  const THEMES = {
+    clean: { ko: '클린', d: '흰 여백, 또렷한 글자. 어디든 무난', bg: '#ffffff', alt: '#f4f5f6', dark: '#15171a', ink: '#15171a', sub: '#555b63', head: SANS, hw: 700, bw: 400, r: 18, align: 'left' },
+    impact: { ko: '임팩트', d: '크고 굵은 글자, 진한 면. 기능·가전·스포츠', bg: '#ffffff', alt: '#eceef1', dark: '#0c0d0f', ink: '#0c0d0f', sub: '#444a52', head: SANS, hw: 900, bw: 500, r: 6, align: 'left', big: 1.16 },
+    warm: { ko: '따뜻한 에디토리얼', d: '명조 제목, 크림색. 식품·리빙·화장품', bg: '#fbf8f2', alt: '#f1ebdf', dark: '#2a241d', ink: '#2a241d', sub: '#6b6054', head: SERIF, hw: 600, bw: 400, r: 2, align: 'center' },
+    night: { ko: '다크', d: '어두운 바탕에 빛나는 제품. 테크·프리미엄', bg: '#111316', alt: '#1a1d21', dark: '#08090a', ink: '#f3f4f5', sub: '#a6adb6', head: SANS, hw: 700, bw: 300, r: 14, align: 'left' },
+  };
+  /* ---------- 색 ---------- */
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), hex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+  const lum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); };
+  // 브랜드 색이 바탕에서 안 읽히면 읽힐 때까지 진하게(또는 밝게)
+  function legible(c, bg, min = 3) { const to = lum(bg) > .4 ? '#000000' : '#ffffff'; let o = c; for (let t = 0; t <= 1 && contrast(o, bg) < min; t += .06) o = mix(c, to, t); return o; }
+  /* ---------- 글자 ---------- */
+  const mc = document.createElement('canvas').getContext('2d');
+  const font = o => `${o.weight} ${o.size}px ${o.font}`;
+  const runs = t => String(t || '').split(/(\*\*[^*]+\*\*)/).filter(Boolean).map(s => /^\*\*/.test(s) ? { t: s.slice(2, -2), hl: true } : { t: s.replace(/\*\*/g, '') });
+  function wrap(text, o, w) {
+    mc.font = font(o); const out = [];
+    for (const para of String(text || '').split('\n')) {
+      let line = [], lw = 0; const push = () => { while (line.length && !line[line.length - 1].t.trim()) line.pop(); out.push(line); line = []; lw = 0; };
+      const put = (t, hl) => { const l = line[line.length - 1]; if (l && !!l.hl === !!hl) l.t += t; else line.push({ t, hl }); lw += mc.measureText(t).width; };
+      const words = []; for (const r of runs(para)) for (const p of r.t.split(/(\s+)/)) if (p) { const l = words[words.length - 1]; if (/^\s+$/.test(p)) words.push({ sp: true, parts: [{ t: ' ', hl: r.hl }] }); else if (l && !l.sp) l.parts.push({ t: p, hl: r.hl }); else words.push({ parts: [{ t: p, hl: r.hl }] }); }
+      for (const wd of words) {
+        const ww = wd.parts.reduce((s, p) => s + mc.measureText(p.t).width, 0);
+        if (wd.sp) { if (lw) put(' ', wd.parts[0].hl); continue; }
+        if (lw && lw + ww > w) push();
+        if (ww <= w) wd.parts.forEach(p => put(p.t, p.hl)); else for (const p of wd.parts) for (const ch of p.t) { if (lw + mc.measureText(ch).width > w) push(); put(ch, p.hl); }
+      }
+      push();
+    }
+    // 마지막 줄에 한두 글자만 남으면 폭을 조금 줄여 고르게
+    const last = out[out.length - 1]; if (!o.tight && out.length > 1 && last && last.reduce((s, r) => s + r.t.length, 0) <= 3 && w > 300) return wrap(text, { ...o, tight: true }, w * .88);
+    return out;
+  }
+  const lineW = (l, o) => { mc.font = font(o); return l.reduce((s, r) => s + mc.measureText(r.t).width, 0); };
+
+  /* ---------- 섹션 그리기 ---------- */
+  function build(s, C) {   // C: { theme, accent, img(이미지 요소|null), gif }
+    const T = THEMES[C.theme] || THEMES.clean, E = [], tone = s.tone || C.tone || 'base', darkTone = tone === 'dark' || tone === 'accent' || C.theme === 'night';
+    const bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg;
+    const ink = tone === 'dark' || tone === 'accent' ? '#ffffff' : T.ink, sub = tone === 'dark' || tone === 'accent' ? mix('#ffffff', bg, .22) : T.sub, acc = tone === 'accent' ? '#ffffff' : legible(C.accent, bg, 4.5), card = darkTone ? mix(bg, '#ffffff', .08) : tone === 'alt' ? T.bg : T.alt, rule = mix(bg, ink, .14);
+    let y = 0; const rect = (x, yy, w, h, fill, r = 0) => E.push({ k: 'r', x, y: yy, w, h, fill, r }), pic = (x, yy, w, h, r = 0) => E.push({ k: 'i', x, y: yy, w, h, r });
+    const text = (t, o) => { o = { x: P, w: IW, font: SANS, weight: T.bw, size: 30, lh: 1.6, color: ink, align: T.align, ...o }; if (!t && !o.ref) return 0; const lines = wrap(t || '', o, o.w), h = lines.length * o.size * o.lh; if (t || o.hint) E.push({ k: 't', ...o, y: o.y, h, lines, hl: o.hl || acc }); return t || o.hint ? h : 0; };
+    const H = (size, extra) => ({ font: T.head, weight: T.hw, size: Math.round(size * (T.big || 1)), lh: 1.28, ...extra });
+    const head = (o = {}) => { // 작은 제목 → 제목 → 본문
+      const c = o.color || ink, cs = o.sub || sub, x = o.x ?? P, w = o.w ?? IW, a = o.align || T.align;
+      if (s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: 26, weight: 700, color: o.eye || acc, lh: 1.4, ref: 'eyebrow' }) + 16;
+      if (s.headline) y += text(s.headline, H(o.size || 58, { y, x, w, align: a, color: c, hl: o.hl || acc, ref: 'headline' })) + 26;
+      if (s.body) y += text(s.body, { y, x, w, align: a, color: cs, hl: c, lh: 1.65, size: o.body || 30, ref: 'body' }) + 8;
+    };
+    const im = C.img, ratio = im ? im.height / im.width : 1.1, has = s.visual.kind !== 'none';
+    const lay = C.gif ? 'top' : s.layout, pad = 108;
+    if (lay === 'cover' && has) {
+      const ih = Math.round(Math.max(900, Math.min(1200, W * ratio))); let h = ih; const save = E.length; pic(0, 0, W, ih);
+      const mark = E.length; y = 0; const top = tone === 'alt';   // alt: 글자를 위로
+      head({ size: s.type === 'hero' ? 72 : 60, color: '#ffffff', sub: 'rgba(255,255,255,.88)', eye: '#ffffff', hl: legible(C.accent, '#1a1a1a', 4), align: T.align });
+      const th = y; if (!top) h = ih + Math.round(Math.min(th * .62, 300)); const y0 = top ? 92 : h - th - 84;   // 글자가 제품을 덮지 않게 사진 아래로 화면을 늘림
+      E.slice(mark).forEach(e => { e.y += y0; });
+      E.splice(save + 1, 0, { k: 'g', x: 0, y: top ? 0 : Math.max(0, y0 - 260), w: W, h: top ? y0 + th + 220 : ih - Math.max(0, y0 - 260) + 1, from: top ? .78 : 0, to: top ? 0 : 1 });
+      return done(h, '#0a0b0d');
+    }
+    y = pad;
+    if (lay === 'under' && has) { const h = Math.round(Math.max(560, Math.min(1120, W * ratio))); pic(0, 0, W, h); y = h + 64; head(); return done(y + pad - 20); }
+    if (lay === 'split' && has) { const iw = 380, ih = Math.round(Math.max(420, Math.min(640, iw * ratio))); const x = P + iw + 40, w = W - P - x; const m = E.length; y = 0; head({ x, w, size: 42, body: 25, align: 'left' }); const th = y, hh = Math.max(ih, th); E.slice(m).forEach(e => { e.y += pad + (hh - th) / 2; }); pic(P, pad + (hh - ih) / 2, iw, ih, T.r); return done(pad * 2 + hh); }
+    if (lay === 'statement') { y = 170; head({ size: 66, align: 'center' }); return done(y + 150); }
+    head({ size: lay === 'notice' ? 40 : 58, align: ['cards', 'steps', 'stats', 'quotes', 'compare', 'table', 'faq'].includes(lay) && T.align === 'center' ? 'center' : T.align });
+    const L = s.items; if (L.length || lay === 'top') y += lay === 'top' ? 40 : 34;
+    const item = (it, i, f, o) => text(it[f], { ...o, ref: `items.${i}.${f}` });
+    if (lay === 'cards') L.forEach((it, i) => { const m = E.length, y0 = y; rect(P, y, IW, 10, card, T.r); let yy = y + 36; yy += item(it, i, 't', { x: P + 40, w: IW - 80, y: yy, size: 34, weight: 700, lh: 1.35, align: 'left' }) + (it.d ? 10 : 0); yy += item(it, i, 'd', { x: P + 40, w: IW - 80, y: yy, size: 27, color: sub, align: 'left', lh: 1.55 }); E[m].h = yy + 34 - y0; y = yy + 34 + 18; });
+    else if (lay === 'steps') L.forEach((it, i) => { const y0 = y; rect(P, y + 4, 54, 54, acc, 27); text(String(i + 1), { x: P, w: 54, y: y + 12, size: 26, weight: 700, color: lum(acc) > .45 ? '#111111' : '#ffffff', align: 'center', lh: 1.4 }); y += item(it, i, 't', { x: P + 84, w: IW - 84, y: y + 4, size: 33, weight: 700, lh: 1.4, align: 'left' }) + 8; y += item(it, i, 'd', { x: P + 84, w: IW - 84, y: y + 4, size: 27, color: sub, align: 'left', lh: 1.55 }); y = Math.max(y, y0 + 60); if (i < L.length - 1) rect(P + 26, y0 + 72, 2, Math.max(0, y + 30 - y0 - 80), rule); y += 42; });
+    else if (lay === 'stats') L.forEach((it, i) => { rect(P, y, IW, 2, rule); y += 34; y += item(it, i, 't', H(it.t.length > 14 ? 42 : 64, { y, color: acc, align: T.align, lh: 1.25 })) + 8; y += item(it, i, 'd', { y, size: 27, color: sub, lh: 1.55 }) + 34; });
+    else if (lay === 'quotes') L.forEach((it, i) => { const m = E.length, y0 = y; rect(P, y, IW, 10, card, T.r); let yy = y + 38; yy += item(it, i, 'd', { x: P + 40, w: IW - 80, y: yy, size: 29, lh: 1.6, align: 'left' }) + 16; yy += item(it, i, 't', { x: P + 40, w: IW - 80, y: yy, size: 24, color: sub, weight: 500, align: 'left' }); E[m].h = yy + 32 - y0; y = yy + 32 + 18; });
+    else if (lay === 'table' || lay === 'notice') { const kw = 210, fs = lay === 'notice' ? 24 : 27; rect(P, y, IW, 2, ink); y += 2; L.forEach((it, i) => { const y0 = y + 24, a = item(it, i, 't', { x: P + 8, w: kw - 20, y: y0, size: fs, weight: 700, align: 'left', lh: 1.5 }), b = item(it, i, 'd', { x: P + kw, w: IW - kw - 8, y: y0, size: fs, color: sub, align: 'left', lh: 1.5 }); y = y0 + Math.max(a, b) + 24; rect(P, y, IW, 1, rule); y += 1; }); }
+    else if (lay === 'compare') { const kw = 190, cw = (IW - kw) / 2, y0 = y, m = E.length; rect(P + kw + cw, y, cw, 10, card, T.r); const hd = [['기존 방식', P + kw, sub], ['이 제품', P + kw + cw, acc]]; hd.forEach(([t, x, c]) => text(t, { x: x + 14, w: cw - 28, y: y + 24, size: 27, weight: 700, color: c, align: 'center', lh: 1.4 })); y += 84; L.forEach((it, i) => { const [a, b] = it.d.split('|').map(v => (v || '').trim()); rect(P, y, IW, 1, rule); const yy = y + 26, h = Math.max(item(it, i, 't', { x: P, w: kw - 16, y: yy, size: 25, weight: 700, align: 'left', lh: 1.45 }), text(a, { x: P + kw + 14, w: cw - 28, y: yy, size: 25, color: sub, align: 'center', lh: 1.45, ref: `items.${i}.d` }), text(b, { x: P + kw + cw + 14, w: cw - 28, y: yy, size: 25, weight: 700, align: 'center', lh: 1.45, ref: `items.${i}.d` })); y = yy + h + 26; }); E[m].h = y - y0; }
+    else if (lay === 'faq') L.forEach((it, i) => { rect(P, y, IW, 1, rule); y += 32; text('Q', { x: P, w: 40, y, size: 31, weight: 900, color: acc, align: 'left', lh: 1.45 }); y += item(it, i, 't', { x: P + 48, w: IW - 48, y, size: 31, weight: 700, align: 'left', lh: 1.45 }) + 12; y += item(it, i, 'd', { x: P + 48, w: IW - 48, y, size: 27, color: sub, align: 'left', lh: 1.6 }) + 32; });
+    if (['cards', 'steps', 'stats'].includes(lay) && has && im) { y += 16; const h = Math.round(Math.max(420, Math.min(900, IW * ratio))); pic(P, y, IW, h, T.r); y += h; }
+    if (lay === 'top') {
+      if (L.length) L.forEach((it, i) => { y += item(it, i, 't', { y, size: 29, weight: 700, lh: 1.5 }) + 2; y += item(it, i, 'd', { y, size: 27, color: sub, lh: 1.55 }) + 20; });
+      if (has) { const full = C.gif || T.r < 10, w = full ? W : IW, h = C.gif ? Math.round(W * ratio) : Math.round(Math.max(520, Math.min(1080, w * ratio))); if (L.length) y += 14; pic(full ? 0 : P, y, w, h, full ? 0 : T.r); y += h; if (full) return done(y); }
+    }
+    return done(y + pad - 10);
+    function done(h, b) { return { w: W, h: Math.round(h), bg: b || bg, els: E }; }
+  }
+
+  /* ---------- 목록 → 캔버스 ---------- */
+  function round(x, e) { x.beginPath(); const r = Math.min(e.r || 0, e.w / 2, e.h / 2); if (r) x.roundRect(e.x, e.y, e.w, e.h, r); else x.rect(e.x, e.y, e.w, e.h); }
+  const crop = (im, w, h) => { const k = Math.max(w / im.width, h / im.height), sw = w / k, sh = h / k; return [(im.width - sw) / 2, (im.height - sh) * .42, sw, sh]; };
+  function draw(L, C, scale, o = {}) {
+    const y0 = o.y0 || 0, y1 = o.y1 || L.h, cv = o.canvas || document.createElement('canvas'); cv.width = Math.round(L.w * scale); cv.height = Math.round((y1 - y0) * scale); const x = cv.getContext('2d'); x.scale(scale, scale); x.translate(0, -y0); x.fillStyle = L.bg; x.fillRect(0, y0, L.w, y1 - y0); x.imageSmoothingQuality = 'high';
+    for (const e of L.els) {
+      if (e.k === 'r') { x.fillStyle = e.fill; round(x, e); x.fill(); }
+      else if (e.k === 'g') { const g = x.createLinearGradient(0, e.y, 0, e.y + e.h); g.addColorStop(0, `rgba(10,11,13,${e.from})`); g.addColorStop(1, `rgba(10,11,13,${e.to})`); x.fillStyle = g; x.fillRect(e.x, e.y, e.w, e.h); }
+      else if (e.k === 'i') {
+        x.save(); round(x, e); x.clip();
+        if (C.img) x.drawImage(C.img, ...crop(C.img, e.w, e.h), e.x, e.y, e.w, e.h);
+        else { x.fillStyle = '#c9cdd2'; x.fillRect(e.x, e.y, e.w, e.h); x.fillStyle = '#4c535b'; x.font = `500 26px ${SANS}`; x.textAlign = 'center'; const ls = wrap(`이미지 자리 · ${C.hint || ''}`, { size: 26, weight: 500, font: SANS }, Math.min(e.w - 60, 560)).slice(0, 5); ls.forEach((l, i) => x.fillText(l.map(r => r.t).join(''), e.x + e.w / 2, e.y + Math.min(e.h / 2, 420) + (i - ls.length / 2) * 38)); }
+        x.restore();
+      } else { x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = font(e); e.lines.forEach((l, i) => { const lw = lineW(l, e); x.font = font(e); let px = e.x + (e.align === 'center' ? (e.w - lw) / 2 : 0); const py = e.y + i * e.size * e.lh + e.size * (e.lh / 2 + .36); for (const r of l) { x.fillStyle = r.hl ? e.hl : e.color; x.fillText(r.t, px, py); px += x.measureText(r.t).width; } }); }
+    }
+    return cv;
+  }
+  /* ---------- 목록 → SVG (글자를 고칠 수 있는 원본) ---------- */
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function svg(parts, title) {   // parts: [{L, src(dataURL|''), name}]
+    let y = 0, n = 0; const g = parts.map(({ L, src, name }) => {
+      const b = L.els.map(e => { n++;
+        if (e.k === 'r') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${Math.min(e.r || 0, e.h / 2)}" fill="${e.fill}"/>`;
+        if (e.k === 'g') return `<linearGradient id="g${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0b0d" stop-opacity="${e.from}"/><stop offset="1" stop-color="#0a0b0d" stop-opacity="${e.to}"/></linearGradient><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="url(#g${n})"/>`;
+        if (e.k === 'i') return src ? `<clipPath id="c${n}"><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r || 0}"/></clipPath><image x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#c${n})" href="${src}"/>` : `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="#c9cdd2"/>`;
+        const op = /^rgba/.test(e.color) ? ` fill="#ffffff" fill-opacity="${e.color.split(',')[3].replace(')', '')}"` : ` fill="${e.color}"`;
+        return e.lines.map((l, i) => `<text x="${e.align === 'center' ? e.x + e.w / 2 : e.x}" y="${(e.y + i * e.size * e.lh + e.size * (e.lh / 2 + .36)).toFixed(1)}" font-family="${/Serif/.test(e.font) ? 'Noto Serif KR' : 'Noto Sans KR'}" font-size="${e.size}" font-weight="${e.weight}"${e.align === 'center' ? ' text-anchor="middle"' : ''}${op} xml:space="preserve">${l.map(r => r.hl ? `<tspan fill="${e.hl}">${esc(r.t)}</tspan>` : esc(r.t)).join('')}</text>`).join('');
+      }).join('\n'); const o = `<g id="${esc(name)}" transform="translate(0 ${y})"><rect width="${L.w}" height="${L.h}" fill="${L.bg}"/>\n${b}\n</g>`; y += L.h; return o; }).join('\n');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${y}" viewBox="0 0 ${W} ${y}"><title>${esc(title)}</title>\n${g}\n</svg>`;
+  }
+  // 섹션 바탕을 자동으로 번갈아
+  function toneOf(s, i, all) { if (s.tone) return s.tone; if (s.layout === 'cover' && s.visual.kind !== 'none') return 'base'; if (s.type === 'cta') return 'accent'; if (s.type === 'empathy') return 'dark'; if (s.type === 'notice') return 'alt'; const k = all.slice(0, i).filter(x => !(x.layout === 'cover' && x.visual.kind !== 'none')).length; return k % 2 ? 'alt' : 'base'; }
+  const LAY = { cover: '사진 위 글자', top: '글자 → 사진', under: '사진 → 글자', split: '사진 옆 글자', cards: '카드', steps: '순서', stats: '큰 숫자', quotes: '후기 카드', table: '표', compare: '비교표', faq: '질문·답', statement: '한마디', notice: '안내' };
+  const TONE = { '': '자동', base: '기본', alt: '연한 면', dark: '어두운 면', accent: '브랜드색' };
+  // 글꼴이 다 온 뒤에 그려야 줄바꿈이 맞음
+  async function fonts(text, theme) { const T = THEMES[theme]; await Promise.all([[300, SANS], [400, SANS], [500, SANS], [700, SANS], [900, SANS], [T.hw, T.head]].map(([w, f]) => document.fonts.load(`${w} 30px ${f}`, text || '가').catch(() => {}))); }
+  return { W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
+})();
