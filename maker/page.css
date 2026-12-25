@@ -77,3 +77,10 @@ details.box > summary { font-weight: 700; cursor: pointer; font-size: 16px; } de
 /* 리워드 사례 */
 .css { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 8px; } .cs { border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 14px; display: flex; flex-direction: column; gap: 8px; } .cs h3 { font-size: 16px; } .cs table { width: 100%; border-collapse: collapse; } .cs td { border-top: 1px solid var(--line); padding: 6px 0; vertical-align: top; } .cs small { color: var(--sub); } .cs .n { text-align: right; white-space: nowrap; padding-left: 8px; font-variant-numeric: tabular-nums; } .cs dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; background: var(--soft); border-radius: 8px; padding: 8px 10px; } .cs dd { margin: 0; font-weight: 700; } .cs .btn { margin-top: auto; }
 @media (max-width: 860px) { .hks, .css { grid-template-columns: 1fr; } .ws .btn { margin-left: 0; width: 100%; } }
+
+.spn{margin:14px 0 18px;padding-left:14px;border-left:2px solid var(--line,#ddd)}
+.thru summary{cursor:pointer;font-weight:700;padding:4px 0}
+.thru ol{margin:10px 0 0;padding-left:26px}
+.thru li{margin:0 0 10px}
+.thru li b{display:block;font-weight:600}
+.thru li .note{display:block}

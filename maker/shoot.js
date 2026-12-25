@@ -16,6 +16,7 @@
     detail:  { comp: 'macro', dist: '손톱만 한 부분까지 가까이', angle: '표면을 따라 비스듬히', model: '없음', light: '한쪽에서만. 결과 이음매가 드러나게', dont: '먼지와 지문 닦기' },
     howto:   { comp: 'demo', dist: '손동작이 다 보이게', angle: '쓰는 사람 눈높이에서 내려다보기', model: '손만', light: '밝게', dont: '단계마다 카메라 위치를 바꾸지 않기' },
     usecase: { comp: 'use', dist: '사람 상반신과 제품', angle: '눈높이', model: '실제 쓰는 나이대 1명', light: '그 장소의 실제 빛', dont: '카메라를 보고 웃지 않기. 쓰는 중인 모습' },
+    twist:   { comp: 'use', dist: '걱정되는 그 부분이 보이게', angle: '눈높이에서 살짝 아래', model: '손만 또는 1명', light: '앞 장면보다 한 단계 차분하게', dont: '앞 섹션과 같은 배경 쓰지 않기' },
     moment:  { comp: 'use', dist: '사람과 장소가 함께', angle: '한 걸음 떨어진 눈높이', model: '1명, 평소 옷차림', light: '아침·저녁처럼 시간이 느껴지게', dont: '장면마다 같은 자리에서 찍지 않기' },
     package: { comp: 'pack', dist: '구성품 전부', angle: '위에서 똑바로', model: '없음', light: '그림자 옅게', dont: '실제로 받는 것만 놓기. 하나라도 더 있으면 안 됨' },
     lineup:  { comp: 'lineup', dist: '전 종류가 한 줄로', angle: '정면', model: '없음', light: '색이 정확하게 보이는 흰빛', dont: '색 보정으로 실제 색과 달라지지 않기' },
