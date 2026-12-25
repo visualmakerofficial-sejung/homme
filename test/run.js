@@ -58,7 +58,7 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
   // 와디즈 구성·리워드 계산
   { const W = require('../wadiz.js'), S = require('../story.js'), A = require('../arcs.js'), cats = [...Object.keys(W.CATS), ...Object.keys(W.SUBS).map(k => 'beauty/' + k)]; let f = true, r = true, m = true, u = true;
     for (const c of cats) { for (const rd of ['first', 'again']) for (const l of ['short', 'long']) for (const a of ['', ...Object.keys(A.ARCS)]) { const L = W.flow(c, rd, l, a); f = f && L[0] === 'hero' && ['reward', 'why', 'ship', 'maker'].every(t => L.includes(t)) && L.every(t => S.TYPES[t]) && L.includes('record') === (rd === 'again') && L.includes('review') === (rd === 'again'); }
-      for (const pat of ['', ...Object.keys(W.PATS)]) { const i = { price: 40000, cost: 18000, ship: 3000, fee: 12, qty: 300, pat }, d = W.design(i, c), k = d.list.map(x => W.calc(x, i)); r = r && k.length >= 2 && k.every(x => x.price <= x.list && x.price > 0); m = m && k.every(x => x.left > 0); u = u && W.total(d.list, i).qty <= 300; } }
+      for (const pat of ['', ...Object.keys(W.PATS)]) { const i = { price: 40000, cost: 18000, ship: 3000, fee: 12, qty: 300, pat, adds: '리필 5000/1500, 파우치 12,000/4,000' }, d = W.design(i, c), k = d.list.map(x => W.calc(x, i)); r = r && k.length >= 2 && k.every(x => x.price <= x.list && x.price > 0); m = m && k.every(x => x.left > 0); u = u && W.total(d.list, i).qty <= 300; } }
     ok('와디즈: 모든 카테고리 순서에 필수 항목', f); ok('리워드: 정가를 넘지 않음', r); ok('리워드: 원가를 넣으면 손해 없음', m); ok('리워드: 준비한 제품 수를 안 넘음', u);
     const p = S.normalize({ sections: [{ type: 'hero', headline: '누적 3만개 판매' }, { type: 'record', headline: '기록' }] }, 'wadiz', 0), a = S.audit(p, {}, () => null, { cat: 'home', round: 'first' }).map(x => x.what).join(); ok('검수: 기준일·없는 기록 잡음', /기준일/.test(a) && /기록 섹션/.test(a));
     const au = (d, o, b = {}) => S.audit(S.normalize(d, 'wadiz', 0), b, () => null, { round: 'first', ...o }).map(x => x.what).join('\n'), sec = (type, headline, link = '') => ({ type, headline, link });
@@ -81,6 +81,15 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     ok('  → 금액 0.235×3', k.usd === 0.707, k.usd);
     for (const [e, u, f] of [['seed_hf', /bytedance\/seedance-2\.5\/image-to-video/, 'image_url'], ['kling_fal', /queue\.fal\.run\/kling\/v4\/image-to-video/, 'start_image_url'], ['seedance', /queue\.fal\.run\/bytedance/, 'image_url']]) { n = nCalls(); const r = await run(c, vid(e, '720p', 4)), p = log().slice(n).filter(l => l.method === 'POST' && u.test(l.url)); ok(`${e}: 제출 1번, 완료`, r.status === 'done' && p.length === 1 && !!p[0].body[f], r); }
   });
+  { // 첫 문장 3안 · 보라색 표시 · 사례 · 촬영 시안
+    const H = require('../hooks.js'), S2 = require('../story.js'), W2 = require('../wadiz.js'), K = require('../shoot.js'), b = { type: '스테인리스 텀블러', features: '원터치 뚜껑', rival: '뚜껑이 두 조각이라 샌다', proof: '12시간 뒤에도 얼음' };
+    ok('3안: 모든 카테고리에서 서로 다른 3개', Object.keys(W2.CATS).every(c => new Set(H.drafts(b, c).map(x => x.k)).size === 3)); ok('3안: 다시 받으면 안 겹침', H.pick(b, 'home', H.pick(b, 'home').map(x => x.k)).every(x => !H.pick(b, 'home').some(y => y.k === x.k)));
+    const n3 = H.normalize({ hooks: [{ type: 'ask', big: 'a' }, { type: 'ask', big: 'b' }, { type: 'zzz', big: 'c' }] }, b, 'home'); ok('3안: 겹치거나 모르는 유형은 초안으로 채움', n3.length === 3 && new Set(n3.map(x => x.k)).size === 3);
+    const r = S2.risks('국내 최초, 무조건 안 새요', b, { wz: 1, cat: 'home' }); ok('보라색: 센 말 2개', r.length === 2, r); ok('보라색: "절대 먹지 마세요"는 장난이라 안 칠함', !S2.risks('절대 먹지 마세요!', b, { wz: 1, cat: 'home' }).length);
+    const p = S2.applyHook(S2.blank('wadiz', 'long', { cat: 'home', arc: 'pain' }), n3[0]); p.sections[1].body = '무조건 돼요'; const A = S2.audit(p, b, () => null, { cat: 'home' }); ok('검수: 센 말은 막지 않고 보라색', A.some(x => x.level === 'ad' && x.k === '무조건') && !A.some(x => x.level === 'high' && /무조건/.test(x.what)));
+    ok('지시문: 미리 막는 말 없음', !/표현을 쓰지 않는다/.test(S2.planPrompt(b, 'wadiz', 'short', [], { cat: 'home', hook: n3[0] }))); ok('사례 3개: 모든 카테고리', Object.keys(W2.CATS).every(c => W2.cases({ price: 39000, cost: 9000, fee: 12 }, c).length === 3 && W2.cases({ price: 39000, cost: 9000, fee: 12, adds: '리필 5000/800' }, c).length === 3));
+    ok('촬영: 시연·메이커는 실제 촬영', ['demo', 'maker'].every(t => K.way(S2.section({ type: t }), null, {}).k === 'shoot')); ok('촬영: 모든 섹션 그림', Object.keys(S2.TYPES).every(t => /^<svg[\s\S]*<\/svg>$/.test(K.sketch(S2.section({ type: t }), { cat: 'home' })) && !/NaN|undefined/.test(K.sketch(S2.section({ type: t }), { cat: 'home' }))));
+  }
   await boot(X, async c => {
     ok('기획: 로그인 전 401', (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 401); await c('POST', '/api/login', { password: E.APP_PASSWORD }); const n = nCalls();
     ok('기획: 확인 없이 402, 호출 0', (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 402 && nCalls() === n); ok('기획: 모르는 종류 400', (await c('POST', '/api/text', { kind: 'zzz', prompt: 'x' })).s === 400);
