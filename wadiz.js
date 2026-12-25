@@ -102,9 +102,10 @@
   // 첫 펀딩은 시연·근거로, 앙코르는 기록·후기로 믿음을 만든다
   // arc: 이야기 줄기를 고르면 첫 화면 다음을 그 순서로 바꾸고, 뒤에서 같은 섹션을 하나씩 뺀다
   function flow(cat, round, len, arc) {
-    const C = get(cat), H = Arcs.head(arc); let f = [...C.flow, ...TAIL.filter(t => !C.flow.includes(t))]; if (H.length) { const r = f.slice(1); for (const t of H) { const i = r.indexOf(t); if (i >= 0) r.splice(i, 1); } if (!H.includes('empathy')) for (let i; (i = r.indexOf('empathy')) >= 0;) r.splice(i, 1); f = ['hero', ...H, ...r]; } if (round !== 'again') f = f.filter(t => t !== 'review');
+    const C = get(cat), H = Arcs.head(arc); let f = [...C.flow, ...TAIL.filter(t => !C.flow.includes(t))]; if (H.length) { const r = f.slice(1); for (const t of H) { const i = r.indexOf(t); if (i >= 0) r.splice(i, 1); } if (!H.includes('empathy')) for (let i; (i = r.indexOf('empathy')) >= 0;) r.splice(i, 1); f = ['hero', ...H, ...r]; } if (round !== 'again') f = f.filter(t => t !== 'review' && t !== 'again');
+    { const p = f.map((t, i) => t === 'point' ? i : -1).filter(i => i > 0), at = p.length ? p[Math.min(1, p.length - 1)] : Math.max(H.length, f.indexOf('reward') - 2); f.splice(at + 1, 0, 'twist'); }   // 이야기 뒤쪽에 두 번째 궁금증
     if (len === 'short') for (const t of C.cut) { const i = f.lastIndexOf(t); if (i > H.length) f.splice(i, 1); }
-    if (round === 'again') { f = f.filter(t => t !== 'review'); const e = f.indexOf('empathy'); if (e > 0 && len === 'short') f.splice(e, 1); f.splice(1, 0, 'record', 'again', 'review'); } return f;
+    if (round === 'again') { f = f.filter(t => t !== 'review'); const e = f.indexOf('empathy'); if (e > 0 && len === 'short') f.splice(e, 1); f.splice(1, 0, 'record', ...(H[0] === 'again' ? ['review'] : ['again', 'review'])); } return f;
   }
   function brief(cat, round, type) {
     const C = get(cat);
@@ -126,9 +127,9 @@
   /* ---------- 가격 구성 사례 ----------
      ref: 2026-12-26 화면에서 확인한 실제 리워드 숫자. 달성액은 가격 구성만의 결과가 아님 */
   const CASES = {
-    ladder: { when: '하나로도 쓰지만 여러 개 있으면 좋은 제품 (컵·수건·양말)', how: '1개, 2개, 3개를 나란히 두고 1개당 값이 조금씩 내려가게 해요. 할인 폭이 작아도 돼요', ref: '텀블러: 1개 33,900 / 2개 64,900 / 3개 88,900원. 다음 단계에서 1개 37,900원 (354385). 다른 텀블러: 1개 29,500 / 2개 58,000 / 3개 86,000원 (111590)', watch: '1개당 값 차이가 너무 작으면 다들 1개만 사요' },
-    bundle: { when: '쓰면 없어지는 제품 (화장품·식품·리필)', how: '며칠 쓰는 양인지로 이름을 붙이고, 가장 큰 묶음을 맨 위에 둬요', ref: '화장품 묶음은 최대 할인 50% 안팎에 쓰는 기간과 1개당 값을 같이 적은 경우가 여러 번 보였어요', watch: '큰 묶음만 팔리면 재고가 먼저 떨어져요. 묶음 수량을 작게 잡으세요' },
-    full: { when: '같이 써야 제대로 되는 부속이 있는 제품 (배터리·충전기·리필)', how: '본체만 / 본체+부속 / 전부. 전부 담은 구성의 할인율을 가장 높게 해요', ref: '온열 이불: 단품 23%, 배터리까지 풀세트 30%, 2개 24%, 4개 25% (432631). 무선충전기: 단품 68,800 / 전용 충전기까지 86,600원 (423428)', watch: '부속이 꼭 필요하면 단품에도 "따로 준비해야 해요"를 적으세요' },
+    ladder: { when: '하나로도 쓰지만 여러 개 있으면 좋은 제품 (컵·수건·양말)', how: '1개, 2개, 3개를 나란히 두고 1개당 값이 조금씩 내려가게 해요. 할인 폭이 작아도 돼요', ref: '텀블러: 1개 33,900 / 2개 64,900 / 3개 88,900원. 다음 단계에서 1개 37,900원 (354385). 다른 텀블러: 1개 29,500 / 2개 58,000 / 3개 86,000원 (111590). 스파우트 텀블러: 1개 34,500 / 2개 64,900 / 3개 81,500 / 4개 104,000 / 6개 146,000원, 3개부터 1개 값이 뚝 떨어져요 (391759)', watch: '1개당 값 차이가 너무 작으면 다들 1개만 사요' },
+    bundle: { when: '쓰면 없어지는 제품 (화장품·식품·리필)', how: '며칠 쓰는 양인지로 이름을 붙이고, 가장 큰 묶음을 맨 위에 둬요', ref: '화장품 묶음은 최대 할인 50% 안팎에 쓰는 기간과 1개당 값을 같이 적은 경우가 여러 번 보였어요. 단팥빵: 10개 32,000(20%) / 20개 60,000(25%) / 40개 112,000(30%) / 60개 136,000(32%) / 100개 208,000원(35%)에 첫만남팩·쟁여두기팩 같은 이름 (416986)', watch: '큰 묶음만 팔리면 재고가 먼저 떨어져요. 묶음 수량을 작게 잡으세요' },
+    full: { when: '같이 써야 제대로 되는 부속이 있는 제품 (배터리·충전기·리필)', how: '본체만 / 본체+부속 / 전부. 전부 담은 구성의 할인율을 가장 높게 해요', ref: '온열 이불: 단품 23%, 배터리까지 풀세트 30%, 2개 24%, 4개 25% (432631). 무선충전기: 단품 68,800 / 전용 충전기까지 86,600원 (423428). 고양이 스크래처: 먼저 사면 리필까지 99,000원, 다음 단계는 단품만 99,000원. 리필은 20,900원에 따로도 팔아요 (435236)', watch: '부속이 꼭 필요하면 단품에도 "따로 준비해야 해요"를 적으세요' },
     world: { when: '재미·수집·선물 성격이 강하고 할인을 크게 못 하는 제품', how: '할인은 3~10%만 하고, 어울리는 물건을 붙인 구성을 여러 개 만들어요. 이름을 한 세계관으로 맞춰요', ref: '도어벨: 단품 38,900원부터 짝 상품을 붙여 218,900원까지. 할인은 3~5% 정도 (435981)', watch: '짝 상품이 뜬금없으면 끼워팔기로 보여요' },
     duo: { when: '같이 쓸 사람이 정해져 있는 제품 (엄마·커플·형제)', how: '1+1을 주력으로 두고 "하나는 나, 하나는 ○○"으로 받을 사람을 정해 줘요', ref: '코트: 1+1 최대 38% 할인에 "엄마 하나, 나 하나"로 소개 (433677). 카시트·유모차도 1+1 제목 사용 (435533, 435251)', watch: '단품 할인율이 1+1과 비슷하면 1+1을 고를 이유가 없어요' },
     gift: { when: '명절·연말·답례처럼 주려고 사는 제품', how: '개수보다 상자 크기로 나누고 쇼핑백·포장을 기본으로 넣어요. 할인율은 낮게 유지해요', ref: '호두 선물세트: 20개 50,000 / 30개 75,000원, 2세트 100,000 / 150,000원. 전부 쇼핑백 포함, 할인 8~12% (423883)', watch: '쇼핑백·상자 값을 원가에 더하세요. 받는 날짜가 기념일보다 늦으면 안 팔려요' },
@@ -171,7 +172,7 @@
     } else if (pat === 'duo') {
       const max = Math.min(num(i.max) || R.max, 42); put('슈퍼 얼리버드', '하나는 나, 하나는 선물 1+1', 2, max - 1, .25); put('얼리버드', '하나는 나, 하나는 선물 1+1', 2, max - 5, .3); put('얼리버드', '하나만 먼저', 1, Math.max(5, max - 14), .25); put('', '넷이 나누는 2+2', 4, max, .08);
     } else if (pat === 'gift') {
-      const m = Math.min(max, 15); put('', '넉넉한 선물 (4개 · 쇼핑백 2장)', 4, m, .1); put('', '두 분께 선물 (2개 · 쇼핑백 2장)', 2, m, .2); put('슈퍼 얼리버드', '한 분께 선물 (1개 · 쇼핑백)', 1, m, .15); put('얼리버드', '한 분께 선물 (1개 · 쇼핑백)', 1, m - 4, .35);
+      const m = Math.min(max, 15); put('', '넉넉한 선물 (4개 · 쇼핑백 2장)', 4, m, .1); put('', '두 분께 선물 (2개 · 쇼핑백 2장)', 2, m - 2, .2); put('슈퍼 얼리버드', '한 분께 선물 (1개 · 쇼핑백)', 1, m, .15); put('얼리버드', '한 분께 선물 (1개 · 쇼핑백)', 1, m - 4, .35);
     } else if (pat === 'full' || pat === 'world') {
       // 본체 + 부속. unit/uc 에 부속 값을 합쳐서 정가·원가가 맞게 계산됨
       const A = adds(i); if (!A.length) throw new Error('같이 팔 것을 먼저 적어주세요. 예: 리필 패드 9000/2000'); const low = pat === 'world', m = low ? Math.min(max, 8) : Math.min(max, 35), sum = L => ({ unit: P + L.reduce((s, x) => s + x.p, 0), uc: num(i.cost) ? num(i.cost) + L.reduce((s, x) => s + x.c, 0) : 0 });
@@ -193,6 +194,9 @@
     if (L.length < 4 && num(i.price) < 1000000) add('mid', `리워드가 ${L.length}개예요`, '와디즈 자료에서는 1천만원 이상 모은 프로젝트가 평균 6~8개였어요'); if (L.length > 12 && cat !== 'kids') add('low', `리워드가 ${L.length}개라 고르기 어려워요`, '6~8개로 줄이세요');
     if (hi < 150000) add('low', `가장 비싼 리워드가 ${won(hi)}이에요`, '와디즈는 15만원 이상 구성을 하나는 두라고 안내해요. 묶음이나 선물 구성을 넣어보세요');
     const by = [...L].sort((a, b) => a.n - b.n); for (let k = 1; k < by.length; k++) if (by[k].n > by[k - 1].n && by[k].disc < Math.min(...by.filter(x => x.n < by[k].n).map(x => x.disc))) { add('mid', `"${by[k].name}"이 더 많이 사는데 할인율은 더 낮아요`, '큰 구성의 할인율을 작은 구성보다 높이세요'); break; }
+    // 같은 단계 안에서 여러 개 살 이유가 있는지
+    { const seen = {}; by.forEach(r => { if (r.unit) return; const k = r.badge || '-', per = r.price / r.n, p = seen[k]; if (p && r.n > p.n) { if (per > p.per * 1.01) add('mid', `"${r.name}"은 1개 값이 더 비싸요 (${won(p.per)} → ${won(per)})`, '많이 살수록 1개 값이 내려가게 하세요'); else if (per > p.per * .97) add('low', `"${r.name}"은 묶음 이득이 거의 없어요 (1개에 ${won(p.per - per)})`, '값을 더 내리거나, 묶음에만 주는 물건을 하나 넣으세요'); } if (!p || per < p.per) seen[k] = { n: r.n, per }; }); }
+    if (L.some(r => r.qty >= 500)) add('low', '한 구성에 500개 넘게 열어 뒀어요', '남은 수가 크게 보이면 서두를 이유가 없어요. 작게 열고, 팔리면 새소식으로 알리며 더 여세요');
     if (L.some(r => r.disc >= 60)) add('mid', '할인율이 60%를 넘어요', '정가를 의심받기 쉬워요. 실제로 팔았거나 팔 가격만 정가로 쓰세요'); return out;
   }
   const total = (list, i) => list.map(r => calc(r, i)).reduce((a, r) => ({ sales: a.sales + r.price * r.qty, left: a.left + r.left * r.qty, qty: a.qty + r.n * r.qty }), { sales: 0, left: 0, qty: 0 });
