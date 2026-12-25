@@ -69,7 +69,7 @@ body {
   margin-bottom: 22px; display: flex; align-items: center; gap: 8px;
   border: 1px solid var(--line2);
 }
-.conn-banner.demo { background: rgba(251,191,36,0.08); border-color: rgba(251,191,36,0.35); color: var(--amber); }
+.conn-banner.lock { background: rgba(251,191,36,0.08); border-color: rgba(251,191,36,0.35); color: var(--amber); }
 .conn-banner.live { background: rgba(52,211,153,0.08); border-color: rgba(52,211,153,0.35); color: var(--green); }
 
 /* ---- 스텝 ---- */

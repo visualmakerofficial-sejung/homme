@@ -1,6 +1,6 @@
-# Grok Studio 실사 웹앱 — 의존성 없는 Node 서버
+# VISUAL MAKER STUDIO — 의존성 없는 Node 서버
 FROM node:20-alpine
-# 제품 영상 편집(컷 자르기·이어 붙이기·GIF)에 ffmpeg 사용
+# 제품 영상 편집(자르기·전환·자막·소리·GIF)에 ffmpeg 사용
 RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY . .

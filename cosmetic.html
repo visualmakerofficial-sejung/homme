@@ -109,7 +109,6 @@
       <div class="set-block">
         <div class="set-title">🖼️ 제미나이 (사진 생성·분석)</div>
         <label>Gemini API Key<input type="password" id="setKey" placeholder="AIza..."></label>
-        <label>이미지 모델 ID<input type="text" id="setModel" placeholder="gemini-2.5-flash-image"></label>
       </div>
       <div class="af-actions"><button class="btn primary" id="btnSaveKey">저장</button></div>
     </div>
@@ -118,20 +117,21 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="studio-api.js"></script>
-<script src="cosmetic.js"></script>
+<script src="pricing.js?v=20261225a"></script>
+<script src="studio-api.js?v=20261225a"></script>
+<script src="cosmetic.js?v=20261225a"></script>
 <script>
   // API 연결 모달 (studio-api 재사용)
   (function () {
-    const open = () => { const s = StudioAPI.getSettings(); document.getElementById('setKey').value = s.geminiKey || ''; document.getElementById('setModel').value = s.geminiModel || ''; document.getElementById('settingsModal').classList.add('open'); };
+    const open = () => { const s = StudioAPI.getSettings(); document.getElementById('setKey').value = s.geminiKey || ''; document.getElementById('settingsModal').classList.add('open'); };
     document.getElementById('btnSettings').onclick = open;
     document.querySelector('#settingsModal [data-close]').onclick = () => document.getElementById('settingsModal').classList.remove('open');
     document.getElementById('settingsModal').addEventListener('click', e => { if (e.target.id === 'settingsModal') e.currentTarget.classList.remove('open'); });
     document.getElementById('btnSaveKey').onclick = () => {
-      StudioAPI.saveSettings({ geminiKey: document.getElementById('setKey').value.trim(), geminiModel: document.getElementById('setModel').value.trim() || 'gemini-2.5-flash-image' });
+      StudioAPI.saveSettings({ geminiKey: document.getElementById('setKey').value.trim() });
       document.getElementById('settingsModal').classList.remove('open');
       const t = document.getElementById('toast'); t.textContent = '저장되었습니다'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2200);
-      const b = document.getElementById('connBanner'); if (StudioAPI.hasGemini()) { b.className = 'cs-conn ok'; b.textContent = '● 실연동: 제미나이 연결됨 — 실제 이미지가 생성됩니다'; }
+      StudioAPI.init();
     };
   })();
 </script>

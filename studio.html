@@ -87,9 +87,9 @@
         <input type="checkbox" id="outVideo" checked>
         <div class="out-ic">🎬</div>
         <div class="out-tx">
-          <div class="out-t1">세로형 영상 10초</div>
+          <div class="out-t1">세로형 영상 5초</div>
           <div class="out-t2">한 바퀴 회전 · 로고·단추·디테일 클로즈업 · 퇴장 · MP4</div>
-          <div class="out-eng">그록(Grok)</div>
+          <div class="out-eng">Gemini Omni</div>
         </div>
       </label>
       <label class="out-card" data-out="photo">
@@ -178,7 +178,7 @@
       <button class="link-btn" id="btnClearResults">지우기</button>
     </div>
     <div class="result-video" id="resultVideo" hidden>
-      <div class="result-label">🎬 세로형 영상 (10초)</div>
+      <div class="result-label">🎬 세로형 영상 (5초)</div>
       <div class="rv-wrap" id="rvWrap"></div>
     </div>
     <div class="result-photos" id="resultPhotos" hidden>
@@ -232,31 +232,15 @@
       <button class="modal-x" data-close="settingsModal">×</button>
     </div>
     <div class="modal-body">
-      <p class="modal-sub">키는 이 브라우저에만 저장됩니다(localStorage). 키가 없으면 <b>데모 모드</b>로 미리보기를 만듭니다.</p>
+      <p class="modal-sub">키는 이 브라우저에만 저장됩니다(localStorage). 서버에 키가 있으면 넣지 않아도 되고, 둘 다 없으면 생성 버튼이 잠겨요.</p>
 
       <div class="set-block">
         <div class="set-title">🖼️ 제미나이 (사진 생성)</div>
         <label>Gemini API Key
           <input type="password" id="setGeminiKey" placeholder="AIza...">
         </label>
-        <label>모델 ID
-          <input type="text" id="setGeminiModel" placeholder="gemini-2.5-flash-image">
-        </label>
       </div>
 
-      <div class="set-block">
-        <div class="set-title">🎬 그록 (영상 생성)</div>
-        <label>Grok 영상 API 엔드포인트 (URL)
-          <input type="text" id="setGrokUrl" placeholder="https://api.x.ai/v1/video/generations">
-        </label>
-        <label>Grok API Key
-          <input type="password" id="setGrokKey" placeholder="xai-...">
-        </label>
-        <label>모델 ID
-          <input type="text" id="setGrokModel" placeholder="grok-video">
-        </label>
-        <p class="tiny">엔드포인트/응답 형식이 다르면 studio-api.js의 grokVideo()를 조정하세요.</p>
-      </div>
 
       <div class="af-actions">
         <button class="btn primary" id="btnSaveSettings">저장</button>
@@ -269,7 +253,8 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="studio-api.js"></script>
-<script src="studio.js"></script>
+<script src="pricing.js?v=20261225a"></script>
+<script src="studio-api.js?v=20261225a"></script>
+<script src="studio.js?v=20261225a"></script>
 </body>
 </html>

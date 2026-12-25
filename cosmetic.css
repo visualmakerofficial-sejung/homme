@@ -9,7 +9,7 @@
 
 .cs-conn { font-size: 12px; font-weight: 600; padding: 9px 13px; border-radius: 10px; margin-bottom: 22px; }
 .cs-conn.ok { background: rgba(46,160,120,.12); color: #1f8a63; }
-.cs-conn.demo { background: var(--accent-soft); color: var(--accent2); }
+.cs-conn.lock { background: var(--accent-soft); color: var(--accent2); }
 
 /* 업로드 썸네일 */
 .cs-thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }

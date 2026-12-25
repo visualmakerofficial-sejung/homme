@@ -1,7 +1,7 @@
 {
-  "name": "grok-studio",
+  "name": "visual-maker-studio",
   "version": "1.0.0",
-  "description": "모델 선택 → 옷 사진 업로드 → 연출 영상·사진 생성 (사진: 제미나이 · 영상: 그록/Veo)",
+  "description": "제품 사진 → 연출컷·3~5초 제품 필름 (Gemini · 비밀번호·비용 확인·하루 한도)",
   "private": true,
   "scripts": {
     "start": "node server.js"

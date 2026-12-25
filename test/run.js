@@ -1,0 +1,60 @@
+/* 서버 점검: 가짜 응답만 사용. 비밀번호·견적·확인·한도·모델 고정·편집 */
+const { spawn } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
+const dir = process.env.MOCK_DIR || (() => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vmmock-')); fs.copyFileSync(path.join(__dirname, '../sample/cup.jpg'), path.join(d, 'a.jpg')); require('child_process').execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=720x1280:r=24:d=4', '-pix_fmt', 'yuv420p', path.join(d, 'a.mp4')]); return d; })();
+const calls = path.join(dir, 'calls.jsonl'), nCalls = () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).length : 0;
+let bad = 0, port = 6100; const ok = (n, c, x = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${c ? '' : '  ' + JSON.stringify(x)}`); if (!c) bad++; };
+async function boot(env, fn) {
+  const p = ++port, s = spawn(process.execPath, ['-r', path.join(__dirname, 'mock.js'), path.join(__dirname, '../server.js')], { env: { PATH: process.env.PATH, HOME: '/tmp', PORT: p, MOCK_DIR: dir, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise(r => s.stdout.on('data', d => /▶/.test(d) && r()));
+  let jar = {}; const B = `http://127.0.0.1:${p}`;
+  const call = async (m, u, b, h = {}) => { const r = await fetch(B + u, { method: m, headers: { ...(b ? { 'Content-Type': 'application/json' } : {}), cookie: Object.entries(jar).map(x => x.join('=')).join('; '), ...h }, body: b && JSON.stringify(b) }); (r.headers.getSetCookie() || []).forEach(c => { const [k, v] = c.split(';')[0].split(/=(.*)/); jar[k] = v; }); const t = Buffer.from(await r.arrayBuffer()); let j = null; try { j = JSON.parse(t); } catch (e) { /* 파일 */ } return { s: r.status, j, t, h: r.headers }; };
+  call.jar = x => { if (x) jar = x; return jar; };
+  try { await fn(call); } finally { s.kill(); await new Promise(r => s.on('close', r)); }
+}
+const IMG = { t: 'image', model: 'gemini-nano-banana-3', size: '2K', refs: 1 }, cup = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(__dirname, '../sample/cup.jpg')).toString('base64');
+const photo = (o = {}) => ({ prompt: 'x', productImages: [cup], imageSize: '2K', model: IMG.model, aspect: '4:5', ...o });
+const K = { GEMINI_API_KEY: 'fake', APP_PASSWORD: 'test-password', DAILY_LIMIT_USD: '1' };
+const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }], ['/api/review', {}], ['/api/video2', { prompt: 'x', image: cup }], ['/api/quote', { items: [IMG] }], ['/api/assemble', {}], ['/api/video', {}]];
+(async () => {
+  await boot({ GEMINI_API_KEY: 'fake' }, async c => { let all = true; for (const [u, b] of PAID) all = all && (await c('POST', u, b)).s === 503; ok('비밀번호 없는 서버: 모든 생성 주소 503 잠금', all); ok('  → config 에 ready:false', (await c('GET', '/api/config')).j.auth.ready === false); });
+  await boot({ GEMINI_API_KEY: 'fake', APP_PASSWORD: 'short' }, async c => ok('8자 미만 비밀번호도 잠금', (await c('POST', '/api/quote', { items: [IMG] })).s === 503));
+  await boot(K, async c => {
+    let all = true; for (const [u, b] of PAID) all = all && (await c('POST', u, b)).s === 401; ok('로그인 전: 모든 생성 주소 401', all);
+    ok('로그인 전 config 에 사용액이 안 보임', !(await c('GET', '/api/config')).j.usage);
+    ok('틀린 비밀번호 401', (await c('POST', '/api/login', { password: 'nope' })).s === 401);
+    c.jar({ vm_s: `${Date.now() + 1e9}.forged` }); ok('위조 쿠키 401', (await c('POST', '/api/quote', { items: [IMG] })).s === 401); c.jar({});
+    ok('다른 사이트에서 보낸 요청 403', (await c('POST', '/api/login', { password: K.APP_PASSWORD }, { origin: 'https://evil.example' })).s === 403);
+    const l = await c('POST', '/api/login', { password: K.APP_PASSWORD }); ok('맞는 비밀번호 → HttpOnly·SameSite 쿠키', l.s === 200 && /HttpOnly; SameSite=Strict/.test(l.h.get('set-cookie')));
+    ok('https 뒤에서는 Secure 쿠키', /Secure/.test((await c('POST', '/api/login', { password: K.APP_PASSWORD }, { 'x-forwarded-proto': 'https' })).h.get('set-cookie')));
+    const n0 = nCalls();
+    ok('견적 없이 생성 → 402, 외부 호출 0', (await c('POST', '/api/photo', photo())).s === 402 && nCalls() === n0);
+    let q = (await c('POST', '/api/quote', { items: [IMG, IMG] })).j; ok('견적 금액 = 단가 × 장수', q.total === 0.1048, q);
+    ok('확인 전 생성 → 402', (await c('POST', '/api/photo', photo({ approval: q.id }))).s === 402 && nCalls() === n0);
+    await c('POST', '/api/approve', { id: q.id });
+    ok('확인한 것보다 비싼 모델 → 402', (await c('POST', '/api/photo', photo({ approval: q.id, model: 'gemini-3-pro-image' }))).s === 402 && nCalls() === n0);
+    ok('확인한 것보다 큰 해상도 → 402', (await c('POST', '/api/photo', photo({ approval: q.id, imageSize: '4K' }))).s === 402 && nCalls() === n0);
+    const p1 = await c('POST', '/api/photo', photo({ approval: q.id })); ok('확인 후 1장 → 이미지·모델·시간·금액 반환', p1.s === 200 && /^data:image/.test(p1.j.image) && p1.j.model === IMG.model && p1.j.usd === 0.0524 && p1.j.ms > 0, p1.j && p1.j.error);
+    await c('POST', '/api/photo', photo({ approval: q.id })); ok('2장 확인 → 3번째는 402', (await c('POST', '/api/photo', photo({ approval: q.id }))).s === 402 && nCalls() === n0 + 2);
+    ok('사용액 집계', (await c('GET', '/api/config')).j.usage.spent === 0.1048);
+    ok('한도를 넘는 견적은 over 표시 + 확인 거절', await (async () => { const b = (await c('POST', '/api/quote', { items: Array(20).fill(IMG) })).j; return b.over && (await c('POST', '/api/approve', { id: b.id })).s === 402; })());
+    ok('표에 없는 모델은 견적 불가', (await c('POST', '/api/quote', { items: [{ ...IMG, model: 'unknown' }] })).s === 400);
+    // 영상 → 편집
+    const V = { t: 'video', engine: 'omni', res: '720p', sec: 3 }; q = (await c('POST', '/api/quote', { items: [V, V] })).j; await c('POST', '/api/approve', { id: q.id });
+    const wait = async id => { for (;;) { const s = (await c('GET', '/api/video2/status?id=' + id)).j; if (s.status !== 'running') return s; await new Promise(r => setTimeout(r, 200)); } };
+    const vb = { prompt: 'x', image: cup, engine: 'omni', resolution: '720p', aspect: '9:16', approval: q.id };
+    ok('확인한 3초를 10초로 늘려 요청 → 402', (await c('POST', '/api/video2', { ...vb, duration: 10 })).s === 402);
+    const ids = []; for (let i = 0; i < 2; i++) { const j = (await c('POST', '/api/video2', { ...vb, duration: 3 })).j; await wait(j.id); ids.push(j.id); }
+    const a = (await c('POST', '/api/assemble', { cuts: [{ jobId: ids[0], start: 0, dur: 1.5, speed: 'snap' }, { jobId: ids[1], start: 0.2, dur: 2.5, speed: 'real' }], joins: ['flash'], aspect: '9:16', resolution: '720p', gif: true })).j, d = await wait(a.id);
+    ok('편집 완성: 정확히 4.0초', d.status === 'done' && d.out.sec === 4, d); ok('GIF 도 생성', !!(d.out && d.out.gif));
+    const f = path.join(dir, 'out.mp4'); fs.writeFileSync(f, (await c('GET', '/api/video2/file?id=' + a.id)).t); const pr = JSON.parse(require('child_process').execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_name,width,height,avg_frame_rate', '-of', 'json', f])); ok('MP4: h264 720×1280 24fps + aac', pr.streams[0].codec_name === 'h264' && pr.streams[0].width === 720 && pr.streams[0].avg_frame_rate === '24/1' && pr.streams[1].codec_name === 'aac' && Math.abs(pr.format.duration - 4) < 0.08, pr);
+    ok('지워진 컷 → CLIP_GONE 안내', (await c('POST', '/api/assemble', { cuts: [{ jobId: 'none' }] })).j.code === 'CLIP_GONE');
+    // 서버가 쉬었다 켜진 상황: 쿠키의 사용액이 이어지는지
+    const used = (await c('GET', '/api/config')).j.usage.spent, jar = c.jar(); K.jar = jar; K.used = used;
+    c.jar({}); for (let i = 0; i < 5; i++) await c('POST', '/api/login', { password: 'x' + i }); ok('비밀번호 5번 틀리면 429', (await c('POST', '/api/login', { password: K.APP_PASSWORD })).s === 429);
+  });
+  const { jar, used, ...E } = K;
+  await boot(E, async c => { c.jar(jar); ok('서버 재시작 뒤에도 같은 브라우저는 사용액 유지', (await c('GET', '/api/config')).j.usage.spent === used && used > 0, used); });
+  await boot({ ...E, MOCK_FAIL: '429' }, async c => { await c('POST', '/api/login', { password: E.APP_PASSWORD }); const q = (await c('POST', '/api/quote', { items: [IMG] })).j; await c('POST', '/api/approve', { id: q.id }); const n = nCalls(), r = await c('POST', '/api/photo', photo({ approval: q.id })); ok('구글이 거절하면: 다른 모델로 안 넘어감 + 사용액 되돌림', r.s === 502 && nCalls() === n + 1 && (await c('GET', '/api/config')).j.usage.spent === 0); });
+  await boot(E, async c => { let all = true; for (const p of ['/server.js', '/.env', '/.git/config', '/render.yaml', '/test/mock.js', '/package.json']) { const s = (await c('GET', p)).s; all = all && s === 403; } ok('서버 코드·설정 파일은 403', all); ok('화면 파일은 열림', (await c('GET', '/nukki.html')).s === 200 && (await c('GET', '/pricing.js')).s === 200); });
+  console.log(bad ? `\n${bad}개 실패` : '\n전부 통과'); process.exit(bad ? 1 : 0);
+})();

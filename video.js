@@ -1,424 +1,387 @@
 /* ============================================================
-   video.js — 제품 영상 (사진 → 2~4초 컷 → 이어 붙인 광고 영상 + GIF)
-   흐름: ① 컷별 첫 장면(이미지) 생성·검수 → ② 승인한 장면만 영상화
-        → 컷마다 쓸 구간 고르기 → 서버(ffmpeg)에서 MP4·GIF로 편집
+   video.js — 3~5초 제품 필름 (제품 사진 → 첫 장면 → 실제 AI 영상 → 자막·전환·소리 편집)
+   · 구성: 후킹(소재가 움직이는 매크로) → 제품 등장·사용 → 이름이 읽히는 마지막 장면
+   · 정지 이미지를 밀고 확대하는 가짜 움직임은 쓰지 않음. 만든 영상도 '카메라만 움직임'이면 표시
+   · 모든 유료 생성은 금액 확인 뒤에만 실행
+   기준: criteria.js 의 VIDEO (대표 장면에서 확인한 것 seen / 광고 문법으로 보충한 추정 guess)
    ============================================================ */
 (() => {
   const el = id => document.getElementById(id);
-  const { today, safeName, fileToDataURL, toast, prepCutout, removeWhiteBg, pickColors, shade, composite, makeZip, dataURLBytes, escapeHtml, loadImg } = VM;
-  const v = id => { const e = el(id); return e ? e.value.trim() : ''; };
+  const { today, safeName, loadImg, fileToDataURL, toast, prepCutout, pickColors, makeZip, dataURLBytes, escapeHtml } = VM;
+  const v = id => { const e = el(id); return e ? e.value.trim() : ''; }, U = Pricing.usd;
 
-  /* ---------------- 샷 라이브러리 (AI로 되는 컷만) ---------------- */
-  const SHOTS = [
-    { id: 'sweep', name: '빛 스윕', tag: '오프닝', dur: 2.5, demo: 'sweep',
-      desc: '어두운 스튜디오, 빛줄기가 제품을 훑으며 등장',
-      key: () => 'Dark seamless studio. The product stands centered on a matte black surface, mostly in shadow, with a thin rim light tracing its silhouette.',
-      motion: () => 'A narrow bar of soft white light slowly sweeps across the product from left to right, revealing its form and finish. Camera locked off with a very slight push-in.' },
-    { id: 'orbit', name: '히어로 회전', tag: '메인', dur: 3, demo: 'orbit',
-      desc: '받침대 위 제품을 카메라가 30도 돌아감',
-      key: () => 'The product stands alone on a low round pedestal in a clean studio set that matches the mood, three-point lighting, product centered with generous space around it.',
-      motion: () => 'The camera slowly orbits about 30 degrees around the product at product height, a steady gimbal move. The product stays centered and still on the pedestal.' },
-    { id: 'macro', name: '디테일 접근', tag: '질감', dur: 2.5, demo: 'push',
-      desc: '로고·질감으로 천천히 다가가는 매크로',
-      key: () => "Extreme close-up of the product's most distinctive detail (logo area, texture or finish), shallow depth of field, crisp focus on the detail, soft bokeh background.",
-      motion: () => 'A very slow push-in toward the detail with a gentle rack focus, soft light glints travelling across the surface.' },
-    { id: 'material', name: '소재 흩날림', tag: '슬로모션', dur: 3, demo: 'float', material: true,
-      desc: '원두·파우더·물방울이 제품 주위로 슬로모션',
-      key: m => `The product stands centered with ${m} suspended in the air around it, frozen mid-motion, backlit so the particles glow, gradient background in the mood colors.`,
-      motion: m => `A gentle burst of ${m} rises and falls around the product in slow motion with a high-frame-rate look; every particle tumbles with realistic gravity. The product itself stays perfectly still and unchanged. Camera static.` },
-    { id: 'float', name: '공중 부양', tag: '임팩트', dur: 3, demo: 'float', material: true,
-      desc: '제품이 떠서 천천히 돌아감',
-      key: m => `The product floats in mid-air at a slight angle above a reflective surface, a soft shadow below, a few small pieces of ${m} floating nearby.`,
-      motion: () => 'The product floats and slowly rotates about 20 degrees around its vertical axis, bobbing gently; the small elements around it drift slowly. Camera static.' },
-    { id: 'drop', name: '낙하 착지', tag: '임팩트', dur: 2, demo: 'drop', material: true,
-      desc: '제품이 떨어져 착지, 소재가 튀어오름',
-      key: m => `The product hangs just above a bed of ${m}, a moment before landing, crisp studio light, low camera angle.`,
-      motion: m => `The product drops the last few centimetres and lands softly in slow motion; ${m} splashes up and settles around its base. Camera low and static.` },
-    { id: 'topdown', name: '탑뷰 라인업', tag: '구성', dur: 3, demo: 'slide',
-      desc: '위에서 본 구성품·소품 배치, 옆으로 슬라이드',
-      key: () => 'Top-down flat lay: the product lies in the center on a textured surface in the brand tones, a few tasteful props related to its use arranged around it with negative space.',
-      motion: () => 'The overhead camera slides slowly sideways across the arrangement while rotating slightly. Props stay still; soft daylight shadows.' },
-    { id: 'mood', name: '무드 엔딩', tag: '라이프', dur: 3, demo: 'out',
-      desc: '실제 쓰는 공간 속 제품, 천천히 빠지며 마무리',
-      key: () => 'The product in a real lifestyle setting where its customer would use it, matching the mood, placed slightly off-center, natural window light, clear space on one side.',
-      motion: () => 'Slow dolly-out revealing the setting, gentle natural light movement such as curtain shadows, steam or floating dust. The product stays still.' },
+  /* ---------------- 스타일: 어떤 소재가 어떤 빛 속에서 움직이나 ---------------- */
+  const STYLES = {
+    powder: { name: '파우더 임팩트', d: '가루가 터지고 흩어지는 매크로. 색조·분말·식품', mat: 'pressed pigment that breaks into crumbs, grains and fine dust', join: 'cut',
+      look: 'near-monochrome world in the exact color of the material and product; low hard light from the side-back so every grain is lit and throws a shadow, dust glowing in the beam', caps: 'burst' },
+    glint:  { name: '빛 · 광택', d: '어둠 속에서 금속·유리·보석이 번쩍이는 매크로', mat: 'tiny bright flares and one moving bar of light', join: 'flash',
+      look: 'almost black-and-silver world with raw mineral or brushed texture around the product; one tiny hard light source so edges and facets flash bright against deep darkness', caps: 'glint' },
+    fall:   { name: '소재 낙하', d: '원두·곡물·부품이 떨어지고 튀어 오름. 가전·식품·도구', mat: 'solid pieces that drop, collide, bounce and roll', join: 'cut',
+      look: 'warm charcoal world, matte dark surfaces and one natural material; a long soft strip light from above drawing clean edges, pieces in crisp focus as they pass the light', caps: 'fall' },
+    liquid: { name: '액체 · 스플래시', d: '물·오일·제형이 감기고 튀는 매크로. 스킨케어·음료', mat: 'clear or product-colored liquid with beads, sheets and a crown splash', join: 'dissolve',
+      look: 'one luminous hue taken from the product; strong backlight passing through the liquid so it glows, dark refracted rims, crisp white highlights', caps: 'liquid' },
+  };
+  /* ---------------- 컷 ----------------
+     role: hook(후킹) · show(등장·장점) · use(사람) · end(마지막) · one(원테이크)
+     key: 첫 장면(정지 이미지) · act: 그 뒤에 실제로 일어나는 일 · speed: 편집 속도 */
+  const M = b => b.materialEn, SHOTS = [
+    { id: 'hook', role: 'hook', name: '소재 폭발', desc: '첫 프레임부터 소재가 터지거나 떨어지는 초근접', speed: 'snap',
+      key: b => `Extreme macro, 100mm probe-lens closeness. A corner of the product surface fills the lower half, and ${M(b)} is ALREADY exploding or dropping onto it: a dense cluster frozen a split second after impact, big chunks and fine particles at many different depths, some razor sharp, some blurred right in front of the lens. Only a part of the product is visible, intriguing but recognizable by its edge and material.`,
+      act: b => `0.0s: the impact is already under way. ${cap(M(b))} hits the surface hard, bursts outward toward the lens, bounces and scatters with true weight; then the last particles slow down, tumble and settle in extreme slow motion. The low camera glides a few centimetres forward through the flying particles, following one of them.` },
+    { id: 'glide', role: 'hook', name: '빛이 훑는 매크로', desc: '빛 한 줄기가 질감을 깨우며 번쩍', speed: 'fast',
+      key: b => `Extreme macro of the most beautiful edge of the product (bevel, cap thread, embossed letter, facet), resting against raw mineral or brushed texture, mostly in darkness, one tiny highlight just starting to burn at the edge.`,
+      act: b => `A hard narrow light travels across the surface from left to right: micro-texture wakes up line by line, edges flare one after another into star-like glints, reflections slide over the curves, fine dust drifts through the beam. The camera arcs slightly around the edge as the light moves.` },
+    { id: 'rise', role: 'show', name: '소재를 뚫고 등장', desc: '흩어진 소재 속에서 제품이 솟아 정면을 봄', speed: 'snap',
+      key: b => `The product breaks through a bed of ${M(b)}: half emerged, tilted 20 degrees, pieces sliding off its shoulders and flying around it, seen from a very low camera close to the surface.`,
+      act: b => `The product pushes up out of the ${M(b)} in one powerful movement, material pouring off its sides and tumbling away, and rotates about 60 degrees until its label faces the lens and it stops with a tiny settle. The camera stays low and pulls back just enough to keep it in frame.` },
+    { id: 'spin', role: 'show', name: '회전 후 정지', desc: '제품이 빠르게 돌다 라벨이 보이는 각도에서 딱 멈춤', speed: 'snap',
+      key: b => `The product stands on a dark turntable seen in three-quarter back view, its label turned away, long strip highlights along both edges, a thin trail of ${M(b)} lifted into the air by its rotation.`,
+      act: b => `The product spins quickly one and a half turns around its vertical axis, highlights racing across its surface, dragging a swirl of ${M(b)} around it, then decelerates and locks exactly with the label facing the lens while the swirl keeps moving past it.` },
+    { id: 'open', role: 'show', name: '열리는 순간', desc: '뚜껑·부품이 열리며 안이 드러남 (실패가 잦은 컷)', speed: 'fast', risky: true,
+      key: b => `Close three-quarter top view of the product just before it is opened, the cap or lid loosened by a few millimetres, light leaking along the seam.`,
+      act: b => `The cap or lid lifts off smoothly in one real mechanical motion and moves out of frame; a little ${M(b)} jumps from the opening and catches the light. The body of the product does not move or change.` },
+    { id: 'grab', role: 'use', name: '손이 낚아챔', desc: '손이 들어와 제품을 집어 드는 한 동작', speed: 'snap', person: true,
+      key: b => `The product stands on the set surrounded by a little ${M(b)}; one hand of {model} has just entered from the right, fingertips a few centimetres from the product, five correct fingers, natural nails, slight motion blur on the hand only.`,
+      act: b => `The hand of {model} closes around the product in one quick confident move, lifts it and turns the label to the lens; ${M(b)} scatters from the surface where it stood. Real grip pressure, five fingers, fingertips never cover the name.` },
+    { id: 'wear', role: 'use', name: '사용하는 사람', desc: '얼굴 가까이에서 쓰는 순간', speed: 'fast', person: true,
+      key: b => `Tight beauty close-up of {model} using the {type} the way it is really used, caught in the middle of the gesture; the product is in the hand next to the face, label toward the lens, as sharp as the eyes. Luminous skin with visible pores and fine hairs, a few loose strands of hair.`,
+      act: b => `{model} finishes the gesture of using the {type} in one fluid move, turns the face toward the light, eyes open to the lens, a breath and the start of a smile; hair and fabric move naturally. The product stays in frame, unchanged, label readable.` },
+    { id: 'land', role: 'end', name: '착지 · 이름', desc: '제품이 내려앉고 소재가 가라앉으며 이름이 뜸', speed: 'real',
+      key: b => `Hero frame. The product hangs two centimetres above the surface, perfectly upright, label facing the lens, sharp and readable, occupying the {side}; the last ${M(b)} hangs in the air around its base. A calm, darker empty area {space} is left free for a title.`,
+      act: b => `The product drops the last two centimetres and lands with weight: a ring of ${M(b)} jumps from the surface around its base, falls back and settles; then everything is still and the edge light on the product slowly brightens. Camera almost locked, the label stays readable to the last frame. The title area stays empty.` },
+    { id: 'bloom', role: 'end', name: '빛이 차오름 · 이름', desc: '어둠 속 제품에 빛이 켜지며 이름이 뜸', speed: 'real',
+      key: b => `Hero frame. The product stands upright in near darkness on the {side}, only one thin rim light along its edge, label facing the lens, a few last pieces of ${M(b)} resting around the base. A calm empty dark area {space} is left free for a title.`,
+      act: b => `The key light swells on: the label becomes fully readable, a glow opens on the backdrop right behind the product, long highlights run up its edges, fine particles drift down through the light and come to rest. Camera almost locked. The title area stays empty.` },
+    { id: 'one', role: 'one', name: '원테이크', desc: '터짐 → 제품 등장 → 정지까지 한 번에', speed: 'real',
+      key: b => `Low macro view: ${M(b)} is ALREADY bursting toward the lens, filling most of the frame; behind it, half hidden, the product stands upright and out of focus with its label facing the lens. A calm darker area {space} is free.`,
+      act: b => `First second: ${M(b)} bursts past the lens and scatters with true weight. Second beat: the camera passes through the falling material and focus snaps to the product, now fully visible, label sharp. Last beat: the material settles around its base, the edge light brightens and everything comes to rest on a clean hero frame with the title area {space} empty.` },
   ];
-  const PRESETS = {
-    '15': { end: true, shots: [['sweep', 2.5], ['orbit', 3], ['macro', 2.5], ['material', 3], ['mood', 2]] },
-    '10': { end: true, shots: [['orbit', 3], ['macro', 2.5], ['material', 2.5]] },
-    'gif': { end: false, shots: [['float', 3], ['macro', 3], ['topdown', 3]] },
-  };
-  const MOOD_EN = {
-    '미니멀 프리미엄': 'minimal premium, clean neutral tones, soft diffused light',
-    '따뜻한 내추럴': 'warm natural, wood and linen textures, golden soft light',
-    '모던 시크': 'modern chic, concrete and metal, cool contrasty light',
-    '밝고 경쾌한': 'bright and playful, saturated pastel colors, high-key light',
-    '럭셔리 하이엔드': 'luxury high-end, deep tones, marble and brass, dramatic low-key light',
-    '테크·미래적': 'futuristic tech, dark set with cool rim lights and subtle haze',
-    '귀엽고 친근한': 'cute and friendly, rounded soft shapes, candy colors, soft light',
-  };
-  const QUALITY = {
-    draft:    { label: '초안 720p', res: '720p', q: 'draft', img: '2K', perSec: null, note: 'Gemini Omni Flash · 720p. 구도·움직임 확인용으로 빠르고 저렴해요.' },
-    standard: { label: '표준 1080p', res: '1080p', q: 'standard', img: '2K', perSec: null, note: 'Gemini Omni Flash · 1080p(구글 쪽 업스케일). 상세페이지·SNS용 기본값.' },
-    best:     { label: '최고 1080p', res: '1080p', q: 'best', img: '2K', perSec: 1.164, note: 'Seedance 2.5 · 1080p 고비트레이트. fal 요금 약 $1.16/초. FAL_KEY가 없으면 표준과 같게 만들어요.' },
-    '4k':     { label: '4K', res: '4k', q: 'best', img: '4K', perSec: 1.84, note: 'Seedance 2.5 4K(약 $1.84/초). FAL_KEY가 없으면 Omni 4K(업스케일). 첫 장면도 4K로 만들어요.' },
-  };
+  const shot = id => SHOTS.find(s => s.id === id);
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  /* ---------------- 구성: 모두 3~5초 ---------------- */
+  const PRESETS = {
+    trio:   { name: '5초 · 3컷', shots: s => [[s === 'glint' ? 'glide' : 'hook', 1.2], [s === 'glint' ? 'spin' : 'rise', 1.6], [s === 'glint' ? 'bloom' : 'land', 2.2]] },
+    person: { name: '5초 · 사람', shots: s => [[s === 'glint' ? 'glide' : 'hook', 1.1], ['wear', 1.8], [s === 'glint' ? 'bloom' : 'land', 2.1]] },
+    duo:    { name: '4초 · 2컷', shots: s => [[s === 'glint' ? 'glide' : 'hook', 1.5], [s === 'glint' ? 'bloom' : 'land', 2.5]] },
+    one:    { name: '3초 · 원테이크', shots: () => [['one', 3]] },
+  };
+  const MIN = 3, MAX = 5;
+  const MOOD_EN = { '미니멀 프리미엄': 'minimal premium', '따뜻한 내추럴': 'warm natural', '모던 시크': 'modern chic', '밝고 경쾌한': 'bright, energetic', '럭셔리 하이엔드': 'luxurious high-end', '테크·미래적': 'precise, futuristic', '귀엽고 친근한': 'playful, friendly' };
+  const MODELS = { '한국 여성 20대': 'a Korean woman in her mid-20s with a natural, distinctive face', '한국 여성 30~40대': 'an elegant Korean woman around 40', '한국 남성 20~30대': 'a Korean man around 30 with short hair', '글로벌 여성': 'a woman in her mid-20s with freckles and curly hair' };
+  const QUALITY = {
+    draft:    { label: '초안 720p', engine: 'omni', res: '720p', img: '1K', note: 'Gemini Omni 720p. 움직임 확인용. 여기서 통과한 컷만 1080p로 다시 만드는 순서를 추천해요.' },
+    standard: { label: '납품 1080p', engine: 'omni', res: '1080p', img: '2K', note: 'Gemini Omni 1080p (구글 쪽에서 키운 해상도).' },
+    best:     { label: '고급 1080p', engine: 'seedance', res: '1080p', img: '2K', note: 'Seedance 2.5 (fal). 서버에 FAL_KEY가 있어야 해요. 단가는 다시 확인하지 못했어요.' },
+  };
+  const JOINS = { cut: ['바로 컷', 0], flash: ['섬광', 0.17], whip: ['휙 넘김', 0.21], dissolve: ['겹침', 0.25], dip: ['암전', 0.25] };
+  const SPEEDS = { real: ['제 속도', 1], fast: ['1.5배', 1.5], snap: ['빠르게 → 제 속도', 1.25] };
 
   /* ---------------- 상태 ---------------- */
-  const S = { photos: [], sb: [], quality: 'standard', aspect: '16:9', gifCrop: '1:1', logo: null, music: null, musicName: '', demo: true, server: null, uid: 1, finalId: null, gifIds: [] };
-
+  const S = { photos: [], sb: [], style: 'powder', preset: 'trio', quality: 'draft', aspect: '9:16', gifCrop: 'orig', logo: null, music: null, uid: 1, final: null, person: null };
+  const MAT_EN = [[/커피\s*원두|원두/, 'roasted coffee beans'], [/찻잎|녹차잎/, 'dried tea leaves'], [/섀도|파우더|가루|분말/, 'crumbled powder chunks and fine pigment dust in the product color'], [/물방울|물\b|워터/, 'clear water with beads of mixed sizes'],
+    [/모래/, 'fine sand'], [/꽃잎|꽃/, 'flower petals'], [/얼음/, 'cracked ice'], [/우유|밀크/, 'thick milk'], [/글리터|반짝이|펄/, 'shimmering glitter'], [/오일|세럼|앰플/, 'golden viscous serum'], [/크림|젤/, 'glossy cream'],
+    [/거품|버블/, 'foam and bubbles'], [/과일/, 'fresh fruit pieces with juice'], [/곡물|쌀/, 'grains'], [/허브|잎/, 'fresh green leaves'], [/초콜릿|카카오/, 'chocolate shards and cocoa dust'], [/암석|돌/, 'broken mineral stone and dust']];
   function brief() {
-    return {
-      name: v('bName') || '제품', type: v('bType') || 'product', material: v('bMaterial'),
-      mood: el('bMood').value, c1: el('bColor1').value, c2: el('bColor2').value, endLine: v('bEndLine'),
-    };
+    const m = v('bMaterial'), hit = MAT_EN.find(([re]) => re.test(m));
+    return { name: v('bName') || '제품', type: v('bType') || 'product', benefit: v('bBenefit'), endLine: v('bEndLine'), mood: MOOD_EN[v('bMood')] || 'premium', c1: el('bColor1').value, c2: el('bColor2').value, materialEn: hit ? hit[1] : m || STYLES[S.style].mat, model: MODELS[v('modelType')] || Object.values(MODELS)[0] };
   }
-  const MAT_EN = [[/커피\s*원두|원두/, 'roasted coffee beans'], [/찻잎|녹차잎/, 'dried tea leaves'], [/파우더|가루|분말/, 'fine powder'], [/물방울|물\b|워터/, 'water droplets'],
-    [/모래/, 'fine sand'], [/꽃잎|꽃/, 'flower petals'], [/얼음/, 'ice cubes'], [/연기|스모크/, 'soft smoke'], [/우유|밀크/, 'a milk splash'], [/글리터|반짝이|펄/, 'shimmering glitter'],
-    [/거품|버블/, 'foam bubbles'], [/과일/, 'fresh fruit pieces'], [/곡물|쌀/, 'grains'], [/허브|잎/, 'fresh green leaves'], [/초콜릿|카카오/, 'cocoa nibs and chocolate shavings']];
-  function materialEn(b) {
-    if (!b.material) return 'small elements that naturally suit this product';
-    const hit = MAT_EN.find(([re]) => re.test(b.material));
-    return hit ? hit[1] : b.material;
-  }
+  const place = () => S.aspect === '9:16' ? { side: 'lower half of the frame, centered', space: 'across the upper third' } : { side: 'right third of the frame', space: 'on the left half' };
+  const fill = (t, b) => { const o = { ...b, ...place() }; return t.replace(/\{(\w+)\}/g, (_, k) => o[k] || ''); };
 
-  function keyPrompt(row) {
-    const b = brief(), shot = SHOTS.find(s => s.id === row.id), m = materialEn(b);
+  function keyPrompt(r) {
+    const b = brief(), s = shot(r.id), st = STYLES[S.style];
     return [
-      'ROLE: You are a commercial product cinematographer composing the FIRST FRAME of a short premium product film.',
-      `PRODUCT: ${b.type}${b.name ? ` called "${b.name}"` : ''}. The attached photo(s) show the exact product.`,
-      'IDENTITY LOCK: Keep the exact shape, proportions, colors, materials, logo and every printed letter identical to the reference. Do not redesign, add, translate or remove any text. One product only.',
-      `SHOT: ${shot.key(m)}${row.note ? ` Extra direction: ${row.note}.` : ''}`,
-      `MOOD: ${MOOD_EN[b.mood] || b.mood}. Use the brand colors ${b.c1} and ${b.c2} subtly in the set and light, never repaint the product.`,
-      `FRAME: ${S.aspect} cinematic frame, product sharp with clean edges, realistic contact shadows, physically plausible light, full-frame camera look with a fitting prime or macro lens.`,
-      'PHOTOGRAPHY & RETOUCH: like a top-tier Korean commercial product studio — medium-format look, studio strobes with softboxes and strip lights, clean specular highlights along the edges, spotless retouching, label perfectly straight, colors matched to the reference, polished commercial grade.',
-      'AVOID: hands, people, extra logos, watermarks, captions, text overlays, CGI look, plastic sheen, warped label, cluttered background.',
+      'You are the director of photography of a top Korean product-film studio composing the FIRST FRAME of one shot in a 3 to 5 second product film.',
+      `PRODUCT: a ${b.type}${b.name !== '제품' ? ` called "${b.name}"` : ''}. The attached photo(s) show the exact product.`,
+      'IDENTITY LOCK: exact shape, proportions, colors, materials, logo and every printed letter as in the reference. Never redesign, add or translate text. One product only.',
+      `FRAME: ${fill(s.key(b), b)}${r.note ? ` Also: ${r.note}.` : ''}`,
+      `WORLD: ${st.look}. Every shot of this film shares this one world, colors ${b.c1} and ${b.c2}, mood ${b.mood}.`,
+      `CAMERA: ${S.aspect} frame, high-speed cinema camera with a macro or probe lens, very thin depth of field, layers of blur in front and behind. The frame must look like it was taken in the middle of an action, with clear potential for motion.`,
+      'TONE: true deep darks and near-white sparkles in the same frame, never flat or milky. Real matter: mixed particle sizes, irregular shapes, correct shadows. Not CGI.',
+      ...(s.person ? ['PEOPLE: skin with real pores and fine hair, luminous, no plastic; hands with five correct fingers.', ...(S.person && S.person.uid !== r.uid ? ['The LAST attached image shows the person of this film: keep exactly the same face, hair and clothing.'] : [])] : ['No people, no hands.']),
+      'AVOID: a static centered packshot on an empty gradient, extra logos, captions, watermarks, warped label, cartoon splash shapes, uniform particle confetti.',
     ].join('\n');
   }
-  function motionPrompt(row) {
-    const b = brief(), shot = SHOTS.find(s => s.id === row.id), m = materialEn(b);
+  function motionPrompt(r) {
+    const b = brief(), s = shot(r.id);
     return [
-      `Premium commercial product film, one continuous shot, no cuts. ${shot.motion(m)}${row.note ? ` ${row.note}.` : ''}`,
-      'The product must stay exactly as in the first frame: same shape, label, logo, printed text and colors. It does not morph, bend, melt, duplicate or change.',
-      'No new text, no hands, no people, no camera shake, no flicker, no sudden lighting change. Smooth, slow, cinematic, realistic physics.',
+      `One continuous high-speed product film shot of ${genSec(r)} seconds, starting exactly from the given frame. ACTION: ${fill(s.act(b), b)}${r.note ? ` ${r.note}.` : ''}`,
+      'The subject and the material must really move with believable weight, collisions and inertia. A camera move alone over a frozen picture is a failure.',
+      `Shot at a high frame rate: fast at the beginning, then slow and detailed. ${STYLES[S.style].look}.`,
+      'The product keeps the same shape, label, logo, letters and colors in every frame; it never morphs, melts or duplicates. No new text, no cuts, no flicker.',
+      s.person ? 'Natural human motion, stable face, hands with five fingers.' : 'No people or hands appear.',
     ].join(' ');
   }
 
-  /* ---------------- 화면: 연결 상태 ---------------- */
-  async function initConn() {
-    S.server = await StudioAPI.init();
-    const sv = StudioAPI.getServer();
-    const img = StudioAPI.hasGemini(), vid = StudioAPI.hasVideo2();
-    S.demo = !vid;
-    const b = el('connBanner');
-    const parts = [];
-    parts.push(img ? '첫 장면: <b>연결됨</b>' : '첫 장면: <b>데모</b>');
-    parts.push(vid ? `영상: <b>연결됨</b> (${sv.video2.omni ? 'Omni' : ''}${sv.video2.omni && sv.video2.seedance ? ' + ' : ''}${sv.video2.seedance ? 'Seedance' : ''})` : '영상: <b>데모</b>');
-    parts.push(sv.available && sv.video2.ffmpeg ? '편집: <b>MP4·GIF 가능</b>' : '편집: <b>ZIP만</b> (서버에 ffmpeg 필요)');
-    b.innerHTML = parts.join(' · ') + (vid ? '' : '<br><span class="vd-tip">서버에 GEMINI_API_KEY(또는 FAL_KEY)를 넣으면 실제 영상이 만들어져요. 지금은 화면 흐름만 확인할 수 있어요.</span>');
-    b.classList.toggle('demo', !vid);
-    b.style.display = 'block';
-    renderQNote();
+  /* ---------------- 길이 · 비용 ---------------- */
+  const total = () => Math.round(S.sb.reduce((t, r) => t + r.dur, 0) * 10) / 10;
+  const joinSec = i => i < S.sb.length - 1 ? JOINS[S.sb[i].join][1] : 0;
+  const useSec = r => (r.dur + joinSec(S.sb.indexOf(r))) * SPEEDS[r.speed][1];
+  const genSec = r => Math.max(Pricing.VIDEO[QUALITY[S.quality].engine].min, Math.ceil(useSec(r) + 0.3));   // 앞뒤 여유를 두고 만들어 좋은 구간만 씀
+  const refsOf = r => S.photos.length + (shot(r.id).person && S.person && S.person.uid !== r.uid ? 1 : 0);
+  const keyItem = r => ({ t: 'image', model: StudioAPI.IMAGE_MODEL, size: QUALITY[S.quality].img, refs: Math.max(1, refsOf(r)) });
+  const vidItem = r => ({ t: 'video', engine: QUALITY[S.quality].engine, res: QUALITY[S.quality].res, sec: genSec(r) });
+  const sum = a => { const q = a.length ? Pricing.quote(a) : { total: 0 }; return q ? q.total : 0; };
+
+  /* ---------------- 연결 상태 ---------------- */
+  function conn() {
+    const st = StudioAPI.status('video'), sv = StudioAPI.getServer(), b = el('connBanner'); b.style.display = 'block'; b.className = 'conn-banner ' + (st.ok ? 'live' : 'lock');
+    b.innerHTML = st.ok ? `<b>실제 생성 가능</b> · 편집(자막·전환·소리): ${sv.video2.ffmpeg ? '가능' : '<b>불가</b> (서버에 ffmpeg 없음)'}${sv.usage ? ` · 오늘 ${U(sv.usage.spent)} / 한도 ${U(sv.usage.limit)}` : ''}`
+      : `<b>생성 잠김</b> · ${escapeHtml(st.reason)}${st.code === 'LOGIN' ? ' <button type="button" class="mini-link" id="btnLogin">비밀번호 입력</button>' : ''}<br>구성과 자막은 여기서 비용 없이 짜 볼 수 있어요.`;
+    const l = el('btnLogin'); if (l) l.onclick = () => StudioAPI.login();
+    const sd = document.querySelector('[data-q=best]'); if (sd) { sd.disabled = !!(st.ok && !sv.video2.seedance); }
+    renderTotals(); renderCuts();
   }
 
-  /* ---------------- 1. 사진 업로드 ---------------- */
+  /* ---------------- 1. 사진 ---------------- */
   async function addFiles(files) {
     for (const f of [...files].filter(f => /^image\//.test(f.type)).slice(0, 5 - S.photos.length)) {
       if (f.size > 15 * 1024 * 1024) { toast('15MB 이하 사진만 넣을 수 있어요'); continue; }
-      let url = await fileToDataURL(f);
-      let p = await prepCutout(url);
+      const url = await fileToDataURL(f); let p = await prepCutout(url);
       if (!p.transparent) { try { p = await prepCutout(await VM.cutout(url, m => toast(m.step === 'load' ? `누끼 AI 불러오는 중 ${m.p}%` : '배경 지우는 중…'))); toast('배경을 지웠어요'); } catch (e) { toast('배경 지우기 실패: ' + (e.message || e)); } }
       S.photos.push(p);
-      if (S.photos.length === 1) { try { const [c1] = await pickColors(p.src); el('bColor2').value = c1; } catch (e) { /* 무시 */ } }
+      if (S.photos.length === 1) { try { const [a] = await pickColors(p.src); el('bColor2').value = a; } catch (e) { /* 무시 */ } }
     }
     renderPhotos();
   }
   function renderPhotos() {
-    el('cutouts').innerHTML = S.photos.map((p, i) => `
-      <div class="nk-cut">
-        <div class="nk-cut-img nk-checker"><img src="${p.src}" alt=""></div>
-        ${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button type="button" class="nk-cut-x" data-i="${i}" title="삭제">×</button>
-        <div class="nk-cut-meta"><b>${p.w}×${p.h}px</b><br>${p.transparent ? '<span class="ok">배경 없음 ✓</span>' : '<span class="warn">배경 있음 (AI가 정리)</span>'}${Math.max(p.w, p.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}</div>
-      </div>`).join('');
-    el('cutouts').querySelectorAll('.nk-cut-x').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.i, 1); renderPhotos(); });
+    el('cutouts').innerHTML = S.photos.map((p, i) => `<div class="nk-cut"><div class="nk-cut-img nk-checker"><img src="${p.src}" alt=""></div>${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button type="button" class="nk-cut-x" data-i="${i}" title="빼기">×</button>
+      <div class="nk-cut-meta"><b>${p.w}×${p.h}px</b><br>${p.transparent ? '<span class="ok">배경 없음 ✓</span>' : '<span class="warn">배경 있음 (AI가 정리)</span>'}${Math.max(p.w, p.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}</div></div>`).join('');
+    el('cutouts').querySelectorAll('.nk-cut-x').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.i, 1); renderPhotos(); }); renderTotals();
   }
 
-  /* ---------------- 3. 스토리보드 ---------------- */
-  function renderLib() {
-    el('shotLib').innerHTML = SHOTS.map(s => `
-      <button type="button" class="vd-shot" data-id="${s.id}">
-        <div class="vd-shot-t">${s.name}<span>${s.tag} · ${s.dur}초</span></div>
-        <div class="vd-shot-d">${s.desc}</div>
-      </button>`).join('');
-    el('shotLib').querySelectorAll('.vd-shot').forEach(b => b.onclick = () => { addShot(b.dataset.id); });
+  /* ---------------- 3. 구성 ---------------- */
+  function applyPreset() {
+    if (S.sb.some(r => r.cut && r.cut.key) && !confirm('지금까지 만든 컷이 화면에서 사라져요. 구성을 바꿀까요?')) return false;
+    S.person = null; S.final = null; el('finalBox').hidden = true;
+    S.sb = PRESETS[S.preset].shots(S.style).map(([id, dur]) => ({ uid: S.uid++, id, dur, speed: shot(id).speed, join: STYLES[S.style].join, note: '', cap: null, cut: null }));
+    renderSB(); renderCuts(); return true;
   }
-  function addShot(id, dur) {
-    const s = SHOTS.find(x => x.id === id);
-    S.sb.push({ uid: S.uid++, id, dur: dur || s.dur, note: '', cut: null });
-    renderSB();
-  }
-  function applyPreset(k) {
-    const p = PRESETS[k]; S.sb = [];
-    p.shots.forEach(([id, d]) => addShot(id, d));
-    el('useEnd').checked = p.end;
-    renderSB();
-  }
-  function totalSec() { return S.sb.reduce((t, r) => t + r.dur, 0) + (el('useEnd').checked ? 2 : 0); }
+  // 자막 기본값: 후킹은 비우고, 가운데는 장점, 마지막은 제품명 + 엔딩 문구
+  const autoCap = r => { const b = brief(), role = shot(r.id).role; return role === 'end' || role === 'one' ? (v('bName') || '') : role === 'hook' ? '' : b.benefit; };
+  const capOf = r => r.cap == null ? autoCap(r) : r.cap;
   function renderSB() {
-    el('storyboard').innerHTML = S.sb.map((r, i) => {
-      const s = SHOTS.find(x => x.id === r.id);
-      return `<div class="vd-row" data-uid="${r.uid}">
-        <div class="vd-row-n">${i + 1}</div>
-        <div><div class="vd-row-t">${s.name} <span class="vd-row-s">${s.desc}</span></div>
-          <input type="text" class="vd-note-in" placeholder="추가 연출 (선택, 예: 왼쪽에서 오른쪽으로)" value="${escapeHtml(r.note)}"></div>
-        <label class="vd-dur"><input type="range" min="2" max="4" step="0.5" value="${r.dur}"><b>${r.dur}초</b></label>
-        <div class="vd-row-acts">
-          <button type="button" class="vd-ib" data-a="up" title="위로">↑</button>
-          <button type="button" class="vd-ib" data-a="down" title="아래로">↓</button>
-          <button type="button" class="vd-ib" data-a="del" title="빼기">×</button>
-        </div></div>`;
-    }).join('');
-    el('storyboard').querySelectorAll('.vd-row').forEach(rowEl => {
-      const r = S.sb.find(x => x.uid === +rowEl.dataset.uid);
-      rowEl.querySelector('input[type=range]').oninput = e => { r.dur = +e.target.value; rowEl.querySelector('.vd-dur b').textContent = `${r.dur}초`; renderTotals(); renderCuts(); };
-      rowEl.querySelector('.vd-note-in').onchange = e => { r.note = e.target.value.trim(); };
-      rowEl.querySelectorAll('.vd-ib').forEach(b => b.onclick = () => {
-        const i = S.sb.indexOf(r);
-        if (b.dataset.a === 'del') S.sb.splice(i, 1);
-        if (b.dataset.a === 'up' && i > 0) [S.sb[i - 1], S.sb[i]] = [S.sb[i], S.sb[i - 1]];
-        if (b.dataset.a === 'down' && i < S.sb.length - 1) [S.sb[i + 1], S.sb[i]] = [S.sb[i], S.sb[i + 1]];
+    el('storyboard').innerHTML = S.sb.map((r, i) => { const s = shot(r.id); return `<div class="vd-row" data-uid="${r.uid}">
+      <div class="vd-row-n">${i + 1}</div>
+      <div class="vd-row-main"><select data-k="id" aria-label="컷 종류">${SHOTS.map(x => `<option value="${x.id}" ${x.id === r.id ? 'selected' : ''}>${{ hook: '후킹', show: '등장', use: '사람', end: '마지막', one: '전체' }[x.role]} · ${x.name}</option>`).join('')}</select>
+        <span class="vd-row-s">${s.desc}</span>
+        <input type="text" data-k="cap" maxlength="40" placeholder="자막 (비우면 없음)" value="${escapeHtml(capOf(r))}" aria-label="자막">
+        <input type="text" data-k="note" placeholder="추가 연출 (선택)" value="${escapeHtml(r.note)}" aria-label="추가 연출"></div>
+      <div class="vd-row-opt"><label>길이 <input type="number" data-k="dur" min="0.8" max="5" step="0.1" value="${r.dur}">초</label>
+        <label>속도 <select data-k="speed">${Object.entries(SPEEDS).map(([k, x]) => `<option value="${k}" ${k === r.speed ? 'selected' : ''}>${x[0]}</option>`).join('')}</select></label>
+        ${i < S.sb.length - 1 ? `<label>다음 컷으로 <select data-k="join">${Object.entries(JOINS).map(([k, x]) => `<option value="${k}" ${k === r.join ? 'selected' : ''}>${x[0]}</option>`).join('')}</select></label>` : ''}</div>
+      <div class="vd-row-acts"><button type="button" class="vd-ib" data-a="up" title="위로">↑</button><button type="button" class="vd-ib" data-a="down" title="아래로">↓</button><button type="button" class="vd-ib" data-a="del" title="빼기">×</button></div></div>`; }).join('');
+    el('storyboard').querySelectorAll('.vd-row').forEach(row => {
+      const r = S.sb.find(x => x.uid === +row.dataset.uid);
+      row.querySelectorAll('[data-k]').forEach(i => i.onchange = () => {
+        const k = i.dataset.k;
+        if (k === 'dur') r.dur = Math.max(0.8, Math.min(5, +i.value || 1.5));
+        else if (k === 'id') { if (r.cut && r.cut.key && !confirm('이 컷에 만든 장면이 사라져요. 바꿀까요?')) { i.value = r.id; return; } r.id = i.value; r.speed = shot(r.id).speed; r.cut = null; if (S.person && S.person.uid === r.uid) S.person = null; renderSB(); }
+        else r[k] = i.value.trim();
+        renderTotals(); renderCuts();
+      });
+      row.querySelectorAll('.vd-ib').forEach(b => b.onclick = () => {
+        const i = S.sb.indexOf(r), a = b.dataset.a;
+        if (a === 'del') { if (r.cut && r.cut.key && !confirm('이 컷을 뺄까요? 만든 장면도 화면에서 사라져요.')) return; S.sb.splice(i, 1); }
+        if (a === 'up' && i > 0) [S.sb[i - 1], S.sb[i]] = [S.sb[i], S.sb[i - 1]];
+        if (a === 'down' && i < S.sb.length - 1) [S.sb[i + 1], S.sb[i]] = [S.sb[i], S.sb[i + 1]];
         renderSB(); renderCuts();
       });
     });
     renderTotals();
   }
-  function genDur(r) { return Math.max(4, Math.ceil(r.dur + 1)); } // 앞뒤 여유를 두고 생성 → 좋은 구간만 씀
+  const lenErr = () => { const t = total(); return !S.sb.length ? '컷이 없어요' : t < MIN - 0.01 ? `${t}초예요. ${MIN}초 이상으로 맞춰주세요` : t > MAX + 0.01 ? `${t}초예요. ${MAX}초 이내로 줄여주세요` : ''; };
+  const idle = c => !c || (c.keyStatus !== 'run' && c.vStatus !== 'run');
+  const keyTodo = () => S.sb.filter(r => !(r.cut && r.cut.key)), vidTodo = () => S.sb.filter(r => r.cut && r.cut.key && r.cut.vStatus !== 'done');
   function renderTotals() {
-    el('sbTotal').textContent = S.sb.length ? `${S.sb.length}컷 · 총 ${totalSec()}초` : '';
-    renderQNote();
-  }
-  function renderQNote() {
-    const q = QUALITY[S.quality];
-    const sec = S.sb.reduce((t, r) => t + genDur(r), 0);
-    let cost = '';
-    const sv = StudioAPI.getServer();
-    if (q.perSec && sv.video2 && sv.video2.seedance) cost = ` · 이 스토리보드 예상 약 $${(q.perSec * sec).toFixed(2)} (생성 ${sec}초 기준)`;
-    else if (!q.perSec) cost = ' · 요금은 Google AI Studio 요금표를 따라요';
-    el('qNote').textContent = q.note + cost;
+    const err = lenErr(), st = StudioAPI.status('video'), lock = !st.ok && st.code !== 'LOGIN', busy = !S.sb.every(r => idle(r.cut)), q = QUALITY[S.quality];
+    el('sbTotal').textContent = S.sb.length ? `${S.sb.length}컷 · ${total()}초` : ''; el('sbTotal').classList.toggle('bad', !!err);
+    const K = sum(S.sb.map(keyItem)), V = sum(S.sb.map(vidItem));
+    el('qNote').textContent = q.note;
+    el('costBox').innerHTML = `이 구성 전체 예상 <b>약 ${U(K + V)}</b> · 첫 장면 ${S.sb.length}장 ${U(K)} + 영상 ${S.sb.length}컷 ${U(V)} <span>(${S.sb.map(r => genSec(r) + '초').join('+')} 생성 → ${total()}초만 골라 씀 · 재시도 제외)</span>`;
+    const kt = keyTodo(), vt = vidTodo(), bk = el('btnKey'), ba = el('btnAnimate');
+    bk.disabled = lock || busy || !!err || !kt.length; bk.textContent = lock ? '생성 잠김' : `① 첫 장면 ${kt.length}장 · 약 ${U(sum(kt.map(keyItem)))}`;
+    ba.disabled = lock || busy || !!err || !vt.length || kt.length > 0; ba.textContent = `② 영상 ${vt.length || S.sb.length}컷 · 약 ${U(sum((vt.length ? vt : S.sb).map(vidItem)))}`;
+    el('genInfo').innerHTML = lock ? `<b>${escapeHtml(st.reason)}</b>` : err ? `<b>${err}</b>` : !S.photos.length ? '제품 사진을 먼저 넣어 주세요' : kt.length ? '누르면 금액을 먼저 확인해요. 첫 장면을 보고 괜찮을 때만 영상으로 넘어가세요' : vt.length ? '첫 장면의 제품 모양·라벨을 먼저 확인하세요' : '컷마다 쓸 구간을 고르고 편집하세요';
+    const all = S.sb.length && S.sb.every(r => r.cut && r.cut.vStatus === 'done'), as = StudioAPI.status('assemble');
+    el('btnAssemble').disabled = !all || !!err || !as.ok; el('btnAssemble').title = !as.ok ? as.reason : !all ? '모든 컷의 영상이 있어야 해요' : err;
   }
 
-  /* ---------------- 결과 컷 ---------------- */
-  function cutFor(r) { return r.cut || (r.cut = { key: null, keyStatus: 'idle', jobId: null, vStatus: 'idle', err: '', start: 0.3, provider: '' }); }
+  /* ---------------- 컷 카드 ---------------- */
+  const cutFor = r => r.cut || (r.cut = { key: null, keyStatus: 'idle', vStatus: 'idle', err: '', start: 0, usd: 0, qa: {} });
+  const MOTION = { alive: ['ok', '소재·제품이 실제로 움직여요'], camera: ['bad', '카메라만 움직여요. 단순 팬·줌이라 홍보 컷으로 부족해요'], still: ['bad', '거의 멈춰 있어요. 홍보 컷으로 부족해요'] };
   function renderCuts() {
-    const box = el('cuts');
     el('results').hidden = !S.sb.some(r => r.cut && r.cut.keyStatus !== 'idle');
-    el('resCount').textContent = `${S.sb.length}개 · 영상 완료 ${S.sb.filter(r => r.cut && r.cut.vStatus === 'done').length}`;
-    box.innerHTML = S.sb.map((r, i) => {
-      const s = SHOTS.find(x => x.id === r.id), c = cutFor(r);
-      let media = '';
-      if (c.vStatus === 'done' && c.videoUrl) media = `<video src="${c.videoUrl}" muted playsinline autoplay loop data-uid="${r.uid}"></video><span class="vd-badge">영상 · ${escapeHtml(c.provider)}</span>`;
-      else if (c.vStatus === 'demo') media = `<img src="${c.key}" alt=""><span class="vd-badge demo">데모 움직임</span>`;
-      else if (c.key) media = `<img src="${c.key}" alt=""><span class="vd-badge ${c.keyDemo ? 'demo' : ''}">${c.keyDemo ? '데모 첫 장면' : '첫 장면'}</span>`;
-      if (c.keyStatus === 'run') media += '<div class="nk-ph"><div class="spin"></div>첫 장면 만드는 중</div>';
-      if (c.vStatus === 'run') media += '<div class="nk-ph" style="background:rgba(0,0,0,.45)"><div class="spin"></div>영상 만드는 중<br><small>컷당 1~3분 걸려요</small></div>';
-      const demoCls = c.vStatus === 'demo' ? ` vd-demo m-${s.demo}` : '';
-      const maxStart = Math.max(0, genDur(r) - r.dur);
-      return `<div class="vd-cut ${c.vStatus === 'done' || c.vStatus === 'demo' ? 'ok' : ''}" data-uid="${r.uid}">
-        <div class="vd-media${demoCls}" style="--d:${r.dur}s">${media}</div>
-        <div class="vd-cut-body">
-          <div class="vd-cut-t">${i + 1}. ${s.name}<span>${r.dur}초</span></div>
-          ${c.vStatus === 'done' ? `<label class="vd-trim">쓸 구간 <input type="range" min="0" max="${maxStart}" step="0.1" value="${Math.min(c.start, maxStart)}"><b>${Math.min(c.start, maxStart).toFixed(1)}~${(Math.min(c.start, maxStart) + r.dur).toFixed(1)}초</b></label>` : ''}
-          ${c.err ? `<div class="vd-err">${escapeHtml(c.err)}</div>` : ''}
-          <div class="vd-acts">
-            <button type="button" data-a="key">${c.key ? '↻ 첫 장면 다시' : '첫 장면 만들기'}</button>
-            ${c.key ? `<button type="button" class="pri" data-a="anim">${c.vStatus === 'done' || c.vStatus === 'demo' ? '↻ 영상 다시' : '▶ 이 컷 영상으로'}</button>` : ''}
-            ${c.key ? '<button type="button" data-a="dl">⬇ 장면 PNG</button>' : ''}
-            <button type="button" data-a="prompt">프롬프트 복사</button>
-          </div>
-        </div></div>`;
+    const usd = S.sb.reduce((t, r) => t + (r.cut ? r.cut.usd : 0), 0);
+    el('resCount').textContent = `영상 ${S.sb.filter(r => r.cut && r.cut.vStatus === 'done').length}/${S.sb.length} · 예상 ${U(usd)}`;
+    if (el('results').hidden) { renderTotals(); return; }
+    const can = StudioAPI.canReview();
+    el('cuts').innerHTML = S.sb.map((r, i) => {
+      const s = shot(r.id), c = cutFor(r), use = useSec(r), maxS = Math.max(0, (c.len || genSec(r)) - use), start = Math.min(c.start, maxS); let media = '';
+      if (c.vStatus === 'done') media = `<video src="${c.url}" muted playsinline autoplay></video><span class="vd-badge">실제 영상</span>`;
+      else if (c.key) media = `<img src="${c.key}" alt="첫 장면"><span class="vd-badge still">첫 장면 (정지 이미지)</span>`;
+      if (c.keyStatus === 'run') media += '<div class="nk-ph"><div class="nk-spin"></div>첫 장면 만드는 중</div>';
+      if (c.vStatus === 'run') media += '<div class="nk-ph" style="background:rgba(0,0,0,.55)"><div class="nk-spin"></div>영상 만드는 중</div>';
+      const mo = c.motion && MOTION[c.motion.kind];
+      return `<div class="vd-cut ${c.vStatus === 'done' ? 'ok' : ''}" data-uid="${r.uid}"><div class="vd-media">${media}</div><div class="vd-cut-body">
+        <div class="vd-cut-t">${i + 1}. ${s.name}<span>${r.dur}초</span></div>
+        ${c.km ? `<div class="nk-card-meta">첫 장면 · ${escapeHtml(c.km.model)} · ${c.km.sec}초 · 예상 ${U(c.km.usd)}</div>` : ''}
+        ${c.vm ? `<div class="nk-card-meta"><b>실제 영상</b> · ${escapeHtml(c.vm.model)} ${c.vm.res} · ${c.vm.sec}초 걸림 · 예상 ${U(c.vm.usd)}</div>` : ''}
+        ${mo ? `<div class="vd-mo ${mo[0]}">${mo[1]}</div>` : ''}
+        ${c.review ? `<div class="nk-rev"><b>AI 채점 ${c.review.total}점</b> ${c.review.pass ? '기준 통과' : '부족: ' + c.review.fail.map(escapeHtml).join(', ')}</div>` : ''}
+        ${c.vStatus === 'done' ? `<label class="vd-trim">쓸 구간 <input type="range" min="0" max="${maxS.toFixed(2)}" step="0.05" value="${start}"><b>${start.toFixed(1)}~${(start + use).toFixed(1)}초</b></label>
+          <div class="nk-qa">${[['shape', '모양'], ['logo', '라벨'], ['move', '움직임']].map(([k, t]) => `<label><input type="checkbox" data-qa="${k}" ${c.qa[k] ? 'checked' : ''}>${t}</label>`).join('')}</div>` : ''}
+        ${s.risky ? '<div class="nk-tip">부품이 움직이는 컷은 모양이 바뀌기 쉬워요. 실사 촬영이 더 안전해요.</div>' : ''}
+        ${c.err ? `<div class="vd-err">${escapeHtml(c.err)}</div>` : ''}
+        <div class="vd-acts"><button type="button" data-a="key">${c.key ? '첫 장면 다시' : '첫 장면'} ${U(Pricing.price(keyItem(r)).usd)}</button>
+          ${c.key ? `<button type="button" class="pri" data-a="anim">${c.vStatus === 'done' ? '영상 다시' : '영상으로'} ${U(Pricing.price(vidItem(r)).usd)}</button><button type="button" data-a="dl">⬇ 장면</button>` : ''}
+          ${c.vStatus === 'done' && can ? `<button type="button" data-a="review">AI 채점 ${U(Pricing.TEXT.review)}</button>` : ''}
+          <button type="button" data-a="prompt">프롬프트 복사</button></div></div></div>`;
     }).join('');
-    box.querySelectorAll('.vd-cut').forEach(cEl => {
-      const r = S.sb.find(x => x.uid === +cEl.dataset.uid); if (!r) return;
-      const c = cutFor(r);
-      cEl.querySelectorAll('.vd-acts button').forEach(b => b.onclick = () => {
-        if (b.dataset.a === 'key') makeKey(r);
-        if (b.dataset.a === 'anim') animate(r);
-        if (b.dataset.a === 'dl') VM.download(c.key, `${today()}_${safeName(brief().name)}_${SHOTS.find(x => x.id === r.id).name}_첫장면.png`);
-        if (b.dataset.a === 'prompt') { navigator.clipboard && navigator.clipboard.writeText(`[첫 장면]\n${keyPrompt(r)}\n\n[움직임]\n${motionPrompt(r)}`); toast('프롬프트를 복사했어요'); }
-      });
-      const tr = cEl.querySelector('.vd-trim input');
-      if (tr) tr.oninput = e => { c.start = +e.target.value; cEl.querySelector('.vd-trim b').textContent = `${c.start.toFixed(1)}~${(c.start + r.dur).toFixed(1)}초`; };
-      const vid = cEl.querySelector('video');
-      if (vid) vid.ontimeupdate = () => { if (vid.currentTime < c.start || vid.currentTime > c.start + r.dur) vid.currentTime = c.start; };
+    el('cuts').querySelectorAll('.vd-cut').forEach(box => {
+      const r = S.sb.find(x => x.uid === +box.dataset.uid), c = cutFor(r), use = useSec(r);
+      box.querySelectorAll('.vd-acts button').forEach(b => { if (!idle(c) && b.dataset.a !== 'prompt') b.disabled = true; b.onclick = () => act(r, b.dataset.a); });
+      box.querySelectorAll('[data-qa]').forEach(q => q.onchange = () => { c.qa[q.dataset.qa] = q.checked; });
+      const tr = box.querySelector('.vd-trim input'), vid = box.querySelector('video');
+      if (tr) { tr.oninput = () => { c.start = +tr.value; box.querySelector('.vd-trim b').textContent = `${c.start.toFixed(1)}~${(c.start + use).toFixed(1)}초`; if (vid) vid.currentTime = c.start; }; tr.onchange = () => check(r); }
+      if (vid) vid.ontimeupdate = () => { if (vid.currentTime < c.start - 0.05 || vid.currentTime > c.start + use || vid.ended) { vid.currentTime = c.start; vid.play().catch(() => {}); } };
     });
-    el('btnAnimate').disabled = !S.sb.some(r => r.cut && r.cut.key);
+    renderTotals();
+  }
+  async function act(r, a) {
+    const c = cutFor(r);
+    if (a === 'dl') return VM.download(c.key, `${today()}_${safeName(brief().name)}_${shot(r.id).name}_첫장면.png`);
+    if (a === 'prompt') { if (navigator.clipboard) await navigator.clipboard.writeText(`[첫 장면]\n${keyPrompt(r)}\n\n[움직임]\n${motionPrompt(r)}`).catch(() => {}); return toast('프롬프트를 복사했어요'); }
+    if (a === 'review') { try { const x = await StudioAPI.reviewImage(S.photos[0].ref, c.motion.sheet, { kind: 'video', concept: shot(r.id).name, scene: motionPrompt(r), light: STYLES[S.style].look, person: false }); c.review = x; c.usd += x.usd || 0; } catch (e) { toast(e.message); } return renderCuts(); }
+    await batch([r], a === 'key' ? 'key' : 'vid');
   }
 
-  /* ---------------- ① 첫 장면 ---------------- */
-  async function demoKey(r) {
-    const b = brief(); const [W, H] = S.aspect === '9:16' ? [1080, 1920] : [1920, 1080];
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
-    const dark = ['sweep', 'material', 'float'].includes(r.id);
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, dark ? '#1a1614' : shade(b.c2, 0.85)); g.addColorStop(1, dark ? '#000' : shade(b.c2, 0.55));
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    if (r.id === 'orbit') { ctx.fillStyle = shade(b.c1, 0.75); ctx.beginPath(); ctx.ellipse(W / 2, H * 0.8, W * 0.16, H * 0.05, 0, 0, Math.PI * 2); ctx.fill(); }
-    const plate = cv.toDataURL('image/png');
-    const anchor = { macro: { cx: 0.5, by: 1.15, h: 1.3 }, topdown: { cx: 0.5, cy: 0.5, h: 0.6 }, float: { cx: 0.5, by: 0.68, h: 0.55 }, drop: { cx: 0.5, by: 0.6, h: 0.5 }, mood: { cx: 0.62, by: 0.85, h: 0.55 } }[r.id] || { cx: 0.5, by: 0.8, h: 0.6 };
-    return composite(plate, S.photos[0].src, anchor, r.id === 'topdown');
+  /* ---------------- 생성 (금액 확인 → 실행) ---------------- */
+  async function batch(list, kind) {
+    if (!S.photos.length) return toast('제품 사진을 먼저 넣어 주세요');
+    const n = list.length;
+    try {
+      const ok = await StudioAPI.confirmCost(list.map(kind === 'key' ? keyItem : vidItem), kind === 'key' ? { title: `첫 장면 ${n}장을 만들까요?` } : { title: `영상 ${n}컷을 만들까요?`, note: `${QUALITY[S.quality].label}. 첫 장면에서 제품 모양과 라벨을 확인한 컷만 넘기세요.` });
+      if (!ok) return toast('만들지 않았어요. 비용은 없어요');
+    } catch (e) { return toast(e.message); }
+    list.forEach(r => { const c = cutFor(r); c.err = ''; if (kind === 'key') c.keyStatus = 'run'; else c.vStatus = 'run'; }); renderCuts();
+    if (kind === 'key') { // 사람 컷은 차례로: 처음 만든 사람 얼굴을 다음 컷이 이어받음
+      const p = list.filter(r => shot(r.id).person), o = list.filter(r => !shot(r.id).person);
+      await Promise.all([(async () => { for (const r of p) await makeKey(r); })(), ...[0, 1].map(async () => { while (o.length) await makeKey(o.shift()); })]);
+    } else { const o = list.slice(); await Promise.all([0, 1].map(async () => { while (o.length) await animate(o.shift()); })); }
+    StudioAPI.dropApprovals(); renderCuts();
   }
   async function makeKey(r) {
-    if (!S.photos.length) { toast('제품 사진을 먼저 넣어 주세요'); return; }
-    const c = cutFor(r); c.keyStatus = 'run'; c.err = ''; c.vStatus = 'idle'; c.jobId = null; c.videoUrl = null; renderCuts();
+    const c = cutFor(r); let m = null;
     try {
-      const q = QUALITY[S.quality];
-      const out = await StudioAPI.geminiImage(keyPrompt(r), S.photos.map(p => p.ref), { aspect: S.aspect, size: q.img, model: 'gemini-nano-banana-3' });
-      if (out) { c.key = out; c.keyDemo = false; } else { c.key = await demoKey(r); c.keyDemo = true; }
-      c.keyStatus = 'done';
-    } catch (e) { c.keyStatus = 'error'; c.err = '첫 장면 실패: ' + (e.message || e); }
+      const person = shot(r.id).person && S.person && S.person.uid !== r.uid ? [S.person.img] : [];
+      const out = await StudioAPI.geminiImage(keyPrompt(r), [...S.photos.map(p => p.ref), ...person], { aspect: S.aspect, size: keyItem(r).size, model: StudioAPI.IMAGE_MODEL, onMeta: x => { m = x; } });
+      Object.assign(c, { key: out, keyStatus: 'done', vStatus: 'idle', url: null, blob: null, jobId: null, motion: null, review: null, vm: null, qa: {}, start: 0, km: { model: m.model, sec: (m.ms / 1000).toFixed(1), usd: m.usd } }); c.usd += m.usd || 0;
+      if (shot(r.id).person && (!S.person || S.person.uid === r.uid)) S.person = { uid: r.uid, img: await VM.shrink(out, 1536) };
+    } catch (e) { c.keyStatus = c.key ? 'done' : 'error'; c.err = '첫 장면: ' + (e.message || e); }
     renderCuts();
   }
-  async function runPool(items, fn, n) {
-    const q = [...items]; const workers = Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()); });
-    await Promise.all(workers);
-  }
-
-  /* ---------------- ② 영상화 ---------------- */
   async function animate(r) {
-    const c = cutFor(r); if (!c.key) return;
-    c.err = '';
-    if (S.demo) { c.vStatus = 'demo'; renderCuts(); return; }
-    c.vStatus = 'run'; renderCuts();
+    const c = cutFor(r), q = QUALITY[S.quality], sec = genSec(r);
     try {
-      const q = QUALITY[S.quality];
-      const image = await VM.shrink(c.key, q.res === '4k' ? 3840 : 2048);
-      const j = await StudioAPI.video2Start({ prompt: motionPrompt(r), image, aspect: S.aspect, duration: genDur(r), quality: q.q, resolution: q.res });
-      c.jobId = j.id; c.provider = `${j.provider === 'seedance' ? 'Seedance' : 'Omni'} ${j.resolution}`;
-      for (let i = 0; i < 200; i++) {
-        await new Promise(ok => setTimeout(ok, 6000));
-        const st = await StudioAPI.video2Status(c.jobId);
-        if (st.status === 'done') { c.vStatus = 'done'; c.videoUrl = StudioAPI.video2FileUrl(c.jobId); break; }
-        if (st.status === 'error') throw new Error(st.error || '생성 실패');
-      }
-      if (c.vStatus !== 'done') throw new Error('시간 초과 (20분)');
-    } catch (e) { c.vStatus = 'error'; c.err = '영상 실패: ' + (e.message || e); }
+      const j = await StudioAPI.videoStart({ prompt: motionPrompt(r), image: await VM.shrink(c.key, 2048), aspect: S.aspect, duration: sec, engine: q.engine, resolution: q.res });
+      const d = await StudioAPI.videoWait(j.id, null, window.__vdPoll || 5000);
+      Object.assign(c, { vStatus: 'done', jobId: j.id, url: d.url, blob: d.blob, len: sec, review: null, qa: {}, start: 0, vm: { model: d.model, res: d.resolution, sec: Math.round(d.ms / 1000), usd: d.usd } }); c.usd += d.usd || 0;
+      await check(r);
+    } catch (e) { c.vStatus = 'error'; c.err = '영상: ' + (e.message || e); }
     renderCuts();
   }
+  // 무료 점검: 실제로 무언가 움직이는지
+  async function check(r) { const c = cutFor(r); if (!c.url) return; try { c.motion = await CutCheck.motion(c.url, c.start, useSec(r)); c.len = c.motion.duration; } catch (e) { c.motion = null; } renderCuts(); }
 
-  /* ---------------- 엔딩 카드 ---------------- */
-  async function endCard() {
-    const b = brief(); const [W, H] = S.aspect === '9:16' ? [1080, 1920] : [1920, 1080];
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
-    ctx.fillStyle = b.c1; ctx.fillRect(0, 0, W, H);
-    const light = parseInt(b.c1.slice(1), 16); const lum = ((light >> 16) * 0.3 + ((light >> 8) & 255) * 0.59 + (light & 255) * 0.11);
-    const ink = lum > 150 ? '#221c19' : '#ffffff';
-    let y = H * 0.5;
-    if (S.logo) {
-      const lg = await loadImg(S.logo); const lw = Math.min(W * 0.4, lg.width), lh = lw * lg.height / lg.width;
-      ctx.drawImage(lg, (W - lw) / 2, H * 0.46 - lh, lw, lh); y = H * 0.46 + 40;
-    } else {
-      ctx.fillStyle = ink; ctx.font = `900 ${Math.round(W * 0.06)}px 'Noto Sans KR', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(b.name, W / 2, H * 0.44); y = H * 0.44 + W * 0.06;
-    }
-    if (b.endLine) { ctx.fillStyle = ink; ctx.globalAlpha = 0.85; ctx.font = `500 ${Math.round(W * 0.026)}px 'Noto Sans KR', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(b.endLine, W / 2, y); ctx.globalAlpha = 1; }
+  /* ---------------- 자막 (화면에서 그려서 PNG로) ----------------
+     레퍼런스 대표 장면의 문법: 아주 얇고 아주 큰 글자를 화면 폭 가득 */
+  async function drawCap(text, end) {
+    const [W, H] = S.aspect === '9:16' ? [1080, 1920] : [1920, 1080], cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'), F = "'Noto Sans KR', sans-serif", b = brief();
+    await Promise.all(['200', '400'].map(w => document.fonts.load(`${w} 80px 'Noto Sans KR'`, text + b.endLine).catch(() => {})));
+    const box = S.aspect === '9:16' ? W * 0.86 : (end ? W * 0.42 : W * 0.86), left = S.aspect === '9:16' ? W * 0.07 : W * 0.06;
+    let px = end ? H * (S.aspect === '9:16' ? 0.13 : 0.2) : H * (S.aspect === '9:16' ? 0.055 : 0.1); const fit = () => { x.font = `200 ${px}px ${F}`; return x.measureText(text).width; };
+    let lines = [text]; const w0 = fit(); if (w0 > box) { const small = px * box / w0; if (small > px * 0.42 || !/\s/.test(text)) px = small; else { const ws = text.split(/\s+/); let best = null; for (let i = 1; i < ws.length; i++) { const p = [ws.slice(0, i).join(' '), ws.slice(i).join(' ')], m = Math.max(...p.map(t => x.measureText(t).width)); if (!best || m < best.m) best = { p, m }; } lines = best.p; px *= Math.min(1, box / best.m); } }
+    x.textBaseline = 'alphabetic'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = H * 0.012; x.fillStyle = '#fff'; x.font = `200 ${px}px ${F}`;
+    let y = end ? (S.aspect === '9:16' ? H * 0.17 : H * 0.47) : H * (S.aspect === '9:16' ? 0.8 : 0.88) - (lines.length - 1) * px * 1.15;
+    if (end && S.logo) { const g = await loadImg(S.logo), gw = Math.min(box * 0.5, g.width), gh = Math.min(H * 0.08, gw * g.height / g.width); x.drawImage(g, left, y - px * 1.05 - gh, gh * g.width / g.height, gh); }
+    lines.forEach(t => { x.fillText(t, left, y); y += px * 1.15; });
+    if (end && b.endLine) { let s = H * (S.aspect === '9:16' ? 0.021 : 0.034); x.font = `400 ${s}px ${F}`; const w = x.measureText(b.endLine).width; if (w > box) { s *= box / w; x.font = `400 ${s}px ${F}`; } x.fillText(b.endLine, left + px * 0.04, y - px * 1.15 + s * 2.1); }
     return cv.toDataURL('image/png');
   }
+  async function captions() {
+    const out = []; let t = 0;
+    for (const r of S.sb) { const s = shot(r.id), end = s.role === 'end' || s.role === 'one', text = capOf(r); if (text || (end && brief().endLine)) out.push({ png: await drawCap(text, end), from: +(t + (s.role === 'one' ? r.dur * 0.52 : end ? 0.45 : 0.12)).toFixed(2), to: +(t + r.dur - (end ? 0 : 0.05)).toFixed(2) }); t += r.dur; }
+    return out;
+  }
+  async function soundtrack() {
+    const mode = el('soundSel').value; if (mode === 'none') return null; if (mode === 'file') return S.music;
+    const cuts = []; let t = 0; S.sb.slice(0, -1).forEach(r => { t += r.dur; cuts.push(+t.toFixed(3)); });
+    return fileToDataURL(await VMSound.make({ total: total(), cuts: cuts.length ? cuts : [total() * 0.5], style: S.style }));
+  }
 
-  /* ---------------- 편집 · 내보내기 ---------------- */
-  function fileBase() { return `${today()}_${safeName(brief().name)}_제품영상`; }
+  /* ---------------- 편집 (무료: 서버의 ffmpeg) ---------------- */
+  const base = () => `${today()}_${safeName(brief().name)}_${total()}초필름`;
   async function assemble() {
-    const sv = StudioAPI.getServer();
-    if (S.demo || !sv.video2 || !sv.video2.ffmpeg) { toast('완성 영상은 서버(키·ffmpeg)가 있어야 만들어져요. 지금은 컷 ZIP으로 받아 주세요'); return; }
-    const notReady = S.sb.findIndex(r => !(r.cut && r.cut.vStatus === 'done'));
-    if (notReady >= 0) { toast(`${notReady + 1}번 컷 영상이 아직 없어요`); return; }
-    const btn = el('btnAssemble'); btn.disabled = true; btn.textContent = '편집 중…';
+    const btn = el('btnAssemble'); btn.disabled = true; btn.textContent = '편집 중…'; toast('무료 서버는 느려서 편집에 몇 분 걸려요. 이 창을 닫지 마세요');
     try {
-      const body = {
-        cuts: S.sb.map(r => ({ jobId: r.cut.jobId, start: r.cut.start, dur: r.dur })),
-        aspect: S.aspect, resolution: QUALITY[S.quality].res, gifWidth: 860, gifCrop: S.gifCrop,
-        endCard: el('useEnd').checked ? await endCard() : null, endCardSec: 2, music: S.music,
-      };
-      const j = await StudioAPI.assemble(body);
-      S.finalId = j.id; S.gifIds = j.gifs || [];
-      const box = el('finalBox'); box.hidden = false;
-      box.innerHTML = `<div class="result-label">🎬 완성 영상 · ${j.width}×${j.height}</div>
-        <video src="${StudioAPI.video2FileUrl(j.id)}" controls playsinline></video>
-        <div class="vd-final-acts"><button class="tbtn" id="dlMp4">⬇ MP4</button><button class="tbtn" id="dlGifs">⬇ GIF ${S.gifIds.length}개</button></div>
-        <div class="vd-gifs">${S.gifIds.map(g => `<img src="${StudioAPI.video2FileUrl(g)}" alt="">`).join('')}</div>`;
-      el('dlMp4').onclick = () => fetchDownload(StudioAPI.video2FileUrl(j.id), `${fileBase()}_${totalSec()}초_${QUALITY[S.quality].res}.mp4`);
-      el('dlGifs').onclick = async () => { for (let i = 0; i < S.gifIds.length; i++) await fetchDownload(StudioAPI.video2FileUrl(S.gifIds[i]), `${fileBase()}_GIF${i + 1}_${SHOTS.find(x => x.id === S.sb[i].id).name}.gif`); };
-      box.scrollIntoView({ behavior: 'smooth' });
+      const body = async () => ({ cuts: S.sb.map(r => ({ jobId: r.cut.jobId, start: Math.min(r.cut.start, Math.max(0, r.cut.len - useSec(r))), dur: r.dur, speed: r.speed })), joins: S.sb.slice(0, -1).map(r => r.join), aspect: S.aspect, resolution: QUALITY[S.quality].res, captions: await captions(), music: await soundtrack(), gif: el('useGif').checked, gifCrop: S.gifCrop });
+      let j; try { j = await StudioAPI.assemble(await body()); }
+      catch (e) { if (e.code !== 'CLIP_GONE') throw e; for (const r of S.sb) r.cut.jobId = await StudioAPI.clipUpload(r.cut.blob); j = await StudioAPI.assemble(await body()); }   // 서버가 쉬면서 지워진 컷은 브라우저 파일로 다시 올림
+      const d = await StudioAPI.videoWait(j.id, s => { btn.textContent = `${s.step || '편집 중'}…`; }, window.__vdPoll || 2500);
+      const gif = d.out.gif ? await (await fetch(StudioAPI.fileUrl(d.out.gif))).blob() : null;
+      S.final = { ...d, gifBlob: gif }; renderFinal();
     } catch (e) { toast('편집 실패: ' + (e.message || e)); }
-    btn.disabled = false; btn.textContent = '🎬 완성 영상 + GIF';
+    btn.textContent = '자막·전환·소리 넣어 편집 (무료)'; renderTotals();
   }
-  async function fetchDownload(url, name) { const r = await fetch(url); VM.downloadBlob(await r.blob(), name); }
-
+  function renderFinal() {
+    const f = S.final, box = el('finalBox'), weak = S.sb.filter(r => r.cut.motion && r.cut.motion.kind !== 'alive'), noQa = S.sb.filter(r => !(r.cut.qa.shape && r.cut.qa.logo && r.cut.qa.move)), usd = S.sb.reduce((t, r) => t + r.cut.usd, 0), ready = !weak.length && !noQa.length; box.hidden = false;
+    box.innerHTML = `<div class="result-label">${ready ? '완성 영상' : '편집본 (검수 전)'} · ${f.out.sec}초 · ${f.out.width}×${f.out.height}</div>
+      ${weak.length ? `<div class="vd-mo bad">${weak.map(r => S.sb.indexOf(r) + 1).join(', ')}번 컷이 단순 팬·줌이거나 멈춰 있어요. 완성본으로 쓰지 말고 그 컷만 다시 만드세요.</div>` : noQa.length ? '<div class="nk-tip">컷마다 모양·라벨·움직임을 체크하면 완성 영상으로 바뀌어요.</div>' : ''}
+      <video src="${f.url}" controls playsinline loop></video>
+      <div class="nk-card-meta">컷 생성: ${escapeHtml([...new Set(S.sb.map(r => r.cut.vm.model + ' ' + r.cut.vm.res))].join(', '))} · 지금까지 예상 비용 ${U(usd)} · 편집 ${Math.round(f.ms / 1000)}초(무료) · 소리: ${{ auto: '프로그램으로 합성한 효과음', file: '올린 음원', none: '없음' }[el('soundSel').value]}</div>
+      <div class="vd-final-acts"><button class="tbtn" id="dlMp4">⬇ MP4</button>${f.gifBlob ? `<button class="tbtn" id="dlGif">⬇ GIF (${(f.gifBlob.size / 1048576).toFixed(1)}MB)</button>` : ''}</div>`;
+    el('dlMp4').onclick = () => VM.downloadBlob(f.blob, `${base()}.mp4`); if (f.gifBlob) el('dlGif').onclick = () => VM.downloadBlob(f.gifBlob, `${base()}.gif`);
+    box.scrollIntoView({ behavior: 'smooth' });
+  }
   async function zipAll() {
-    const files = []; const enc = new TextEncoder(); const base = fileBase();
-    const edl = { 만든날: today(), 제품: brief(), 화질: QUALITY[S.quality].label, 비율: S.aspect, 총길이초: totalSec(), 컷: [] };
+    const files = [], enc = new TextEncoder(), caps = await captions(), snd = await soundtrack(), edl = { 만든날: today(), 제품: brief(), 스타일: STYLES[S.style].name, 비율: S.aspect, 길이초: total(), 컷: [] };
     for (let i = 0; i < S.sb.length; i++) {
-      const r = S.sb[i], c = cutFor(r), s = SHOTS.find(x => x.id === r.id), n = String(i + 1).padStart(2, '0');
-      if (c.key) files.push({ name: `${n}_${s.name}_첫장면.png`, data: dataURLBytes(await VM.shrink(c.key, 4096)) });
-      if (c.vStatus === 'done' && c.videoUrl) {
-        try { const b = await (await fetch(c.videoUrl)).arrayBuffer(); files.push({ name: `${n}_${s.name}_원본클립.mp4`, data: new Uint8Array(b) }); } catch (e) { /* 건너뜀 */ }
-      }
-      edl.컷.push({ 순서: i + 1, 컷: s.name, 길이초: r.dur, 사용구간: c.vStatus === 'done' ? [c.start, +(c.start + r.dur).toFixed(2)] : null, 생성길이초: genDur(r), 엔진: c.provider || (c.vStatus === 'demo' ? '데모' : ''), 첫장면프롬프트: keyPrompt(r), 움직임프롬프트: motionPrompt(r) });
+      const r = S.sb[i], c = cutFor(r), n = `${String(i + 1).padStart(2, '0')}_${safeName(shot(r.id).name)}`;
+      if (c.key) files.push({ name: `${n}_첫장면.png`, data: dataURLBytes(await VM.shrink(c.key, 4096)) });
+      if (c.blob) files.push({ name: `${n}_원본클립.mp4`, data: new Uint8Array(await c.blob.arrayBuffer()) });
+      edl.컷.push({ 순서: i + 1, 컷: shot(r.id).name, 길이초: r.dur, 속도: SPEEDS[r.speed][0], 다음컷전환: i < S.sb.length - 1 ? JOINS[r.join][0] : null, 원본사용구간: c.blob ? [c.start, +(c.start + useSec(r)).toFixed(2)] : null, 자막: capOf(r), 모델: c.vm || null, 첫장면프롬프트: keyPrompt(r), 움직임프롬프트: motionPrompt(r) });
     }
-    if (el('useEnd').checked) files.push({ name: `${String(S.sb.length + 1).padStart(2, '0')}_엔딩카드.png`, data: dataURLBytes(await endCard()) });
-    if (S.photos[0]) files.push({ name: '00_원본_제품사진.png', data: dataURLBytes(S.photos[0].src) });
-    files.push({ name: '스토리보드_편집표.json', data: enc.encode(JSON.stringify(edl, null, 2)) });
-    files.push({ name: '편집_안내.txt', data: enc.encode([
-      '캡컷·프리미어에서 이렇게 이어 붙이면 됩니다.',
-      '1. 번호 순서대로 클립을 타임라인에 놓기',
-      '2. 스토리보드_편집표.json 의 "사용구간"(초)만 남기고 자르기',
-      '3. 마지막에 엔딩카드.png 2초',
-      '4. 컷 사이 전환은 넣지 않고 바로 붙이기(음악 박자에 맞춰 컷)',
-      '5. 와디즈 업로드 시 AI 생성 콘텐츠 표기 정책을 확인해 주세요',
-    ].join('\n')) });
-    VM.downloadBlob(makeZip(files), `${base}_컷.zip`);
+    caps.forEach((c, i) => files.push({ name: `자막_${i + 1}_투명.png`, data: dataURLBytes(c.png) }));
+    if (snd) files.push({ name: el('soundSel').value === 'file' ? '음원' + (/mpeg/.test(snd.slice(0, 30)) ? '.mp3' : '.wav') : '효과음_합성.wav', data: dataURLBytes(snd) });
+    if (S.final) files.push({ name: `${base()}.mp4`, data: new Uint8Array(await S.final.blob.arrayBuffer()) });
+    files.push({ name: '편집표.json', data: enc.encode(JSON.stringify(edl, null, 2)) });
+    VM.downloadBlob(makeZip(files), `${base()}_편집소스.zip`);
   }
 
-  /* ---------------- 이벤트 ---------------- */
-  function bindSeg(id, attr, fn) {
-    el(id).querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { el(id).querySelectorAll('.seg-btn').forEach(x => x.classList.remove('on')); b.classList.add('on'); fn(b.dataset[attr]); });
-  }
+  /* ---------------- 화면 연결 ---------------- */
+  function seg(id, attr, fn) { el(id).querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { if (fn(b.dataset[attr]) === false) return; el(id).querySelectorAll('.seg-btn').forEach(x => x.classList.toggle('on', x === b)); }); }
+  const hasKeys = () => S.sb.some(r => r.cut && r.cut.key);
   function bind() {
-    const dz = el('dropZone'), fi = el('fileInput');
-    dz.onclick = () => fi.click(); fi.onchange = () => { addFiles(fi.files); fi.value = ''; };
-    dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
-    dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); addFiles(e.dataTransfer.files); };
-    document.addEventListener('paste', e => { const fs = [...(e.clipboardData || {}).files || []]; if (fs.length) addFiles(fs); });
+    const dz = el('dropZone'), fi = el('fileInput'); dz.onclick = () => fi.click(); fi.onchange = () => { addFiles(fi.files); fi.value = ''; };
+    dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over'); dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); addFiles(e.dataTransfer.files); };
+    document.addEventListener('paste', e => { const f = [...(e.clipboardData || {}).files || []]; if (f.length) addFiles(f); });
+    el('btnSample').onclick = async () => { try { const r = await fetch('sample/cup.jpg'); if (!r.ok) throw new Error(r.status); addFiles([new File([await r.blob()], '예시.jpg', { type: 'image/jpeg' })]); } catch (e) { toast('예시 사진을 못 불러왔어요'); } };
     el('btnPickColor').onclick = async () => { if (!S.photos[0]) return toast('사진을 먼저 넣어 주세요'); const [a] = await pickColors(S.photos[0].src); el('bColor2').value = a; };
     el('logoInput').onchange = async e => { const f = e.target.files[0]; S.logo = f ? await fileToDataURL(f) : null; };
-    el('musicInput').onchange = async e => { const f = e.target.files[0]; S.music = f ? await fileToDataURL(f) : null; S.musicName = f ? f.name : ''; };
-    document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => applyPreset(b.dataset.preset));
-    el('useEnd').onchange = renderTotals;
-    bindSeg('qSeg', 'q', q => { S.quality = q; renderQNote(); });
-    bindSeg('arSeg', 'ar', a => { S.aspect = a; document.querySelector('.vd').classList.toggle('v916', a === '9:16'); S.sb.forEach(r => { r.cut = null; }); renderCuts(); });
-    bindSeg('gifSeg', 'g', g => { S.gifCrop = g; });
-    el('btnKey').onclick = async () => {
-      if (!S.photos.length) return toast('제품 사진을 먼저 넣어 주세요');
-      if (!S.sb.length) return toast('스토리보드에 컷을 넣어 주세요');
-      el('results').hidden = false;
-      const todo = S.sb.filter(r => !(r.cut && r.cut.key));
-      const list = todo.length ? todo : S.sb;
-      el('genInfo').textContent = `첫 장면 ${list.length}장 생성 중 · ${QUALITY[S.quality].img}${StudioAPI.hasGemini() ? '' : ' · 데모'}`;
-      list.forEach(r => { cutFor(r).keyStatus = 'run'; }); renderCuts();
-      await runPool(list, makeKey, 2);
-      el('genInfo').textContent = '첫 장면을 확인하고, 괜찮으면 ② 영상으로 움직이기를 누르세요';
-    };
-    el('btnAnimate').onclick = async () => {
-      const list = S.sb.filter(r => r.cut && r.cut.key && r.cut.vStatus !== 'done' && r.cut.vStatus !== 'run');
-      if (!list.length) return toast('움직일 컷이 없어요 (이미 다 만들었어요)');
-      el('genInfo').textContent = `영상 ${list.length}컷 생성 중 · ${QUALITY[S.quality].label}${S.demo ? ' · 데모' : ''}`;
-      await runPool(list, animate, 2);
-      el('genInfo').textContent = '컷마다 쓸 구간을 고른 뒤 🎬 완성 영상을 누르세요';
-    };
-    el('btnAssemble').onclick = assemble;
-    el('btnZip').onclick = zipAll;
+    el('musicInput').onchange = async e => { const f = e.target.files[0]; S.music = f ? await fileToDataURL(f) : null; if (f) el('soundSel').value = 'file'; };
+    ['bName', 'bBenefit', 'bEndLine'].forEach(id => el(id).addEventListener('change', renderSB));
+    el('styleSeg').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" class="vd-style ${k === S.style ? 'on' : ''}" data-s="${k}"><b>${s.name}</b><span>${s.d}</span></button>`).join('');
+    el('styleSeg').querySelectorAll('button').forEach(b => b.onclick = () => { const old = S.style; S.style = b.dataset.s; if (!applyPreset()) { S.style = old; return; } el('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+    el('presetSeg').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="seg-btn ${k === S.preset ? 'on' : ''}" data-p="${k}">${p.name}</button>`).join('');
+    seg('presetSeg', 'p', p => { const old = S.preset; S.preset = p; if (!applyPreset()) { S.preset = old; return false; } });
+    seg('qSeg', 'q', q => { S.quality = q; renderTotals(); renderCuts(); });
+    seg('arSeg', 'ar', a => { if (a === S.aspect) return; if (hasKeys() && !confirm('비율을 바꾸면 만든 컷이 화면에서 사라져요. 바꿀까요?')) return false; S.aspect = a; S.person = null; document.querySelector('.vd').classList.toggle('v916', a === '9:16'); S.sb.forEach(r => { r.cut = null; }); renderCuts(); });
+    seg('gifSeg', 'g', g => { S.gifCrop = g; });
+    el('btnKey').onclick = () => batch(keyTodo(), 'key'); el('btnAnimate').onclick = () => batch(vidTodo(), 'vid');
+    el('btnAssemble').onclick = assemble; el('btnZip').onclick = zipAll;
+    StudioAPI.onChange(conn);
   }
-
-  renderLib(); bind(); applyPreset('15'); initConn();
-  window.__vd = { S, SHOTS, keyPrompt, motionPrompt, endCard };
+  bind(); applyPreset(); conn(); StudioAPI.init();
+  window.__vd = { S, SHOTS, PRESETS, STYLES, keyPrompt, motionPrompt, genSec, captions };
 })();

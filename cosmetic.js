@@ -271,7 +271,7 @@ function ingestFiles(files, cb) {
 function addProduct(dataUrl) {
   state.products.push(dataUrl);
   renderThumbs();
-  if (state.products.length === 1) runAnalysis();
+  if (state.products.length === 1 && !state.analysis) blankAnalysis();
 }
 function renderThumbs() {
   const wrap = $('#thumbs'); wrap.innerHTML = '';
@@ -300,6 +300,12 @@ function guessType(a) {
   if (/크림|cream|로션|lotion|balm|밤|젤|gel/.test(s)) return 'cream';
   return 'serum';
 }
+// 분석은 유료라 자동으로 돌리지 않음. 빈 양식을 먼저 띄우고 직접 적거나 '다시 분석'을 누르게 함
+function blankAnalysis() {
+  const s = estimateProductSize(state.settings.productType, null, null);
+  state.analysis = { productName: '', brandName: '', capacityText: '', capacityValue: null, capacityUnit: null, containerType: '', containerMaterial: '', applicatorType: '', formulaColor: '', labelPosition: '', dominantPalette: [], brandMood: '', toneSummary: '', ...s, blank: true };
+  $('#analysis').hidden = false; renderAnalysis();
+}
 async function runAnalysis() {
   const panel = $('#analysis'); panel.hidden = false; panel.classList.add('loading');
   $('#btnReanalyze').disabled = true;
@@ -318,12 +324,13 @@ async function runAnalysis() {
       labelPosition: a.labelPosition || '', dominantPalette: a.palette || [],
       brandMood: a.mood || '', toneSummary: a.toneSummary || '',
       estimatedWidthMm: size.estimatedWidthMm, estimatedHeightMm: size.estimatedHeightMm, estimatedDepthMm: size.estimatedDepthMm,
-      sizeCategory: size.sizeCategory, confidence: a.demo ? 0.4 : size.confidence, demo: !!a.demo,
+      sizeCategory: size.sizeCategory, confidence: size.confidence,
     };
     renderAnalysis();
   } catch (e) {
     $('#analysisBody').innerHTML = `<div class="cs-err">분석 실패: ${escapeHtml(e.message)}<br><button class="cs-mini" id="anRetry">다시 시도</button></div>`;
     const rt = $('#anRetry'); if (rt) rt.onclick = runAnalysis;
+    if (!state.analysis) { blankAnalysis(); toast(e.message); }
   } finally {
     panel.classList.remove('loading'); $('#btnReanalyze').disabled = false;
     syncTypeSeg();
@@ -362,7 +369,7 @@ function renderAnalysis() {
       ${inp('브랜드 무드', 'brandMood', '예: 미니멀 프리미엄')}
     </div>
     <div class="cs-pal"><span>컬러 팔레트</span><div class="cs-sw">${pal}</div></div>
-    ${a.demo ? `<div class="cs-note">데모 분석입니다. 제미나이 키가 연결되면 라벨·용량까지 더 정확히 분석합니다.</div>` : (a.toneSummary ? `<div class="cs-note">${escapeHtml(a.toneSummary)}</div>` : '')}`;
+    ${a.blank ? `<div class="cs-note">직접 적어도 되고, '다시 분석'을 누르면 AI가 읽어줘요 (유료 1회 약 ${Pricing.usd(Pricing.TEXT.analyze)}, 금액 확인 후 실행).</div>` : (a.toneSummary ? `<div class="cs-note">${escapeHtml(a.toneSummary)}</div>` : '')}`;
 }
 function sizeCatLabel(c) {
   return { small: '소형', medium: '일반형', large: '대형', extra_large: '초대형' }[c] || '일반형';
@@ -498,6 +505,7 @@ function fileNameFor(scene) {
   return `${slug(state.analysis && state.analysis.productName)}_${String(scene.order).padStart(2, '0')}_${scene.file}_${st.aspect.replace(':', 'x')}_${st.resolution}.${(state.scenes[scene.id] || {}).ext || EXPORT[st.format].ext}`;
 }
 
+const genSize = () => state.settings.resolution === '4K' ? '4K' : state.settings.resolution === '2K' ? '2K' : '1K';
 async function generateOne(scene, editNote) {
   const card = $(`#card-${scene.id}`); if (!card) return;
   state.scenes[scene.id] = Object.assign(state.scenes[scene.id] || {}, { status: 'generating' });
@@ -513,10 +521,11 @@ async function generateOne(scene, editNote) {
         prompt += ` The LAST reference image is the current generated result — keep its overall composition, product identity and background, and ONLY change what this instruction asks (for example, make a specific element such as the cream swatch smaller).`;
       }
     }
-    const raw = await StudioAPI.geminiPhoto(prompt, null, refs, { productOnly: true, aspect: state.settings.aspect });
+    let meta = null;
+    const raw = await StudioAPI.geminiPhoto(prompt, null, refs, { aspect: state.settings.aspect, size: genSize(), title: `${scene.name} 1장을 만들까요?`, onMeta: m => { meta = m; } });
     setCardStatus(scene, 'upscaling', `${state.settings.resolution} 출력 처리 중`);
     const out = await resizeExport(raw);
-    state.scenes[scene.id] = { status: 'completed', finalDataUrl: out.dataUrl, ext: out.ext, w: out.width, h: out.height };
+    state.scenes[scene.id] = { status: 'completed', finalDataUrl: out.dataUrl, ext: out.ext, w: out.width, h: out.height, meta };
     renderCard(scene);
   } catch (e) {
     state.scenes[scene.id] = { status: 'failed', error: e.message };
@@ -530,12 +539,16 @@ async function generateSelected(onlyFailed) {
     (!onlyFailed || (state.scenes[s.id] && state.scenes[s.id].status === 'failed')));
   if (!state.products.length) { toast('제품 이미지를 먼저 올려주세요'); return; }
   if (!list.length) { toast(onlyFailed ? '재생성할 실패 컷이 없습니다' : '생성할 컷을 하나 이상 선택하세요'); return; }
+  try {
+    if (!await StudioAPI.confirmCost(list.map(() => ({ t: 'image', model: StudioAPI.IMAGE_MODEL, size: genSize(), refs: state.products.length })), { title: `화장품 연출컷 ${list.length}장을 만들까요?` })) { toast('만들지 않았어요. 비용은 없어요'); return; }
+  } catch (e) { toast(e.message); return; }
   $('#results').hidden = false;
   // 카드 골격 먼저 렌더
   list.forEach(s => { if (!state.scenes[s.id] || state.scenes[s.id].status !== 'completed' || !onlyFailed) { state.scenes[s.id] = state.scenes[s.id] || { status: 'idle' }; renderCard(s); } });
   $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
   for (const s of list) await generateOne(s);
-  toast('생성 완료 🎉');
+  StudioAPI.dropApprovals();
+  toast('생성 완료');
 }
 
 /* ============================================================
@@ -564,7 +577,7 @@ function renderCard(scene) {
   const head = `<div class="cs-card-h"><b>${String(scene.order).padStart(2, '0')}. ${escapeHtml(scene.name)}</b><span class="cs-st cs-st-${s.status}">${STATUS_LABEL[s.status] || s.status}</span></div>`;
   if (s.status === 'completed') {
     el.innerHTML = `<div class="cs-card-img"><img src="${s.finalDataUrl}" alt="${escapeHtml(scene.name)}"></div>${head}
-      <div class="cs-card-meta">${state.settings.aspect} · ${s.w}×${s.h} · ${(s.ext || '').toUpperCase()}</div>
+      <div class="cs-card-meta">${state.settings.aspect} · ${s.w}×${s.h} · ${(s.ext || '').toUpperCase()}${s.meta ? `<br>실제 생성 · ${escapeHtml(s.meta.model)} · ${(s.meta.ms / 1000).toFixed(1)}초 · 예상 ${Pricing.usd(s.meta.usd)}` : ''}</div>
       <div class="cs-card-act">
         <button class="cs-mini" data-a="regen">다시 생성</button>
         <button class="cs-mini" data-a="edit">수정</button>
@@ -719,13 +732,14 @@ function init() {
   $('#btnDlAll').onclick = downloadAll;
 
   // 서버/키 연결 상태
-  StudioAPI.init().then(() => {
-    const g = StudioAPI.hasGemini();
-    const b = $('#connBanner');
-    b.className = 'cs-conn ' + (g ? 'ok' : 'demo');
-    b.textContent = g ? '● 실연동: 제미나이(사진) 연결됨 — 실제 이미지가 생성됩니다'
-      : '● 데모 모드: API 연결 전엔 미리보기 이미지가 생성됩니다 (우측 상단 API 연결)';
-  });
+  const conn = () => {
+    const st = StudioAPI.status('image'), b = $('#connBanner'), u = StudioAPI.getServer().usage;
+    b.className = 'cs-conn ' + (st.ok ? 'ok' : 'lock');
+    b.innerHTML = st.ok ? `<b>실제 생성 가능</b>${u ? ` · 오늘 ${Pricing.usd(u.spent)} / 한도 ${Pricing.usd(u.limit)}` : ''}` : `<b>생성 잠김</b> · ${escapeHtml(st.reason)}${st.code === 'LOGIN' ? ' <button type="button" class="cs-mini" id="btnLogin">비밀번호 입력</button>' : ''}`;
+    const l = $('#btnLogin'); if (l) l.onclick = () => StudioAPI.login();
+    $('#btnGen').disabled = !st.ok && st.code !== 'LOGIN';
+  };
+  StudioAPI.onChange(conn); StudioAPI.init();
   updateBulkButtons();
 }
 document.addEventListener('DOMContentLoaded', init);

@@ -14,19 +14,16 @@ const DEFAULT_MODELS = [
   { id: 'm-taesan', name: '태산', nameEn: 'Taesan', desc: '빅사이즈·듬직 · 남성복', emoji: '🧔', photo: CDN + 'hf_20260708_040717_faa9d5f9-63e8-40e4-9ad1-143d18aefd48.png' },
 ];
 
+// 5초 한 컷. 움직임은 인물·옷이 만들고, 카메라만 밀고 당기는 연출은 쓰지 않음
 const CLOTHING_VIDEO_PROMPT =
-`The character, wearing the attached outfit, rotates 40 degrees in place in the same direction, then pauses for exactly 0.5 seconds while maintaining a natural and calm pose. The character then rotates another 40 degrees in the same direction and pauses again for exactly 0.5 seconds in the same stable and composed posture.
+`One continuous 5-second lookbook shot. The person, wearing exactly the attached outfit, turns quickly on one foot from a three-quarter back view so the hem and sleeves swing with real fabric weight, stops facing the camera, adjusts the collar or cuff with one hand and settles into a confident pose. Hair and fabric keep moving for a moment after the body stops. Crisp fashion light with one defined shadow, texture of the fabric visible.
 
-After that, the character slowly turns back toward the camera and holds a front-facing pose, allowing the details of the attached outfit—such as the buttons, zipper, pockets, collar, and lining—to be shown naturally. At this moment, the camera smoothly zooms in on the character to capture the texture of the clothing and its detailed elements more clearly. The character remains still for exactly 2 seconds with a confident yet calm attitude.
-
-Finally, the character walks confidently and leisurely toward the left side of the screen, naturally exiting the frame.`;
+The outfit, face and body stay exactly the same in every frame. No new text.`;
 
 const BEAUTY_VIDEO_PROMPT =
-`The model naturally presents the attached beauty product to the camera. First she holds the product up beside her face with a calm confident smile, the label clearly facing the camera for about 1 second. Then she gently uses the product on herself—applying a small amount of cream or serum to her cheek, or a swipe of the product as appropriate—with a soft, natural expression.
+`One continuous 5-second beauty shot. The model brings the attached product up beside her face in one quick confident move, the label turning to the lens and stopping there; she touches the texture to her cheek, turns toward the light and looks into the lens, highlights sliding over luminous skin with visible pores. Hair moves naturally.
 
-Then the camera smoothly pushes in for a close-up of the product and its texture, keeping the packaging and label sharp and readable for about 2 seconds.
-
-Finally she lowers the product and gives a soft glowing look to the camera. Clean studio background, soft flattering beauty lighting, vertical 9:16, about 10 seconds.`;
+The product keeps the same shape, label and colors in every frame. Hands with five correct fingers. No new text.`;
 
 function videoPromptFor(type) { return type === 'beauty' ? BEAUTY_VIDEO_PROMPT : CLOTHING_VIDEO_PROMPT; }
 const DEFAULT_VIDEO_PROMPT = CLOTHING_VIDEO_PROMPT; // 호환용
@@ -242,7 +239,7 @@ function refreshModeUI() {
   const vc = document.querySelector('.out-card[data-out="video"] .out-t2');
   if (vc) vc.textContent = productOnly ? '제품 회전·연출 무빙 · MP4' : '착용 회전 · 디테일 클로즈업 · MP4';
   const vt1 = document.querySelector('.out-card[data-out="video"] .out-t1');
-  if (vt1) vt1.textContent = productOnly ? '세로형 영상 10초 (제품 연출)' : '세로형 영상 10초 (모델 착용)';
+  if (vt1) vt1.textContent = productOnly ? '세로형 영상 5초 (제품 연출)' : '세로형 영상 5초 (모델 착용)';
 
   // 컨셉(제품만) vs 장수(모델착용)
   const cw = el('photoCountWrap'), cs = el('conceptSel');
@@ -254,7 +251,7 @@ function refreshModeUI() {
   const po = el('prodOpts'); if (po) po.hidden = !isBeautyProduct;
   const aa = el('aiAnalysis');
   if (aa) {
-    if (isBeautyProduct && (state.products.length || state.analysis)) { aa.hidden = false; if (state.products.length && !state.analysis) runAnalysis(); }
+    if (isBeautyProduct && (state.products.length || state.analysis)) { aa.hidden = false; if (state.products.length && !state.analysis) askAnalysis(); }
     else aa.hidden = true;
   }
 
@@ -404,7 +401,7 @@ function addProduct(dataUrl) {
   if (state.products.length === 1) {
     extractPalette(dataUrl).then(p => { state.palette = p; });
     // 화장품 + 제품만 모드면 업로드 즉시 AI 분석 (브랜드 톤앤매너 + 컬러 팔레트)
-    if (state.productType === 'beauty' && isProductOnly()) runAnalysis();
+    if (state.productType === 'beauty' && isProductOnly()) askAnalysis();
   }
 }
 function renderThumbs() {
@@ -424,6 +421,11 @@ function renderThumbs() {
 }
 
 /* ---- 제품 AI 분석 (브랜드 톤앤매너 + 컬러 팔레트 자동 추출) ---- */
+// 분석은 유료라 자동으로 돌리지 않음. 버튼을 눌러야 금액 확인창이 뜸
+function askAnalysis() {
+  const panel = $('#aiAnalysis'); if (!panel) return; panel.hidden = false;
+  $('#aiAnalysisBody').innerHTML = `<div class="aa-loading">AI 분석은 1회 약 ${Pricing.usd(Pricing.TEXT.analyze)}예요. '다시 분석'을 누르면 금액을 확인한 뒤 실행하고, 안 해도 아래 선택값으로 만들 수 있어요.</div>`;
+}
 async function runAnalysis() {
   if (!state.products.length) { toast('먼저 제품 이미지를 올려주세요'); return; }
   const panel = $('#aiAnalysis'); if (!panel) return;
@@ -451,9 +453,7 @@ function renderAnalysis(a) {
   const area = (k, field) => `<label class="aa-f aa-f-wide"><span class="aa-k">${k}</span><textarea data-af="${field}" rows="2" placeholder="분석값 없음 · 직접 입력">${escapeHtml(a[field] || '')}</textarea></label>`;
   const colorRow = (k, c) => `<div class="aa-item"><span class="aa-k">${k}</span><div class="aa-color"><i style="background:${escapeHtml(c)}"></i>${escapeHtml((c || '').toUpperCase())}</div></div>`;
   const pal = (a.palette || []).map(c => `<i style="background:${escapeHtml(c)}" title="${escapeHtml(c)}"></i>`).join('');
-  const note = a.demo
-    ? '데모 분석 — 제미나이 키를 연결하면 앞·뒤 라벨까지 읽어 제품명·용량·특장점을 상세 분석합니다.'
-    : (a.toneSummary || '');
+  const note = a.toneSummary || '';
   $('#aiAnalysisBody').innerHTML = `
     <div class="aa-info">
       <div class="aa-sec-t">📋 제품 정보 <span>틀린 내용은 직접 고치면 생성에 그대로 반영돼요</span></div>
@@ -551,23 +551,15 @@ function updateGenInfo() {
 }
 
 function updateConnBanner() {
-  const b = $('#connBanner');
-  const g = StudioAPI.hasGemini(), v = StudioAPI.hasGrok();
-  const srv = StudioAPI.getServer();
-  const via = srv.available ? ' · 서버 연동' : '';
-  if (g && v) { b.className = 'conn-banner live'; b.textContent = `● 실연동: 제미나이(사진) · 영상 생성 연결됨${via}`; }
-  else if (g || v) {
-    b.className = 'conn-banner live';
-    b.textContent = `● 부분 연동: ${g ? '제미나이(사진) 연결' : '영상 생성 연결'} · 나머지는 데모 모드${via}`;
-  } else {
-    b.className = 'conn-banner demo';
-    b.textContent = srv.available
-      ? '● 데모 모드: 서버에 API 키가 없어 미리보기 파일을 만듭니다. .env 에 키를 넣고 재시작하면 실제 생성됩니다.'
-      : '● 데모 모드: 미리보기 파일을 만듭니다. node server.js 로 서버를 켜고 키를 넣거나, [🔑 API 연결]에서 키를 넣으면 실제 생성됩니다.';
-  }
+  const b = $('#connBanner'), st = StudioAPI.status('image'), vs = StudioAPI.status('video'), u = StudioAPI.getServer().usage;
+  b.className = 'conn-banner ' + (st.ok ? 'live' : 'lock');
+  b.innerHTML = st.ok ? `<b>실제 생성 가능</b> · 사진 가능 · 영상 ${vs.ok ? '가능' : '잠김 (' + escapeHtml(vs.reason) + ')'}${u ? ` · 오늘 ${Pricing.usd(u.spent)} / 한도 ${Pricing.usd(u.limit)}` : ''}`
+    : `<b>생성 잠김</b> · ${escapeHtml(st.reason)}${st.code === 'LOGIN' ? ' <button type="button" class="link-btn" id="btnLogin">비밀번호 입력</button>' : ''}`;
+  const l = $('#btnLogin'); if (l) l.onclick = () => StudioAPI.login();
+  $('#btnGenerate').disabled = !st.ok && st.code !== 'LOGIN';
 }
 
-// 의류 연출 앵글 (자동) — pose 는 데모 합성용, detail=true 는 옷 클로즈업(얼굴 X)
+// 의류 연출 앵글 (자동) — detail=true 는 옷 클로즈업(얼굴 X)
 const CLOTHING_ANGLES = [
   { key: '앞모습',   pose: 'front',  en: 'full-body front view, model facing camera' },
   { key: '뒷모습',   pose: 'back',   en: 'full-body back view, showing the back of the garment' },
@@ -790,6 +782,7 @@ const photoImgs = {}; // 슬롯별 현재 이미지 (이미지→이미지 수�
 
 // 사진 한 장 생성/재생성 → 해당 슬롯만 갱신 (다른 이미지는 유지)
 // editNote 가 있으면 현재 이미지를 기반으로 "그 부분만" 수정 (이미지→이미지)
+const photoItem = (extraRef = 0) => ({ t: 'image', model: StudioAPI.IMAGE_MODEL, size: '2K', refs: state.products.length + (photoCtx && photoCtx.modelImg ? 1 : 0) + extraRef });
 async function makePhoto(i, angle, editNote) {
   const slot = $(`#pg-${i}`);
   if (!slot || !photoCtx) return;
@@ -802,15 +795,16 @@ async function makePhoto(i, angle, editNote) {
     refs = [...state.products, editBase];
     extra += '. The LAST reference image is the current generated result — keep its overall composition, product identity, pose and background, and ONLY change what the instruction asks (e.g. resize/reduce a specific element).';
   }
+  let meta = null;
   const prompt = buildPhotoPrompt(photoCtx.model, angle, extra, photoCtx.category, photoCtx.productOnly);
   try {
     const img = await StudioAPI.geminiPhoto(prompt, photoCtx.modelImg, refs, {
       pose: angle.pose, angleLabel: angle.key, model: photoCtx.modelMeta,
       beauty: photoCtx.category === 'beauty', productOnly: photoCtx.productOnly,
-      aspect: state.aspect,
+      aspect: state.aspect, title: `${angle.key} 1장을 만들까요?`, onMeta: m => { meta = m; },
     });
     photoImgs[i] = img;
-    renderPhotoSlot(slot, img, angle, i);
+    renderPhotoSlot(slot, img, angle, i, meta);
   } catch (err) {
     slot.innerHTML =
       `<div class="pg-loading" style="color:var(--red);font-size:11px;padding:10px;text-align:center;flex-direction:column;gap:8px">${escapeHtml(angle.key)}<br>실패: ${escapeHtml(err.message)}` +
@@ -820,9 +814,10 @@ async function makePhoto(i, angle, editNote) {
 }
 
 // 생성 완료된 슬롯 렌더 (저장 + 이 컷만 수정)
-function renderPhotoSlot(slot, img, angle, i) {
+function renderPhotoSlot(slot, img, angle, i, m) {
   slot.innerHTML =
     `<img src="${img}" alt="${escapeHtml(angle.key)}">` +
+    (m ? `<div class="tiny" style="padding:6px 8px 0">실제 생성 · ${escapeHtml(m.model)} · ${(m.ms / 1000).toFixed(1)}초 · 예상 ${Pricing.usd(m.usd)}</div>` : '') +
     `<div class="pg-cap"><span>${escapeHtml(angle.key)}</span>` +
     `<span class="pg-acts"><button class="pg-edit" type="button">✏ 수정</button>` +
     `<a class="pg-dl" href="#">저장 ↓</a></span></div>` +
@@ -838,6 +833,7 @@ function renderPhotoSlot(slot, img, angle, i) {
   input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); run(); } };
 }
 
+const VIDEO_ITEM = { t: 'video', engine: 'omni', res: '720p', sec: 5 };
 // 선택한 출력(사진/영상)을 한 번에 생성
 async function generate() {
   const wantVideo = $('#outVideo').checked;
@@ -848,9 +844,17 @@ async function generate() {
   const btn = $('#btnGenerate'); if (btn.disabled) return;
   const lbl = btn.textContent; btn.disabled = true;
 
+  const { model, modelImg, modelMeta } = await resolveModel();
+  // 누르자마자 만들지 않고, 이번에 만들 것 전부의 금액을 먼저 확인받음
+  const n0 = wantPhoto ? (isProductOnly() ? anglesFor().filter(a => state.concepts.has(a.pose)).length : Math.min(anglesFor().length, parseInt($('#photoCount').value, 10))) : 0;
+  const imgItem = { t: 'image', model: StudioAPI.IMAGE_MODEL, size: '2K', refs: state.products.length + (modelImg ? 1 : 0) };
+  const costs = [...Array(n0).fill(imgItem), ...(wantVideo ? [imgItem, VIDEO_ITEM] : [])];
+  try {
+    if (!costs.length) { toast('컷을 하나 이상 선택하세요'); btn.disabled = false; return; }
+    if (!await StudioAPI.confirmCost(costs, { title: [n0 ? `사진 ${n0}장` : '', wantVideo ? '5초 영상 1컷' : ''].filter(Boolean).join(' + ') + '을 만들까요?' })) { toast('만들지 않았어요. 비용은 없어요'); btn.disabled = false; return; }
+  } catch (e) { toast(e.message); btn.disabled = false; return; }
   $('#results').hidden = false;
   $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const { model, modelImg, modelMeta } = await resolveModel();
 
   try {
     /* ----- 사진 (제미나이) ----- */
@@ -892,19 +896,22 @@ async function generate() {
       btn.textContent = '🎬 영상 생성 중…';
       const vprompt = $('#videoPrompt').value.trim() || videoPromptFor(state.productType);
       try {
-        const out = await StudioAPI.grokVideo(vprompt, state.products, { duration: 10, aspect: state.aspect, modelImage: modelImg, model: modelMeta });
-        const ext = out.mime && out.mime.includes('webm') ? 'webm' : 'mp4';
+        // 1) 모델이 제품을 착용·사용한 첫 장면 → 2) 그 장면에서 시작하는 실제 영상
+        let km = null; const cat = CATEGORY_META[state.productType] || CATEGORY_META.clothing;
+        const still = await StudioAPI.geminiPhoto(`${identityLock()} First frame of a 5-second fashion film, vertical 9:16. ${modelImg ? `${cat.wear}. Keep the face identical to the reference photo.` : `The ${cat.noun} alone, no person.`} Caught in the middle of a movement, full product visible, crisp fashion light with one defined shadow, true darks and bright highlights, real fabric and skin texture, photorealistic.`, modelImg, state.products, { aspect: '9:16', onMeta: m => { km = m; } });
+        const j = await StudioAPI.videoStart({ prompt: vprompt, image: still, aspect: '9:16', engine: VIDEO_ITEM.engine, resolution: VIDEO_ITEM.res, duration: VIDEO_ITEM.sec });
+        const out = await StudioAPI.videoWait(j.id);
         wrap.innerHTML = `<video src="${out.url}" controls autoplay muted loop playsinline></video>
-          <div class="rv-dl"><a class="dlbtn" id="vdl">⬇ 영상 저장 (.${ext})</a>
-          ${out.demo ? '<div class="tiny" style="margin-top:6px">DEMO 영상입니다. 실제 영상 API 연결 시 실사가 생성됩니다.</div>' : ''}</div>`;
-        $('#vdl').onclick = () => download(out.url, `비주얼메이커_영상.${ext}`);
+          <div class="rv-dl"><a class="dlbtn" id="vdl">⬇ 영상 저장 (.mp4)</a>
+          <div class="tiny" style="margin-top:6px">실제 생성 · ${escapeHtml(out.model)} ${out.resolution} · ${Math.round(out.ms / 1000)}초 걸림 · 예상 ${Pricing.usd(out.usd + (km ? km.usd : 0))} (첫 장면 포함)</div></div>`;
+        $('#vdl').onclick = () => download(out.url, `비주얼메이커_영상.mp4`);
       } catch (err) {
         wrap.innerHTML = `<div class="rv-placeholder" style="display:flex;align-items:center;justify-content:center;color:var(--red);font-size:12px;padding:16px;text-align:center">영상 생성 실패<br>${escapeHtml(err.message)}</div>`;
       }
     } else { $('#resultVideo').hidden = true; }
 
     toast('완료되었습니다 🎉');
-  } finally { btn.disabled = false; btn.textContent = lbl; }
+  } finally { StudioAPI.dropApprovals(); btn.disabled = false; btn.textContent = lbl; }
 }
 
 /* ============================================================
@@ -913,20 +920,12 @@ async function generate() {
 function openSettings() {
   const s = StudioAPI.getSettings();
   $('#setGeminiKey').value = s.geminiKey;
-  $('#setGeminiModel').value = s.geminiModel;
-  $('#setGrokUrl').value = s.grokUrl;
-  $('#setGrokKey').value = s.grokKey;
-  $('#setGrokModel').value = s.grokModel;
   $('#setStatus').textContent = '';
   $('#settingsModal').classList.add('open');
 }
 function saveSettingsUI() {
   StudioAPI.saveSettings({
     geminiKey: $('#setGeminiKey').value.trim(),
-    geminiModel: $('#setGeminiModel').value.trim() || 'gemini-2.5-flash-image',
-    grokUrl: $('#setGrokUrl').value.trim(),
-    grokKey: $('#setGrokKey').value.trim(),
-    grokModel: $('#setGrokModel').value.trim() || 'grok-video',
   });
   updateConnBanner();
   toast('저장되었습니다');
@@ -961,7 +960,7 @@ async function init() {
   updateConnBanner();
   setProductType(state.productType); // 카테고리/모드 UI 초기화
   // 백엔드 서버 연결 확인 후 배너 갱신
-  StudioAPI.init().then(updateConnBanner);
+  StudioAPI.onChange(updateConnBanner); StudioAPI.init();
 
   // 상단 버튼
   $('#btnAdmin').onclick = openAdmin;
