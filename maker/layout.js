@@ -11,6 +11,8 @@ const Layout = (() => {
     impact: { ko: '임팩트', d: '크고 굵은 글자, 진한 면. 기능·가전·스포츠', bg: '#ffffff', alt: '#eceef1', dark: '#0c0d0f', ink: '#0c0d0f', sub: '#444a52', head: SANS, hw: 900, bw: 500, r: 6, align: 'left', big: 1.16 },
     warm: { ko: '따뜻한 에디토리얼', d: '명조 제목, 크림색. 식품·리빙·화장품', bg: '#fbf8f2', alt: '#f1ebdf', dark: '#2a241d', ink: '#2a241d', sub: '#6b6054', head: SERIF, hw: 600, bw: 400, r: 2, align: 'center' },
     night: { ko: '다크', d: '어두운 바탕에 빛나는 제품. 테크·프리미엄', bg: '#111316', alt: '#1a1d21', dark: '#08090a', ink: '#f3f4f5', sub: '#a6adb6', head: SANS, hw: 700, bw: 300, r: 14, align: 'left' },
+    duo: { ko: '블랙·그레이 교차', d: '검정과 연회색이 번갈아, 숫자를 크게. 가전·디지털', bg: '#0b0c0e', alt: '#e5e6ea', dark: '#000000', ink: '#ffffff', sub: '#aab0b8', head: SANS, hw: 900, bw: 400, r: 14, align: 'left' },
+    soft: { ko: '밝고 통통하게', d: '크림색 면, 둥근 카드, 굵은 글자. 키즈·문구·간식', bg: '#ffffff', alt: '#fcf4e6', dark: '#2b2622', ink: '#26211d', sub: '#6d635a', head: SANS, hw: 900, bw: 500, r: 30, align: 'center' },
   };
   /* ---------- 색 ---------- */
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), hex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
@@ -43,22 +45,25 @@ const Layout = (() => {
   }
   const lineW = (l, o) => { mc.font = font(o); return l.reduce((s, r) => s + mc.measureText(r.t).width, 0); };
 
+  const plainT = t => String(t || '').replace(/\*\*/g, ''), num = t => Wadiz.num(t);
+
   /* ---------- 섹션 그리기 ---------- */
   function build(s, C) {   // C: { theme, accent, img(이미지 요소|null), gif }
-    const T = THEMES[C.theme] || THEMES.clean, E = [], tone = s.tone || C.tone || 'base', darkTone = tone === 'dark' || tone === 'accent' || C.theme === 'night';
-    const bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg;
-    const ink = tone === 'dark' || tone === 'accent' ? '#ffffff' : T.ink, sub = tone === 'dark' || tone === 'accent' ? mix('#ffffff', bg, .22) : T.sub, acc = tone === 'accent' ? '#ffffff' : legible(C.accent, bg, 4.5), card = darkTone ? mix(bg, '#ffffff', .08) : tone === 'alt' ? T.bg : T.alt, rule = mix(bg, ink, .14);
+    const T = THEMES[C.theme] || THEMES.clean, E = [], tone = s.tone || C.tone || 'base', bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg, darkTone = lum(bg) < .3;
+    const flip = darkTone !== lum(T.ink) > .5, ink = tone === 'dark' || tone === 'accent' ? '#ffffff' : flip ? (darkTone ? '#ffffff' : '#0d0e10') : T.ink, sub = tone === 'dark' || tone === 'accent' ? mix('#ffffff', bg, .22) : flip ? mix(ink, bg, .3) : T.sub, acc = tone === 'accent' ? '#ffffff' : legible(C.accent, bg, 4.5), card = darkTone ? mix(bg, '#ffffff', .08) : tone === 'alt' ? (lum(T.bg) < .3 ? '#ffffff' : T.bg) : T.alt, rule = mix(bg, ink, .14);
     let y = 0; const rect = (x, yy, w, h, fill, r = 0) => E.push({ k: 'r', x, y: yy, w, h, fill, r }), pic = (x, yy, w, h, r = 0) => E.push({ k: 'i', x, y: yy, w, h, r });
     const text = (t, o) => { o = { x: P, w: IW, font: SANS, weight: T.bw, size: 30, lh: 1.6, color: ink, align: T.align, ...o }; if (!t && !o.ref) return 0; const lines = wrap(t || '', o, o.w), h = lines.length * o.size * o.lh; if (t || o.hint) E.push({ k: 't', ...o, y: o.y, h, lines, hl: o.hl || acc }); return t || o.hint ? h : 0; };
     const H = (size, extra) => ({ font: T.head, weight: T.hw, size: Math.round(size * (T.big || 1)), lh: 1.28, ...extra });
     const head = (o = {}) => { // 작은 제목 → 제목 → 본문
       const c = o.color || ink, cs = o.sub || sub, x = o.x ?? P, w = o.w ?? IW, a = o.align || T.align;
-      if (s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: 26, weight: 700, color: o.eye || acc, lh: 1.4, ref: 'eyebrow' }) + 16;
+      if (C.label) y += text(C.label, { y, x, w, align: a, size: 25, weight: 900, color: o.eye || acc, lh: 1.4 }) + 18;
+      // 얇은 윗줄 + 굵은 아랫줄이 한 문장으로 이어지는 제목
+      if (C.pair && s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: Math.round((o.size || 58) * .7), weight: 400, color: c, lh: 1.35, ref: 'eyebrow' }) + 4; else if (s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: 26, weight: 700, color: o.eye || acc, lh: 1.4, ref: 'eyebrow' }) + 16;
       if (s.headline) y += text(s.headline, H(o.size || 58, { y, x, w, align: a, color: c, hl: o.hl || acc, ref: 'headline' })) + 26;
       if (s.body) y += text(s.body, { y, x, w, align: a, color: cs, hl: c, lh: 1.65, size: o.body || 30, ref: 'body' }) + 8;
     };
     const im = C.img, ratio = im ? im.height / im.width : 1.1, has = s.visual.kind !== 'none';
-    const lay = C.gif ? 'top' : s.layout, pad = 108;
+    const lay = C.gif ? 'top' : s.layout, pad = 108, strip = !C.gif && lay === 'top' && s.items.length > 1 && s.items.length < 5 && s.items.every(i => i.t.length <= 9 && i.d.length <= 16);
     if (lay === 'cover' && has) {
       const ih = Math.round(Math.max(900, Math.min(1200, W * ratio))); let h = ih; const save = E.length; pic(0, 0, W, ih);
       const mark = E.length; y = 0; const top = tone === 'alt';   // alt: 글자를 위로
@@ -72,7 +77,7 @@ const Layout = (() => {
     if (lay === 'under' && has) { const h = Math.round(Math.max(560, Math.min(1120, W * ratio))); pic(0, 0, W, h); y = h + 64; head(); return done(y + pad - 20); }
     if (lay === 'split' && has) { const iw = 380, ih = Math.round(Math.max(420, Math.min(640, iw * ratio))); const x = P + iw + 40, w = W - P - x; const m = E.length; y = 0; head({ x, w, size: 42, body: 25, align: 'left' }); const th = y, hh = Math.max(ih, th); E.slice(m).forEach(e => { e.y += pad + (hh - th) / 2; }); pic(P, pad + (hh - ih) / 2, iw, ih, T.r); return done(pad * 2 + hh); }
     if (lay === 'statement') { y = 170; head({ size: 66, align: 'center' }); return done(y + 150); }
-    head({ size: lay === 'notice' ? 40 : 58, align: ['cards', 'steps', 'stats', 'quotes', 'compare', 'table', 'faq'].includes(lay) && T.align === 'center' ? 'center' : T.align });
+    head({ size: lay === 'notice' ? 40 : 58, align: ['cards', 'steps', 'stats', 'quotes', 'compare', 'table', 'faq', 'price', 'record', 'grid', 'versus', 'myth'].includes(lay) && T.align === 'center' ? 'center' : T.align });
     const L = s.items; if (L.length || lay === 'top') y += lay === 'top' ? 40 : 34;
     const item = (it, i, f, o) => text(it[f], { ...o, ref: `items.${i}.${f}` });
     if (lay === 'cards') L.forEach((it, i) => { const m = E.length, y0 = y; rect(P, y, IW, 10, card, T.r); let yy = y + 36; yy += item(it, i, 't', { x: P + 40, w: IW - 80, y: yy, size: 34, weight: 700, lh: 1.35, align: 'left' }) + (it.d ? 10 : 0); yy += item(it, i, 'd', { x: P + 40, w: IW - 80, y: yy, size: 27, color: sub, align: 'left', lh: 1.55 }); E[m].h = yy + 34 - y0; y = yy + 34 + 18; });
@@ -82,10 +87,29 @@ const Layout = (() => {
     else if (lay === 'table' || lay === 'notice') { const kw = 210, fs = lay === 'notice' ? 24 : 27; rect(P, y, IW, 2, ink); y += 2; L.forEach((it, i) => { const y0 = y + 24, a = item(it, i, 't', { x: P + 8, w: kw - 20, y: y0, size: fs, weight: 700, align: 'left', lh: 1.5 }), b = item(it, i, 'd', { x: P + kw, w: IW - kw - 8, y: y0, size: fs, color: sub, align: 'left', lh: 1.5 }); y = y0 + Math.max(a, b) + 24; rect(P, y, IW, 1, rule); y += 1; }); }
     else if (lay === 'compare') { const kw = 190, cw = (IW - kw) / 2, y0 = y, m = E.length; rect(P + kw + cw, y, cw, 10, card, T.r); const hd = [['기존 방식', P + kw, sub], ['이 제품', P + kw + cw, acc]]; hd.forEach(([t, x, c]) => text(t, { x: x + 14, w: cw - 28, y: y + 24, size: 27, weight: 700, color: c, align: 'center', lh: 1.4 })); y += 84; L.forEach((it, i) => { const [a, b] = it.d.split('|').map(v => (v || '').trim()); rect(P, y, IW, 1, rule); const yy = y + 26, h = Math.max(item(it, i, 't', { x: P, w: kw - 16, y: yy, size: 25, weight: 700, align: 'left', lh: 1.45 }), text(a, { x: P + kw + 14, w: cw - 28, y: yy, size: 25, color: sub, align: 'center', lh: 1.45, ref: `items.${i}.d` }), text(b, { x: P + kw + cw + 14, w: cw - 28, y: yy, size: 25, weight: 700, align: 'center', lh: 1.45, ref: `items.${i}.d` })); y = yy + h + 26; }); E[m].h = y - y0; }
     else if (lay === 'faq') L.forEach((it, i) => { rect(P, y, IW, 1, rule); y += 32; text('Q', { x: P, w: 40, y, size: 31, weight: 900, color: acc, align: 'left', lh: 1.45 }); y += item(it, i, 't', { x: P + 48, w: IW - 48, y, size: 31, weight: 700, align: 'left', lh: 1.45 }) + 12; y += item(it, i, 'd', { x: P + 48, w: IW - 48, y, size: 27, color: sub, align: 'left', lh: 1.6 }) + 32; });
+    // 리워드 가격 카드: 정가(취소선) → 할인율 → 펀딩가. 맨 위 하나는 강조
+    else if (lay === 'price') L.forEach((it, i) => {
+      const v = Wadiz.price(it.d), bm = it.t.match(/^\[([^\]]+)\]\s*(.*)$/), m = E.length, y0 = y, top = i === 0 && L.length > 2, X = P + 36, w = IW - 72; if (top) rect(P - 4, y - 4, IW + 8, 10, acc, T.r + 4); rect(P, y, IW, 10, top ? mix(bg, acc, darkTone ? .16 : .07) : card, T.r); let yy = y + 32;
+      if (bm || v.qty) { let bx = X; [[bm && bm[1], acc, true], [v.qty, sub, false]].forEach(([t, c, on]) => { if (!t) return; const bw = lineW([{ t }], { weight: 700, size: 22, font: SANS }) + 28; if (on) rect(bx, yy, bw, 40, c, 8); text(t, { x: !on && bx > X ? bx + 6 : bx, w: bw, y: yy + 4, size: 22, weight: 700, color: on ? (lum(c) > .45 ? '#111111' : '#ffffff') : c, align: on ? 'center' : 'left', lh: 1.45 }); bx += bw + (on ? 8 : 0); }); yy += 54; }
+      yy += text(bm ? bm[2] : it.t, { x: X, w, y: yy, size: 34, weight: 700, lh: 1.35, align: 'left', ref: `items.${i}.t` }) + 4; if (v.conf) yy += text(v.conf, { x: X, w, y: yy, size: 25, color: sub, align: 'left', lh: 1.5, ref: `items.${i}.d` });
+      yy += 14; if (v.list) { const o = { weight: 400, size: 26, font: SANS }, lw = lineW([{ t: v.list }], o); text(v.list, { x: X, w, y: yy, ...o, color: sub, align: 'left', lh: 1.4, ref: `items.${i}.d` }); rect(X, yy + 19, lw, 2, sub); yy += 40; }
+      const dw = v.disc && num(v.disc) ? lineW([{ t: v.disc }], { weight: 900, size: 52, font: SANS }) + 18 : 0; if (dw) text(v.disc, { x: X, w: dw + 20, y: yy, size: 52, weight: 900, color: acc, align: 'left', lh: 1.25, ref: `items.${i}.d` }); yy += text(v.price, { x: X + dw, w: w - dw, y: yy, size: dw || v.list ? 52 : 34, weight: 900, align: 'left', lh: 1.25, ref: `items.${i}.d` });
+      E[m].h = top ? yy + 34 - y0 + 4 + 4 : yy + 34 - y0; if (top) E[m + 1].h = yy + 34 - y0; y = yy + 34 + (top ? 26 : 18); });
+    // 큰 숫자 두 칸씩
+    else if (lay === 'record') { const cw = (IW - 24) / 2; for (let i = 0; i < L.length; i += 2) { const row = L.slice(i, i + 2), one = row.length < 2; rect(P, y, IW, 2, rule); let mh = 0; row.forEach((it, k) => { const x = P + k * (cw + 24), w = one ? IW : cw; let sz = 74; while (sz > 34 && lineW([{ t: plainT(it.t) }], { weight: 900, size: sz, font: SANS }) > w) sz -= 4; let yy = y + 36; yy += item(it, i + k, 't', { x, w, y: yy, size: sz, weight: 900, color: acc, align: 'left', lh: 1.2 }) + 8; yy += item(it, i + k, 'd', { x, w, y: yy, size: 26, color: sub, align: 'left', lh: 1.5 }); mh = Math.max(mh, yy - y); }); y += mh + 36; } }
+    // 크기가 다른 카드: 첫 칸은 넓게
+    else if (lay === 'grid') { const cw = (IW - 16) / 2; let i = 0; while (i < L.length) { const wide = i === 0 && L.length % 2 === 1 || i === L.length - 1 && (L.length - i) % 2 === 1, row = wide ? [i] : [i, i + 1], ms = []; let mh = 0; row.forEach((n, k) => { const x = P + k * (cw + 16), w = wide ? IW : cw; ms.push(E.length); rect(x, y, w, 10, card, T.r); let yy = y + 34; yy += item(L[n], n, 't', { x: x + 30, w: w - 60, y: yy, size: wide ? 42 : 32, weight: 700, align: 'left', lh: 1.35 }) + 8; yy += item(L[n], n, 'd', { x: x + 30, w: w - 60, y: yy, size: 25, color: sub, align: 'left', lh: 1.5 }); mh = Math.max(mh, yy + 32 - y); }); ms.forEach(m => { E[m].h = mh; }); y += mh + 16; i += row.length; } }
+    // 기존(작게·흐리게) vs 이 제품(크게·브랜드색)
+    else if (lay === 'versus') { const cols = L.map(it => it.d.split('|').map(v => (v || '').trim())), lw = 300, rw = IW - lw - 16, y0 = y + 46, m = E.length; rect(P, y0, lw, 10, card, T.r); rect(P + lw + 16, y, rw, 10, acc, T.r); const on = lum(acc) > .45 ? '#111111' : '#ffffff'; text('기존 방식', { x: P + 26, w: lw - 52, y: y0 + 28, size: 25, weight: 700, color: sub, align: 'left' }); text('이 제품', { x: P + lw + 46, w: rw - 60, y: y + 30, size: 32, weight: 900, color: on, align: 'left' }); y += 120; cols.forEach(([a, b], i) => { const h = Math.max(24 + text(L[i].t, { x: P + 26, w: lw - 52, y, size: 22, color: sub, weight: 700, align: 'left', lh: 1.45, ref: `items.${i}.t` }) + text(a, { x: P + 26, w: lw - 52, y: y + 34, size: 25, color: sub, align: 'left', lh: 1.45, ref: `items.${i}.d` }), text(b || a, { x: P + lw + 46, w: rw - 60, y: y + 8, size: 34, weight: 700, color: on, hl: on, align: 'left', lh: 1.35, ref: `items.${i}.d` })); y += h + 34; }); E[m].h = y - y0 - 20; E[m + 1].h = y + 6 - (y0 - 46); y += 10; }
+    // 흔한 생각(취소선) → 실제
+    else if (lay === 'myth') L.forEach((it, i) => { const m = E.length, y0 = y; rect(P, y, IW, 10, card, T.r); let yy = y + 36; const o = { x: P + 38, w: IW - 76, y: yy, size: 28, weight: 500, color: sub, align: 'left', lh: 1.5 }; const h = item(it, i, 't', o), ln = E[E.length - 1].lines; ln.forEach((l, k) => rect(P + 38, yy + k * 42 + 23, lineW(l, { ...o, font: SANS }), 2, sub)); yy += h + 14; yy += item(it, i, 'd', { x: P + 38, w: IW - 76, y: yy, size: 37, weight: 700, align: 'left', lh: 1.4 }); E[m].h = yy + 36 - y0; y = yy + 36 + 18; });
+    // 상황(얇게) → 결과(굵게) → 사진
+    else if (lay === 'moment') { L.forEach((it, i) => { y += item(it, i, 't', { y, size: 31, color: sub, lh: 1.45 }) + 2; y += item(it, i, 'd', { y, size: 38, weight: 700, lh: 1.35 }) + 30; }); if (has) { const h = Math.round(Math.max(460, Math.min(860, IW * ratio))); y += 6; pic(P, y, IW, h, T.r); y += h; } }
     if (['cards', 'steps', 'stats'].includes(lay) && has && im) { y += 16; const h = Math.round(Math.max(420, Math.min(900, IW * ratio))); pic(P, y, IW, h, T.r); y += h; }
     if (lay === 'top') {
-      if (L.length) L.forEach((it, i) => { y += item(it, i, 't', { y, size: 29, weight: 700, lh: 1.5 }) + 2; y += item(it, i, 'd', { y, size: 27, color: sub, lh: 1.55 }) + 20; });
-      if (has) { const full = C.gif || T.r < 10, w = full ? W : IW, h = C.gif ? Math.round(W * ratio) : Math.round(Math.max(520, Math.min(1080, w * ratio))); if (L.length) y += 14; pic(full ? 0 : P, y, w, h, full ? 0 : T.r); y += h; if (full) return done(y); }
+      if (L.length && !strip) L.forEach((it, i) => { y += item(it, i, 't', { y, size: 29, weight: 700, lh: 1.5 }) + 2; y += item(it, i, 'd', { y, size: 27, color: sub, lh: 1.55 }) + 20; });
+      if (has) { const full = C.gif || T.r < 10, w = full ? W : IW, h = C.gif ? Math.round(W * ratio) : Math.round(Math.max(520, Math.min(1080, w * ratio))); if (L.length) y += 14; pic(full ? 0 : P, y, w, h, full ? 0 : T.r); y += h; if (full && !strip) return done(y); }
+      if (strip) { const cw = IW / L.length, y0 = y + 30; let mh = 0; rect(P, y0, IW, 2, rule); L.forEach((it, i) => { let yy = y0 + 26; yy += item(it, i, 't', { x: P + i * cw + 8, w: cw - 16, y: yy, size: 34, weight: 700, align: 'center', lh: 1.35 }) + 4; yy += item(it, i, 'd', { x: P + i * cw + 8, w: cw - 16, y: yy, size: 23, color: sub, align: 'center', lh: 1.45 }); mh = Math.max(mh, yy - y0); }); for (let i = 1; i < L.length; i++) rect(P + i * cw, y0 + 26, 1, mh - 26, rule); y = y0 + mh + 24; rect(P, y, IW, 2, rule); }
     }
     return done(y + pad - 10);
     function done(h, b) { return { w: W, h: Math.round(h), bg: b || bg, els: E }; }
@@ -122,8 +146,8 @@ const Layout = (() => {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${y}" viewBox="0 0 ${W} ${y}"><title>${esc(title)}</title>\n${g}\n</svg>`;
   }
   // 섹션 바탕을 자동으로 번갈아
-  function toneOf(s, i, all) { if (s.tone) return s.tone; if (s.layout === 'cover' && s.visual.kind !== 'none') return 'base'; if (s.type === 'cta') return 'accent'; if (s.type === 'empathy') return 'dark'; if (s.type === 'notice') return 'alt'; const k = all.slice(0, i).filter(x => !(x.layout === 'cover' && x.visual.kind !== 'none')).length; return k % 2 ? 'alt' : 'base'; }
-  const LAY = { cover: '사진 위 글자', top: '글자 → 사진', under: '사진 → 글자', split: '사진 옆 글자', cards: '카드', steps: '순서', stats: '큰 숫자', quotes: '후기 카드', table: '표', compare: '비교표', faq: '질문·답', statement: '한마디', notice: '안내' };
+  function toneOf(s, i, all) { if (s.tone) return s.tone; if (s.layout === 'cover' && s.visual.kind !== 'none') return 'base'; if (s.type === 'cta') return 'accent'; if (s.type === 'record' || s.type === 'empathy' && (s.layout === 'statement' || all.filter(x => x.type === 'empathy').length < 2)) return 'dark'; if (s.type === 'notice') return 'alt'; const k = all.slice(0, i).filter(x => !(x.layout === 'cover' && x.visual.kind !== 'none')).length; return k % 2 ? 'alt' : 'base'; }
+  const LAY = { cover: '사진 위 글자', top: '글자 → 사진', under: '사진 → 글자', split: '사진 옆 글자', cards: '카드', steps: '순서', stats: '큰 숫자', quotes: '후기 카드', table: '표', compare: '비교표', faq: '질문·답', statement: '한마디', notice: '안내', price: '가격 카드', record: '큰 숫자 2칸', grid: '크고 작은 카드', versus: '크기로 비교', myth: '오해 → 실제', moment: '상황 → 결과' };
   const TONE = { '': '자동', base: '기본', alt: '연한 면', dark: '어두운 면', accent: '브랜드색' };
   // 글꼴이 다 온 뒤에 그려야 줄바꿈이 맞음
   async function fonts(text, theme) { const T = THEMES[theme]; await Promise.all([[300, SANS], [400, SANS], [500, SANS], [700, SANS], [900, SANS], [T.hw, T.head]].map(([w, f]) => document.fonts.load(`${w} 30px ${f}`, text || '가').catch(() => {}))); }
