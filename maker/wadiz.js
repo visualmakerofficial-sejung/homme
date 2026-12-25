@@ -53,7 +53,7 @@
       reward: { pat: 'bundle', max: 50, band: [3, 7, 15], names: ['첫 만남 구성', '두 상자 구성', '넉넉한 구성', '나눠 쓰는 구성'], why: '작은 체험 구성을 하나 두고, 장당 값이 내려가는 걸 보여줘요' } },
     patch: { ko: '부위 패치·바디', re: /패치|셀룰|바디|넥|목주름|복부/i, basis: '패치 4개를 봤어요', law: 'cos', theme: 'impact',
       flow: ['hero', 'demo', 'demo', 'howto', 'proof', 'point', 'myth', 'usecase', 'lineup', 'reward', 'choose', 'review', 'spec'], cut: ['demo', 'lineup', 'usecase', 'choose'],
-      open: '붙이고 떼는 장면으로 시작한다. 애쓴 일과 붙이는 일을 비교하되, 살이 빠진다는 말은 쓰지 않는다', gifs: ['붙이는 순간과 떼는 순간', '움직여도 안 떨어지는 모습', '옷 안에서 비치지 않는 모습'], proof: '인체적용시험의 부위·인원·기간, 접착 시간, 저자극 시험', shots: '부위별 붙인 모습, 패치 안쪽 확대, 부위별 크기 비교',
+      open: '붙이고 떼는 장면으로 시작한다. 애쓴 일과 붙이는 일을 비교한다', gifs: ['붙이는 순간과 떼는 순간', '움직여도 안 떨어지는 모습', '옷 안에서 비치지 않는 모습'], proof: '인체적용시험의 부위·인원·기간, 접착 시간, 저자극 시험', shots: '부위별 붙인 모습, 패치 안쪽 확대, 부위별 크기 비교',
       reward: { pat: 'bundle', max: 50, band: [3, 7, 12], names: ['짧게 써보기', '한 부위 집중', '두 부위 함께', '온몸 구성'], why: '부위 × 쓰는 기간으로 나누면 고르기 쉬워요' } },
     tone: { ko: '미백·선케어', re: /미백|톤업|선크림|선케어|자외선|기미|잡티|SPF/i, basis: '선크림 1개, 미백 에센스 1개를 봤어요', law: 'cos', theme: 'clean',
       flow: ['hero', 'myth', 'compare', 'demo', 'solution', 'proof', 'point', 'point', 'howto', 'usecase', 'reward', 'choose', 'review', 'spec'], cut: ['point', 'usecase', 'compare', 'choose'],
@@ -116,18 +116,39 @@
 - ${round === 'again' ? '앙코르 펀딩이다. 입력의 이전 기록과 실제 후기로 먼저 믿음을 준 뒤, 왜 다시 왔고 무엇이 달라졌는지 말한다. 기록에는 반드시 기준일을 붙인다.' : '첫 펀딩이다. 후기나 누적 기록이 없으니 만들지 말고, 시연·측정값·만든 사람의 이력으로 믿음을 준다. record, again, review 섹션은 쓰지 않는다.'}
 - point 섹션은 eyebrow 에 이득을 여는 짧은 말, headline 에 굵게 읽힐 결과를 쓴다. 두 줄이 이어져 한 문장으로 읽혀야 한다.
 - 비교와 수치는 익숙한 물건에 빗댄다. 단, 입력에서 계산되는 것만 쓴다.
-- 값은 이득과 근거를 다 말한 뒤 reward 에서 꺼낸다.${banText(lawOf(cat, type)) ? '\n- 광고 표현: ' + banText(lawOf(cat, type)) : ''}`;
+- 값은 이득과 근거를 다 말한 뒤 reward 에서 꺼낸다.${banText(lawOf(cat, type)) ? '\n- 심의에서 자주 걸리는 말 (참고만. 막지 않는다. 더 센 문장이 되면 써도 되고, 화면이 보라색으로 표시한다. 단 받지 않은 심사·허가·시험을 받은 것처럼 쓰지는 않는다): ' + banText(lawOf(cat, type)).replace(/쓰지 않는다/g, '걸리기 쉽다').replace(/말하지도 않는다/g, '말하는 것도 걸린다').replace(/말하지 않는다/g, '말하면 걸린다') : ''}`;
   }
   // 설득은 디자인 이미지, 약속·정보는 글로
   const TEXT = ['faq', 'making', 'why', 'ship', 'maker', 'notice', 'spec', 'event'];
 
   /* ---------- 리워드 설계 ---------- */
-  const PATS = { set: '구성 묶음', bundle: '수량 묶음', early: '얼리버드 단계', choice: '디자인·색상별' };
+  const PATS = { set: '구성 묶음', bundle: '수량 묶음', early: '얼리버드 단계', choice: '디자인·색상별', ladder: '1·2·3개 계단', full: '풀세트로 유도', world: '할인 대신 짝 상품', duo: '둘이 나누는 1+1', gift: '선물 구성' };
+  /* ---------- 가격 구성 사례 ----------
+     ref: 2026-12-26 화면에서 확인한 실제 리워드 숫자. 달성액은 가격 구성만의 결과가 아님 */
+  const CASES = {
+    ladder: { when: '하나로도 쓰지만 여러 개 있으면 좋은 제품 (컵·수건·양말)', how: '1개, 2개, 3개를 나란히 두고 1개당 값이 조금씩 내려가게 해요. 할인 폭이 작아도 돼요', ref: '텀블러: 1개 33,900 / 2개 64,900 / 3개 88,900원. 다음 단계에서 1개 37,900원 (354385). 다른 텀블러: 1개 29,500 / 2개 58,000 / 3개 86,000원 (111590)', watch: '1개당 값 차이가 너무 작으면 다들 1개만 사요' },
+    bundle: { when: '쓰면 없어지는 제품 (화장품·식품·리필)', how: '며칠 쓰는 양인지로 이름을 붙이고, 가장 큰 묶음을 맨 위에 둬요', ref: '화장품 묶음은 최대 할인 50% 안팎에 쓰는 기간과 1개당 값을 같이 적은 경우가 여러 번 보였어요', watch: '큰 묶음만 팔리면 재고가 먼저 떨어져요. 묶음 수량을 작게 잡으세요' },
+    full: { when: '같이 써야 제대로 되는 부속이 있는 제품 (배터리·충전기·리필)', how: '본체만 / 본체+부속 / 전부. 전부 담은 구성의 할인율을 가장 높게 해요', ref: '온열 이불: 단품 23%, 배터리까지 풀세트 30%, 2개 24%, 4개 25% (432631). 무선충전기: 단품 68,800 / 전용 충전기까지 86,600원 (423428)', watch: '부속이 꼭 필요하면 단품에도 "따로 준비해야 해요"를 적으세요' },
+    world: { when: '재미·수집·선물 성격이 강하고 할인을 크게 못 하는 제품', how: '할인은 3~10%만 하고, 어울리는 물건을 붙인 구성을 여러 개 만들어요. 이름을 한 세계관으로 맞춰요', ref: '도어벨: 단품 38,900원부터 짝 상품을 붙여 218,900원까지. 할인은 3~5% 정도 (435981)', watch: '짝 상품이 뜬금없으면 끼워팔기로 보여요' },
+    duo: { when: '같이 쓸 사람이 정해져 있는 제품 (엄마·커플·형제)', how: '1+1을 주력으로 두고 "하나는 나, 하나는 ○○"으로 받을 사람을 정해 줘요', ref: '코트: 1+1 최대 38% 할인에 "엄마 하나, 나 하나"로 소개 (433677). 카시트·유모차도 1+1 제목 사용 (435533, 435251)', watch: '단품 할인율이 1+1과 비슷하면 1+1을 고를 이유가 없어요' },
+    gift: { when: '명절·연말·답례처럼 주려고 사는 제품', how: '개수보다 상자 크기로 나누고 쇼핑백·포장을 기본으로 넣어요. 할인율은 낮게 유지해요', ref: '호두 선물세트: 20개 50,000 / 30개 75,000원, 2세트 100,000 / 150,000원. 전부 쇼핑백 포함, 할인 8~12% (423883)', watch: '쇼핑백·상자 값을 원가에 더하세요. 받는 날짜가 기념일보다 늦으면 안 팔려요' },
+    early: { when: '비싼 단품이거나 종류가 하나인 제품 (가전·기기)', how: '같은 제품을 수량과 순서로 나눠요. 첫 단계는 적은 수량으로 빨리 끝나게', ref: '무선충전기: 1차 68,800원이 끝나면 73,800원 (423428). 단계 사이 차이는 5천~만원 정도였어요', watch: '1차 수량을 너무 많이 두면 서두를 이유가 없어져요' },
+    choice: { when: '색·디자인·사이즈가 여러 개인 제품', how: '디자인마다 같은 값의 리워드로 나누고, 골라 담는 묶음을 하나 둬요', ref: '이름 스티커와 캐릭터 문구에서 디자인별 리워드를 확인했어요', watch: '종류가 많으면 재고가 한쪽으로 쏠려요' },
+    set: { when: '인원수나 집 크기로 나눌 수 있는 제품', how: '자취방 / 우리 집 / 부모님 댁처럼 쓰는 자리로 묶어요', ref: '팬·이불처럼 크기가 여러 개인 홈리빙에서 확인했어요', watch: '구성 이름만 보고 무엇이 들었는지 알 수 있어야 해요' },
+  };
+  const CASE_OF = { home: ['ladder', 'set', 'gift'], tech: ['early', 'ladder', 'duo'], beauty: ['bundle', 'duo', 'early'], food: ['bundle', 'gift', 'ladder'], fashion: ['duo', 'choice', 'early'], kids: ['choice', 'ladder', 'gift'], book: ['early', 'gift', 'ladder'], sports: ['ladder', 'duo', 'early'], etc: ['ladder', 'duo', 'early'] };
   const won = n => Math.round(n).toLocaleString('ko-KR') + '원', num = v => { const m = String(v == null ? '' : v).replace(/,/g, '').match(/\d+(\.\d+)?/); return m ? +m[0] : 0; };
   // 900원으로 끝나는 가격 (1만원 미만은 100원 단위)
   const nice = p => p >= 10000 ? Math.floor((p + 100) / 1000) * 1000 - 100 : Math.floor(p / 100) * 100;
   // 한 구성의 계산: 정가 합계 · 할인율 · 남는 돈
   function calc(r, i) { const list = (num(r.unit) || num(i.price)) * r.n, price = Math.round(+r.price) || 0, cost = (num(r.uc) || num(i.cost)) * r.n + num(i.ship) + price * num(i.fee) / 100; return { ...r, list, price, disc: list ? Math.max(0, Math.floor((1 - price / list) * 100)) : 0, left: price - cost, rate: price ? (price - cost) / price : 0 }; }
+  // 이 제품에 맞는 사례 3개를 같은 원가로 나란히 계산
+  function cases(i, cat) {
+    const a = adds(i), top = String(cat || '').split('/')[0], L = [...(CASE_OF[top] || CASE_OF.etc)]; if (a.length) { L.splice(1, 2, 'full', 'world'); } if (num(i.max) && num(i.max) <= 12 && !L.includes('gift')) L[2] = a.length ? L[2] : 'gift';
+    return L.map(pat => { const d = design({ ...i, pat }, cat), T = total(d.list, i), c = d.list.map(r => calc(r, i)), n = d.list.reduce((s, r) => s + r.qty, 0); return { pat, ko: PATS[pat], ...CASES[pat], list: d.list, lowered: d.lowered, sales: T.sales, left: T.left, qty: T.qty, orders: n, avg: n ? T.sales / n : 0, per: T.qty ? T.left / T.qty : 0, maxDisc: Math.max(...c.map(r => r.disc)), hi: Math.max(...c.map(r => r.price)) }; });
+  }
+  // 같이 팔 것: "리필 패드 9000/2000, 파우치 12,000/3,500"
+  const adds = i => String(i.adds || '').split(/[,\n](?!\d{3})/).map(s => s.trim().match(/^(.*?)\s+(\d[\d,]{2,})원?(?:\s*\/\s*(\d[\d,]*)원?)?$/)).filter(Boolean).slice(0, 5).map(m => ({ t: m[1], p: num(m[2]), c: num(m[3]) }));
   function design(i, cat) {   // i: { price, cost, ship, fee, qty, max, keep, opts, pat }
     const C = get(cat), R = C.reward, pat = PATS[i.pat] ? i.pat : R.pat, P = num(i.price), max = Math.min(80, num(i.max) || R.max), Q = num(i.qty) || 300, keep = (i.keep === '' || i.keep == null ? 20 : num(i.keep)) / 100, out = [],
       // 옵션마다 값이 다르면 "32GB 2190000/1450000" 처럼 정가/원가를 붙임
@@ -145,6 +166,16 @@
       L.forEach(o => (L.length > 2 ? st.slice(0, 2) : st).forEach(([b, m, s]) => put(b, `${o.t ? o.t + ' ' : ''}단품`, 1, max - m, s / L.length, o))); if (max > 15) put('', '함께 받는 2개 구성', 2, max, .1);
     } else if (pat === 'choice') {
       const L = opts.length ? opts : ['A안', 'B안', 'C안'].map(t => ({ t })); L.forEach(o => put('얼리버드', o.t, 1, max - 5, .8 / L.length, o)); put('', nm(0, L.length > 2 || cat === 'kids' ? 3 : 2), cat === 'kids' ? 3 : 2, max, .2);
+    } else if (pat === 'ladder') {
+      const m = Math.min(max, 30); put('', '3개 구성', 3, m, .12); put('', '2개 구성', 2, m - 3, .2); put('슈퍼 얼리버드', '1개 구성', 1, m - 5, .15); put('얼리버드', '2개 구성 (2차)', 2, m - 8, .15); put('얼리버드', '1개 구성', 1, m - 12, .3);
+    } else if (pat === 'duo') {
+      const max = Math.min(num(i.max) || R.max, 42); put('슈퍼 얼리버드', '하나는 나, 하나는 선물 1+1', 2, max - 1, .25); put('얼리버드', '하나는 나, 하나는 선물 1+1', 2, max - 5, .3); put('얼리버드', '하나만 먼저', 1, Math.max(5, max - 14), .25); put('', '넷이 나누는 2+2', 4, max, .08);
+    } else if (pat === 'gift') {
+      const m = Math.min(max, 15); put('', '넉넉한 선물 (4개 · 쇼핑백 2장)', 4, m, .1); put('', '두 분께 선물 (2개 · 쇼핑백 2장)', 2, m, .2); put('슈퍼 얼리버드', '한 분께 선물 (1개 · 쇼핑백)', 1, m, .15); put('얼리버드', '한 분께 선물 (1개 · 쇼핑백)', 1, m - 4, .35);
+    } else if (pat === 'full' || pat === 'world') {
+      // 본체 + 부속. unit/uc 에 부속 값을 합쳐서 정가·원가가 맞게 계산됨
+      const A = adds(i); if (!A.length) throw new Error('같이 팔 것을 먼저 적어주세요. 예: 리필 패드 9000/2000'); const low = pat === 'world', m = low ? Math.min(max, 8) : Math.min(max, 35), sum = L => ({ unit: P + L.reduce((s, x) => s + x.p, 0), uc: num(i.cost) ? num(i.cost) + L.reduce((s, x) => s + x.c, 0) : 0 });
+      put(low ? '' : '울트라 얼리버드', A.length > 1 ? '전부 담은 풀세트' : `본체 + ${A[0].t}`, 1, m, low ? .1 : .2, sum(A)); if (A.length > 1) A.slice(0, low ? 5 : 2).forEach((x, k) => put('', `본체 + ${x.t}`, 1, low ? m - 1 - k % 2 : m - 5, low ? .45 / A.length : .12, sum([x]))); put('슈퍼 얼리버드', '본체만', 1, low ? Math.max(3, m - 3) : m - 7, .2); put('', '본체 2개', 2, low ? m - 2 : m - 6, .12);
     } else {
       const N = pat === 'bundle' ? [8, 4, 2, 1] : [4, 3, 2, 1], base = pat === 'bundle' ? [0, 5, 10, 15] : [0, 5, 10, 18], names = R.names.length ? R.names : ['1개 구성', '2개 구성', '3개 구성', '4개 구성'];
       put('', names[3] && N[0] > 3 ? names[3] : '선물까지 한 번에', N[0], max - base[0], .1); put('', names[2] || `${N[1]}개 구성`, N[1], max - base[1], .15); put('슈퍼 얼리버드', names[1] || '2개 구성', 2, max - base[2] + 2, .15); put('얼리버드', names[1] || '2개 구성', 2, max - base[2], .2); put('슈퍼 얼리버드', pat === 'bundle' && names[0] ? names[0] : '단품', 1, max - base[3] + 3, .15); put('얼리버드', pat === 'bundle' && names[0] ? names[0] : '단품', 1, max - base[3], .25);
@@ -171,5 +202,5 @@
   // "정가 | 펀딩가 | …" 를 읽음. 한 칸이면 그대로 값으로
   function price(d) { const p = String(d || '').split('|').map(s => s.trim()); return p.length < 2 ? { price: p[0], list: '', disc: '', conf: '', qty: '' } : { list: p[0] || '', price: p[1] || '', disc: p[2] || '', conf: p[3] || '', qty: p[4] || '' }; }
   const say = d => { const p = price(d); return [p.list && p.price ? `정가 ${p.list} → ${p.price}` : p.price || p.list, p.disc && `${p.disc} 할인`, p.conf, p.qty].filter(Boolean).join(', '); };
-  return { CATS, SUBS, LAW, get, guessSub, lawOf, banText, PATS, TEXT, guess, flow, brief, design, calc, check, total, items, text, price, say, won, num };
+  return { CASES, cases, adds, CATS, SUBS, LAW, get, guessSub, lawOf, banText, PATS, TEXT, guess, flow, brief, design, calc, check, total, items, text, price, say, won, num };
 });

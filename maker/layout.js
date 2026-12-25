@@ -47,9 +47,18 @@ const Layout = (() => {
 
   const plainT = t => String(t || '').replace(/\*\*/g, ''), num = t => Wadiz.num(t);
 
+  // 제품 색을 바탕에 아주 옅게 번지게 (글자 대비는 build 에서 다시 맞춤)
+  const tinted = (T, c) => !c ? T : lum(T.bg) < .3 ? { ...T, bg: mix(T.bg, c, .1), dark: mix(T.dark, c, .1), alt: lum(T.alt) < .3 ? mix(T.alt, c, .12) : mix(T.alt, c, .07) } : { ...T, alt: mix(T.alt, c, .09), dark: mix(T.dark, c, .16) };
+  // 보라색 표시: 글자 요소에서 찾은 말의 자리를 줄마다 사각형으로. 화면에만 쓰고 저장 파일에는 안 들어감
+  function marks(L, find) {
+    const out = []; L.els.forEach(e => { if (e.k !== 't') return; const ch = []; e.lines.forEach((l, i) => { let x = e.x + (e.align === 'center' ? (e.w - lineW(l, e)) / 2 : 0); mc.font = font(e); const s = l.map(r => r.t).join(''); for (let k = 0; k < s.length; k++) if (/\S/.test(s[k])) ch.push([s[k], i, x + mc.measureText(s.slice(0, k)).width, mc.measureText(s[k]).width]); });
+      const all = ch.map(c => c[0]).join(''), full = e.lines.map(l => l.map(r => r.t).join('')).join(' '); find(full).forEach(({ k }) => { const q = k.replace(/\s/g, ''); if (!q) return; for (let a = all.indexOf(q); a >= 0; a = all.indexOf(q, a + q.length)) { const by = {}; ch.slice(a, a + q.length).forEach(c => { const b = by[c[1]] = by[c[1]] || [1e9, 0]; b[0] = Math.min(b[0], c[2]); b[1] = Math.max(b[1], c[2] + c[3]); }); Object.entries(by).forEach(([i, [x0, x1]]) => out.push({ x: x0 - 3, y: e.y + i * e.size * e.lh + e.size * (e.lh / 2 - .58), w: x1 - x0 + 6, h: e.size * 1.14 })); } }); }); return out;
+  }
+  function purple(cv, L, scale, find) { const x = cv.getContext('2d'); x.save(); x.setTransform(scale, 0, 0, scale, 0, 0); marks(L, find).forEach(m => { x.fillStyle = 'rgba(139,69,255,.34)'; x.fillRect(m.x, m.y, m.w, m.h); x.fillStyle = '#7a2ff0'; x.fillRect(m.x, m.y + m.h - 4, m.w, 4); }); x.restore(); }
+
   /* ---------- 섹션 그리기 ---------- */
   function build(s, C) {   // C: { theme, accent, img(이미지 요소|null), gif }
-    const T = THEMES[C.theme] || THEMES.clean, E = [], tone = s.tone || C.tone || 'base', bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg, darkTone = lum(bg) < .3;
+    const T = tinted(THEMES[C.theme] || THEMES.clean, C.tint), E = [], tone = s.tone || C.tone || 'base', bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg, darkTone = lum(bg) < .3;
     const flip = darkTone !== lum(T.ink) > .5, ink = tone === 'dark' || tone === 'accent' ? '#ffffff' : flip ? (darkTone ? '#ffffff' : '#0d0e10') : T.ink, sub = tone === 'dark' || tone === 'accent' ? mix('#ffffff', bg, .22) : flip ? mix(ink, bg, .3) : T.sub, acc = tone === 'accent' ? '#ffffff' : legible(C.accent, bg, 4.5), card = darkTone ? mix(bg, '#ffffff', .08) : tone === 'alt' ? (lum(T.bg) < .3 ? '#ffffff' : T.bg) : T.alt, rule = mix(bg, ink, .14);
     let y = 0; const rect = (x, yy, w, h, fill, r = 0) => E.push({ k: 'r', x, y: yy, w, h, fill, r }), pic = (x, yy, w, h, r = 0) => E.push({ k: 'i', x, y: yy, w, h, r });
     const text = (t, o) => { o = { x: P, w: IW, font: SANS, weight: T.bw, size: 30, lh: 1.6, color: ink, align: T.align, ...o }; if (!t && !o.ref) return 0; const lines = wrap(t || '', o, o.w), h = lines.length * o.size * o.lh; if (t || o.hint) E.push({ k: 't', ...o, y: o.y, h, lines, hl: o.hl || acc }); return t || o.hint ? h : 0; };
@@ -167,5 +176,5 @@ const Layout = (() => {
     x.textBaseline = 'alphabetic'; x.textAlign = 'left'; [[s1, 1.4, '#ffffff'], [B, 1.18, legible(o.accent, '#1b1d21', 6)]].forEach(([q, lh, c], i) => { if (!q) return; x.font = font(q.f); x.fillStyle = i ? (lum(c) > .2 ? c : '#ffffff') : c; q.L.forEach(l => { x.fillText(l.map(r => r.t).join(''), pad, y + q.f.size * (lh * .5 + .36)); y += q.f.size * lh; }); y += i ? 0 : gap; });
     return cv;
   }
-  return { thumb, W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
+  return { marks, purple, thumb, W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
 })();
