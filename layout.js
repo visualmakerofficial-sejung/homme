@@ -112,7 +112,11 @@ const Layout = (() => {
       if (strip) { const cw = IW / L.length, y0 = y + 30; let mh = 0; rect(P, y0, IW, 2, rule); L.forEach((it, i) => { let yy = y0 + 26; yy += item(it, i, 't', { x: P + i * cw + 8, w: cw - 16, y: yy, size: 34, weight: 700, align: 'center', lh: 1.35 }) + 4; yy += item(it, i, 'd', { x: P + i * cw + 8, w: cw - 16, y: yy, size: 23, color: sub, align: 'center', lh: 1.45 }); mh = Math.max(mh, yy - y0); }); for (let i = 1; i < L.length; i++) rect(P + i * cw, y0 + 26, 1, mh - 26, rule); y = y0 + mh + 24; rect(P, y, IW, 2, rule); }
     }
     return done(y + pad - 10);
-    function done(h, b) { return { w: W, h: Math.round(h), bg: b || bg, els: E }; }
+    // 섹션 끝의 넘기는 말: 가는 세로선이 다음 제목으로 시선을 내려보냄
+    function done(h, b) {
+      if (s.link && !C.last) { const g = b || bg, c = lum(g) < .3 ? '#ffffff' : '#15171a', full = E.some(e => e.k === 'i' && e.y + e.h > h - 30); let yy = h + (full || b ? 34 : -34); yy += text(s.link, { y: yy, size: 34, weight: 700, color: c, align: 'center', lh: 1.4, ref: 'link' }) + 26; rect(W / 2 - 1, yy, 2, 76, mix(g, c, .5)); h = yy + 76; }
+      return { w: W, h: Math.round(h), bg: b || bg, els: E };
+    }
   }
 
   /* ---------- 목록 → 캔버스 ---------- */
@@ -151,5 +155,17 @@ const Layout = (() => {
   const TONE = { '': '자동', base: '기본', alt: '연한 면', dark: '어두운 면', accent: '브랜드색' };
   // 글꼴이 다 온 뒤에 그려야 줄바꿈이 맞음
   async function fonts(text, theme) { const T = THEMES[theme]; await Promise.all([[300, SANS], [400, SANS], [500, SANS], [700, SANS], [900, SANS], [T.hw, T.head]].map(([w, f]) => document.fonts.load(`${w} 30px ${f}`, text || '가').catch(() => {}))); }
-  return { W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
+  /* ---------- 썸네일·광고 이미지 ----------  t: { small, big } · 글자가 없으면 사진만 */
+  function thumb(t, img, o) {   // o: { w, h, accent, side: 'left'|'bottom' }
+    const cv = document.createElement('canvas'), w = cv.width = o.w, h = cv.height = o.h, x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#1b1d21'; x.fillRect(0, 0, w, h); const big = plainT(t.big), small = plainT(t.small), left = o.side === 'left'; if (!big && !small) { if (img) x.drawImage(img, ...crop(img, w, h), 0, 0, w, h); return cv; }
+    // 가로형은 사진을 오른쪽에 두어 글자가 제품을 덮지 않게
+    const ix = left ? Math.round(w * .44) : 0; if (img) x.drawImage(img, ...crop(img, w - ix, h), ix, 0, w - ix, h);
+    const pad = Math.round(Math.min(w, h) * .075), bw = left ? w * .53 - pad : w - pad * 2;
+    const g = left ? x.createLinearGradient(ix, 0, w * .66, 0) : x.createLinearGradient(0, h, 0, h * .34), rgbv = left ? '27,29,33' : '8,9,11'; g.addColorStop(0, `rgba(${rgbv},${left ? 1 : .88})`); g.addColorStop(left ? .4 : .55, `rgba(${rgbv},${left ? .55 : .68})`); g.addColorStop(1, `rgba(${rgbv},0)`); x.fillStyle = g; x.fillRect(ix, 0, w - ix, h);
+    const fit = (txt, size, weight, max) => { if (max > 1) { const one = fit(txt, size, weight, 1); if (one.f.size >= size * .66) return one; } for (let z = size; ; z -= 2) { const f = { size: z, weight, font: SANS, tight: true }, L = wrap(txt, f, bw); if (L.length <= max && L.every(l => lineW(l, f) <= bw + 1) || z < 22) return { f, L }; } };
+    const B = big && fit(big, Math.round(Math.min(w, h) * .15), 900, 2), s1 = small && fit(small, Math.round(Math.min(w, h) * .068), 500, 2), bh = B ? B.L.length * B.f.size * 1.18 : 0, sh = s1 ? s1.L.length * s1.f.size * 1.4 : 0, gap = B && s1 ? h * .02 : 0; let y = left ? (h - bh - sh - gap) / 2 : h - pad - bh - sh - gap;
+    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; [[s1, 1.4, '#ffffff'], [B, 1.18, legible(o.accent, '#1b1d21', 6)]].forEach(([q, lh, c], i) => { if (!q) return; x.font = font(q.f); x.fillStyle = i ? (lum(c) > .2 ? c : '#ffffff') : c; q.L.forEach(l => { x.fillText(l.map(r => r.t).join(''), pad, y + q.f.size * (lh * .5 + .36)); y += q.f.size * lh; }); y += i ? 0 : gap; });
+    return cv;
+  }
+  return { thumb, W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
 })();
