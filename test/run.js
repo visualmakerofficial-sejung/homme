@@ -55,6 +55,20 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
   const { jar, used, ...E } = K;
   await boot(E, async c => { c.jar(jar); ok('서버 재시작 뒤에도 같은 브라우저는 사용액 유지', (await c('GET', '/api/config')).j.usage.spent === used && used > 0, used); });
   await boot({ ...E, MOCK_FAIL: '429' }, async c => { await c('POST', '/api/login', { password: E.APP_PASSWORD }); const q = (await c('POST', '/api/quote', { items: [IMG] })).j; await c('POST', '/api/approve', { id: q.id }); const n = nCalls(), r = await c('POST', '/api/photo', photo({ approval: q.id })); ok('구글이 거절하면: 다른 모델로 안 넘어감 + 사용액 되돌림', r.s === 502 && nCalls() === n + 1 && (await c('GET', '/api/config')).j.usage.spent === 0); });
+  // 힉스필드·fal 엔진
+  const vid = (engine, res, sec) => ({ t: 'video', engine, res, sec }), log = () => fs.readFileSync(calls, 'utf8').trim().split('\n').map(JSON.parse);
+  const run = async (c, it) => { const q = (await c('POST', '/api/quote', { items: [it] })).j; await c('POST', '/api/approve', { id: q.id }); const r = await c('POST', '/api/video2', { prompt: 'x', image: cup, engine: it.engine, resolution: it.res, duration: it.sec, aspect: '9:16', approval: q.id }); if (!r.j.id) return r.j; for (;;) { const s = (await c('GET', '/api/video2/status?id=' + r.j.id)).j; if (s.status !== 'running') return s; await new Promise(z => setTimeout(z, 50)); } };
+  const X = { ...E, DAILY_LIMIT_USD: '20', POLL_MS: '20', HIGGSFIELD_API_KEY: 'kid:sec', FAL_KEY: 'falk' };
+  await boot(E, async c => { await c('POST', '/api/login', { password: E.APP_PASSWORD }); const e = (await c('GET', '/api/config')).j.video2.engines; ok('키 없는 엔진은 닫힘', e.omni && !e.kling_hf && !e.kling_fal && !e.seedance, e); const n = nCalls(); ok('키 없이 Kling 요청 → 거절, 호출 0', /HIGGSFIELD_API_KEY/.test((await run(c, vid('kling_hf', '720p', 3))).error) && nCalls() === n); });
+  await boot(X, async c => {
+    await c('POST', '/api/login', { password: E.APP_PASSWORD }); let n = nCalls();
+    const k = await run(c, vid('kling_hf', '1080p', 3)), L = log().slice(n), post = L.filter(l => /image-to-video/.test(l.url));
+    ok('힉스필드 Kling: 사진 올림 → 제출 1번 → 영상 받음', k.status === 'done' && post.length === 1 && post[0].body.image_url === 'https://cdn.mock/in.png' && post[0].body.duration === 3 && post[0].body.resolution === '1080p' && post[0].auth === 'Key kid:sec', [k, L]);
+    ok('  → 저장소에는 키를 안 보냄', L.filter(l => /up\.mock/.test(l.url)).every(l => !l.auth && l.body.bytes > 1000));
+    ok('  → 금액 0.235×3', k.usd === 0.707, k.usd);
+    for (const [e, u, f] of [['seed_hf', /bytedance\/seedance-2\.5\/image-to-video/, 'image_url'], ['kling_fal', /queue\.fal\.run\/kling\/v4\/image-to-video/, 'start_image_url'], ['seedance', /queue\.fal\.run\/bytedance/, 'image_url']]) { n = nCalls(); const r = await run(c, vid(e, '720p', 4)), p = log().slice(n).filter(l => l.method === 'POST' && u.test(l.url)); ok(`${e}: 제출 1번, 완료`, r.status === 'done' && p.length === 1 && !!p[0].body[f], r); }
+  });
+  for (const m of ['402', 'nsfw']) await boot({ ...X, MOCK_HF: m }, async c => { await c('POST', '/api/login', { password: E.APP_PASSWORD }); const r = await run(c, vid('kling_hf', '720p', 3)); ok(`힉스필드 ${m === '402' ? '잔액 부족' : '안전 필터'} → 이유 표시 + 사용액 되돌림`, r.status === 'error' && (await c('GET', '/api/config')).j.usage.spent === 0, r); });
   await boot(E, async c => { let all = true; for (const p of ['/server.js', '/.env', '/.git/config', '/render.yaml', '/test/mock.js', '/package.json']) { const s = (await c('GET', p)).s; all = all && s === 403; } ok('서버 코드·설정 파일은 403', all); ok('화면 파일은 열림', (await c('GET', '/nukki.html')).s === 200 && (await c('GET', '/pricing.js')).s === 200); });
   console.log(bad ? `\n${bad}개 실패` : '\n전부 통과'); process.exit(bad ? 1 : 0);
 })();

@@ -30,12 +30,14 @@ const path = require('path');
 const PORT = process.env.PORT || 5173;
 
 const Pricing = require('./pricing.js');
+const Product = require('./product.js');
 const crypto = require('crypto');
 
 const CFG = {
   geminiKey:     process.env.GEMINI_API_KEY || '',
   geminiTextModel: process.env.GEMINI_TEXT_MODEL || 'gemini-flash-latest',
-  falKey:        process.env.FAL_KEY || '',                       // 선택: Seedance
+  falKey:        process.env.FAL_KEY || '',                       // 선택: Kling·Seedance (fal.ai)
+  higgsKey:      (process.env.HIGGSFIELD_API_KEY || '').trim(),   // 선택: Kling·Seedance (힉스필드 API) "키ID:시크릿"
   password:      process.env.APP_PASSWORD || '',                  // 없으면 생성 기능 전체 잠금
   dailyUsd:      Number.isFinite(+process.env.DAILY_LIMIT_USD) && process.env.DAILY_LIMIT_USD !== '' && process.env.DAILY_LIMIT_USD != null ? Math.max(0, +process.env.DAILY_LIMIT_USD) : 3,
 };
@@ -265,8 +267,8 @@ async function analyzeProduct({ productImages, brief }) {
   const imgs = inlineParts(productImages);
   if (!imgs.length) { const e = new Error('제품 이미지가 필요합니다'); e.status = 400; throw e; }
   const payload = JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: ANALYZE_PROMPT + (brief ? BRIEF_RULES : '') }, ...imgs] }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: ANALYZE_SCHEMA, temperature: 0.4 },
+    contents: [{ role: 'user', parts: [{ text: ANALYZE_PROMPT + (brief ? BRIEF_RULES + Product.RULES : '') }, ...imgs] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: brief ? { ...ANALYZE_SCHEMA, properties: { ...ANALYZE_SCHEMA.properties, ...Product.SCHEMA }, required: [...ANALYZE_SCHEMA.required, 'kind', 'facts', 'photos'] } : ANALYZE_SCHEMA, temperature: 0.4 },
   });
 
   let lastErr = '';
@@ -319,7 +321,7 @@ async function reviewImage(o) {
 
 /* ============================================================
    제품 영상 (video.html) — 컷 단위 이미지→영상 + ffmpeg 편집
-   엔진: omni(Gemini Omni 720p·1080p·4K) · seedance(fal, FAL_KEY 있을 때만)
+   엔진: Gemini Omni · Kling 4.0/Seedance 2.5 (힉스필드 API 또는 fal). 키가 있는 것만 열림
    ============================================================ */
 const { spawn, spawnSync } = require('child_process');
 const os = require('os');
@@ -372,34 +374,63 @@ function findVideoBlock(o, depth = 0) {
   for (const k of keys) { const f = findVideoBlock(o[k], depth + 1); if (f) return f; }
   return null;
 }
-async function seedanceVideo({ prompt, image, endImage, duration, resolution }) {
+const pub = async (url, name) => { if (!/^https:\/\//.test(url || '')) throw fail(502, `${name}: 결과 영상 없음`); const dl = await fetch(url); if (!dl.ok) throw fail(502, `${name} 다운로드 ${dl.status}`); return { file: Buffer.from(await dl.arrayBuffer()), mime: 'video/mp4' }; };
+// 힉스필드·fal 모두: 유료 제출은 한 번만 보내고, 상태 조회만 반복
+async function falVideo(name, model, input) {
   const auth = { 'Authorization': `Key ${CFG.falKey}`, 'Content-Type': 'application/json' };
-  const body = { prompt, image_url: image, resolution: resolution || '1080p', duration: String(duration), generate_audio: false, bitrate_mode: 'high' };
-  if (endImage) body.end_image_url = endImage;
-  const sub = await fetch(`https://queue.fal.run/${FAL_SEEDANCE_MODEL}`, { method: 'POST', headers: auth, body: JSON.stringify(body) });
-  if (!sub.ok) throw upstream('Seedance(fal)', sub.status, await sub.text().catch(() => ''));
+  const sub = await fetch(`https://queue.fal.run/${model}`, { method: 'POST', headers: auth, body: JSON.stringify(input) });
+  if (!sub.ok) throw upstream(name, sub.status, await sub.text().catch(() => ''));
   const q = await sub.json();
-  const statusUrl = q.status_url, resultUrl = q.response_url;
+  for (const k of ['status_url', 'response_url']) if (!/^https:\/\/queue\.fal\.run\//.test(q[k] || '')) throw fail(502, `${name}: 응답 주소가 이상해요`);
   for (let i = 0; i < 180; i++) {
-    await sleep(5000);
-    const st = await fetch(statusUrl, { headers: auth }).then(x => x.json()).catch(() => ({}));
+    await sleep(POLL_MS);
+    const st = await fetch(q.status_url, { headers: auth }).then(x => x.json()).catch(() => ({}));
     if (st.status === 'COMPLETED') break;
-    if (st.status === 'FAILED' || st.error) { const e = new Error(`Seedance 실패: ${st.error || ''}`); e.status = 502; throw e; }
+    if (st.status === 'FAILED' || st.error) throw fail(502, `${name} 실패: ${String(st.error || '').slice(0, 200)}`);
   }
-  const out = await fetch(resultUrl, { headers: auth }).then(x => x.json());
-  const url = out && out.video && out.video.url;
-  if (!url) { const e = new Error('Seedance: 결과 영상 없음'); e.status = 502; throw e; }
-  const dl = await fetch(url);
-  return { file: Buffer.from(await dl.arrayBuffer()), mime: 'video/mp4' };
+  const out = await fetch(q.response_url, { headers: auth }).then(x => x.json());
+  return pub(out && out.video && out.video.url, name);
 }
+const HF_API = 'https://api.higgsfield.ai';
+async function higgsVideo(name, model, input, image) {
+  const auth = { 'Authorization': `Key ${CFG.higgsKey}`, 'Content-Type': 'application/json' };
+  // 힉스필드는 사진을 주소로만 받음 → 힉스필드 저장소에 먼저 올림 (무료)
+  const p = splitDataUrl(image), up = await fetch(`${HF_API}/files/generate-upload-url`, { method: 'POST', headers: auth, body: JSON.stringify({ content_type: p.mimeType }) });
+  if (!up.ok) throw hfErr(name, up.status, await up.text().catch(() => ''));
+  const u = await up.json(); if (!/^https:\/\//.test(u.upload_url || '') || !/^https:\/\//.test(u.public_url || '')) throw Object.assign(fail(502, `${name}: 사진을 올리지 못했어요`), { rejected: true });
+  const put = await fetch(u.upload_url, { method: 'PUT', headers: { 'Content-Type': p.mimeType }, body: Buffer.from(p.data, 'base64') });
+  if (!put.ok) throw Object.assign(fail(502, `${name}: 사진 업로드 ${put.status}`), { rejected: true });
+  const sub = await fetch(`${HF_API}/${model}`, { method: 'POST', headers: auth, body: JSON.stringify({ ...input, image_url: u.public_url }) });
+  if (!sub.ok) throw hfErr(name, sub.status, await sub.text().catch(() => ''));
+  const id = (await sub.json()).request_id; if (!/^[\w-]{8,80}$/.test(id || '')) throw fail(502, `${name}: 요청 번호가 없어요`);
+  for (let i = 0; i < 240; i++) {
+    await sleep(POLL_MS);
+    const st = await fetch(`${HF_API}/requests/${id}/status`, { headers: auth }).then(x => x.json()).catch(() => ({}));
+    if (st.status === 'completed') return pub(st.video && st.video.url, name);
+    // 실패·검열·취소는 힉스필드가 잔액을 돌려줌 → 하루 사용액에서도 뺌
+    if (['failed', 'nsfw', 'canceled'].includes(st.status)) throw Object.assign(fail(502, st.status === 'nsfw' ? `${name}: 안전 필터에 걸렸어요 (요금은 환불돼요)` : `${name}: 생성 실패 (요금은 환불돼요)`), { rejected: true });
+  }
+  throw fail(504, `${name}: 20분이 지나도 안 끝났어요. 힉스필드 콘솔에서 결과를 확인하세요`);
+}
+function hfErr(name, status, text) { const m = { 401: '힉스필드 키가 맞지 않아요. HIGGSFIELD_API_KEY는 "키ID:시크릿" 형식이에요', 402: '힉스필드 API 잔액이 부족해요', 403: '힉스필드 API 잔액이 부족하거나 권한이 없어요' }[status]; return m ? Object.assign(fail(502, m, 'UPSTREAM'), { rejected: true }) : upstream(name, status, text); }
+const POLL_MS = Math.max(20, +process.env.POLL_MS || 5000);
+// 엔진별 호출. 모델 주소는 단가표(pricing.js)와 짝이라 환경변수로 열어두지 않음
+const ENGINES = {
+  omni: a => omniVideo(a),
+  kling_hf: a => higgsVideo('Kling 4.0(힉스필드)', 'kling-video/v4.0/image-to-video', { prompt: a.prompt, duration: a.duration, resolution: a.resolution }, a.image),
+  seed_hf: a => higgsVideo('Seedance 2.5(힉스필드)', 'bytedance/seedance-2.5/image-to-video', { prompt: a.prompt, duration: a.duration, resolution: a.resolution, generate_audio: false }, a.image),
+  kling_fal: a => falVideo('Kling 4.0(fal)', 'kling/v4/image-to-video', { prompt: a.prompt, start_image_url: a.image, duration: a.duration, resolution: a.resolution }),
+  seedance: a => falVideo('Seedance 2.5(fal)', FAL_SEEDANCE_MODEL, { prompt: a.prompt, image_url: a.image, resolution: a.resolution, duration: String(a.duration), generate_audio: false, bitrate_mode: 'high' }),
+};
+const hasKey = k => !!({ gemini: CFG.geminiKey, fal: CFG.falKey, higgsfield: /^[^\s:]+:[^\s:]+$/.test(CFG.higgsKey) }[k]);
 function startVideoJob(body, item, usd) {
   const id = newId(), t0 = Date.now();
-  const job = { status: 'running', created: t0, engine: item.engine, model: item.engine === 'omni' ? OMNI_MODEL : 'Seedance 2.5', resolution: item.res, sec: item.sec, usd };
+  const job = { status: 'running', created: t0, engine: item.engine, model: item.engine === 'omni' ? OMNI_MODEL : Pricing.VIDEO[item.engine].name, resolution: item.res, sec: item.sec, usd };
   JOBS.set(id, job);
   (async () => {
     try {
       const args = { prompt: body.prompt, image: body.image, aspect: body.aspect === '9:16' ? '9:16' : '16:9', duration: item.sec, resolution: item.res };
-      const out = item.engine === 'seedance' ? await seedanceVideo(args) : await omniVideo(args);
+      const out = await ENGINES[item.engine](args);
       Object.assign(job, { status: 'done', path: putFile(id, out.file, 'mp4'), mime: out.mime, ms: Date.now() - t0 });
     } catch (e) { Object.assign(job, { status: 'error', error: e.message || String(e), rejected: !!e.rejected }); }
   })();
@@ -508,8 +539,8 @@ const server = http.createServer(async (req, res) => {
       if (at === 'GET /api/config') {
         const on = loggedIn(req);
         return sendJson(res, 200, {
-          version: '2026-12-25a', auth: { ready: authReady(), ok: on }, gemini: !!CFG.geminiKey, review: true,
-          video2: { omni: !!CFG.geminiKey, seedance: !!CFG.falKey, ffmpeg: HAS_FFMPEG },
+          version: '2026-12-25b', auth: { ready: authReady(), ok: on }, gemini: !!CFG.geminiKey, review: true,
+          video2: { engines: Object.fromEntries(Object.entries(Pricing.VIDEO).map(([k, m]) => [k, hasKey(m.key)])), ffmpeg: HAS_FFMPEG },
           ...(on ? { usage: { spent: spent(req), limit: CFG.dailyUsd } } : {}),
         });
       }
@@ -533,8 +564,8 @@ const server = http.createServer(async (req, res) => {
       if (at === 'POST /api/video2') {
         const b = await readBody(req); if (!b.prompt || !splitDataUrl(b.image)) throw fail(400, 'prompt·image 필요');
         const item = { t: 'video', engine: b.engine, res: b.resolution, sec: Math.round(+b.duration) }, m = Pricing.VIDEO[item.engine];
-        if (!m) throw fail(400, '모르는 영상 엔진이에요');
-        if (!(m.key === 'fal' ? CFG.falKey : CFG.geminiKey)) throw fail(400, `서버에 ${m.key === 'fal' ? 'FAL_KEY' : 'GEMINI_API_KEY'}가 없어요`);
+        if (!m || !ENGINES[item.engine]) throw fail(400, '모르는 영상 엔진이에요');
+        if (!hasKey(m.key)) throw fail(400, `서버에 ${Pricing.KEYS[m.key]}가 없어요`);
         const usd = spend(req, res, b, item);
         return sendJson(res, 200, startVideoJob(b, item, usd));
       }

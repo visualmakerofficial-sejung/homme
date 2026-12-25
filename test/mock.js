@@ -6,7 +6,18 @@ let i = 0, v = 0; const log = o => fs.appendFileSync(path.join(D, 'calls.jsonl')
 const real = net.Socket.prototype.connect; net.Socket.prototype.connect = function (...a) { const h = (a[0] && a[0].host) || (Array.isArray(a[0]) && a[0][0] && a[0][0].host); if (h && !/^(127\.|localhost|::1)/.test(h)) throw new Error('외부 연결 차단: ' + h); return real.apply(this, a); };
 tls.connect = () => { throw new Error('외부 연결 차단(tls)'); };
 globalThis.fetch = async (url, o = {}) => {
-  const b = o.body ? JSON.parse(o.body) : {}, u = String(url).replace(/key=[^&]+/, 'key=***');
+  const b = typeof o.body === 'string' ? JSON.parse(o.body) : {}, u = String(url).replace(/key=[^&]+/, 'key=***');
+  // 가짜 힉스필드·fal
+  if (/^https:\/\/cdn\.mock\//.test(u)) return new Response(fs.readFileSync(VID[v++ % VID.length]));
+  if (/api\.higgsfield\.ai|queue\.fal\.run|up\.mock/.test(u)) {
+    log({ url: u, method: o.method || 'GET', auth: (o.headers || {}).Authorization || '', body: /up\.mock/.test(u) ? { bytes: o.body.length } : b });
+    if (/generate-upload-url/.test(u)) return Response.json({ upload_url: 'https://up.mock/put', public_url: 'https://cdn.mock/in.png' });
+    if (/up\.mock/.test(u)) return new Response('');
+    if (/\/requests\/.*\/status/.test(u)) return Response.json(process.env.MOCK_HF === 'nsfw' ? { status: 'nsfw' } : { status: 'completed', video: { url: 'https://cdn.mock/out.mp4' } });
+    if (/higgsfield/.test(u)) return process.env.MOCK_HF === '402' ? new Response('{}', { status: 402 }) : Response.json({ request_id: 'req-12345678', status: 'queued' });
+    if (o.method === 'POST') return Response.json({ status_url: 'https://queue.fal.run/x/status', response_url: 'https://queue.fal.run/x/out' });
+    return Response.json(/status/.test(u) ? { status: 'COMPLETED' } : { video: { url: 'https://cdn.mock/out.mp4' } });
+  }
   if (/\/files\//.test(u)) { if (/download/.test(u)) return new Response(fs.readFileSync(VID[v++ % VID.length])); return Response.json({ state: 'ACTIVE' }); }
   log({ url: u, model: b.model || /models\/([^:]+)/.exec(u)?.[1], format: b.response_format, parts: (b.input || b.contents?.[0]?.parts || []).length, prompt: (b.input || b.contents?.[0]?.parts || []).map(p => p.text).filter(Boolean).join('') });
   const f = process.env.MOCK_FAIL; if (f) return new Response(JSON.stringify({ error: { message: 'mock ' + f } }), { status: +f });
@@ -14,5 +25,5 @@ globalThis.fetch = async (url, o = {}) => {
   if (b.response_format?.type === 'image') { await new Promise(r => setTimeout(r, 150)); const p = IMG[i++ % IMG.length]; return Response.json({ usage: { total_output_tokens: 1 }, steps: [{ content: [{ type: 'image', mime_type: /png$/.test(p) ? 'image/png' : 'image/jpeg', data: fs.readFileSync(p).toString('base64') }] }] }); }
   const s = b.generationConfig?.responseSchema?.properties || {};
   if (s.identity) return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ ...Object.fromEntries(Object.keys(s).map(k => [k, 7])), identity: 9, fix: 'deepen the shadows' }) }] } }] });
-  return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ productName: '', category: '커피잔', features: '붉은 도자기', size: '지름 약 9cm (추정)', mood: '따뜻한 내추럴', target: '홈카페족', avoid: '차가운 조명', productColor: '#ae2d10', palette: ['#f3e6dc', '#e3d5cb', '#cbb8ab', '#9c8f83', '#6f655c'] }) }] } }] });
+  return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ productName: '', category: '커피잔', features: '붉은 도자기', size: '지름 약 9cm (추정)', mood: '따뜻한 내추럴', target: '홈카페족', avoid: '차가운 조명', productColor: '#ae2d10', palette: ['#f3e6dc', '#e3d5cb', '#cbb8ab', '#9c8f83', '#6f655c'], ...(s.kind ? JSON.parse(process.env.MOCK_AN || '{"kind":"living","facts":"손잡이 1개","matter":"원두","unseen":"","photos":[]}') : {}) }) }] } }] });
 };

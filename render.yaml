@@ -21,6 +21,9 @@ services:
       # 하루에 쓸 수 있는 예상 금액(달러)
       - key: DAILY_LIMIT_USD
         value: "3"
-      # 선택: 고급 영상 (Seedance 2.5, fal.ai)
+      # 선택: Kling 4.0 · Seedance 2.5 (힉스필드 API, "키ID:시크릿")
+      - key: HIGGSFIELD_API_KEY
+        sync: false
+      # 선택: Kling 4.0 · Seedance 2.5 (fal.ai)
       - key: FAL_KEY
         sync: false

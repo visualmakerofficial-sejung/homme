@@ -21,6 +21,13 @@ const VM = (() => {
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
     return cv.toDataURL('image/png');
   }
+  // 참조로 보낼 사진: 여러 장을 보내도 가볍게 JPEG로 (투명한 곳은 흰색)
+  async function refJpeg(dataURL, max = 1536) {
+    const img = await loadImg(dataURL), sc = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.width * sc)); cv.height = Math.max(1, Math.round(img.height * sc));
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.92);
+  }
   // 투명 여백 자르기 + 투명 배경 판정
   async function prepCutout(dataURL) {
     const img = await loadImg(dataURL);
@@ -181,5 +188,5 @@ const VM = (() => {
   }
   function download(href, name) { return downloadBlob(new Blob([dataURLBytes(href)], { type: (/^data:([^;,]+)/.exec(href) || [])[1] || 'image/png' }), name); }
 
-  return { today, safeName, loadImg, fileToDataURL, toast, escapeHtml, shrink, prepCutout, removeWhiteBg, cutout, pickColors, shade, composite, crc32, dataURLBytes, makeZip, download, downloadBlob };
+  return { today, safeName, loadImg, fileToDataURL, toast, escapeHtml, shrink, refJpeg, prepCutout, removeWhiteBg, cutout, pickColors, shade, composite, crc32, dataURLBytes, makeZip, download, downloadBlob };
 })();

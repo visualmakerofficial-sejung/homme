@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 제품 영상</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@200;300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261225a">
-<link rel="stylesheet" href="nukki.css?v=20261225a">
-<link rel="stylesheet" href="video.css?v=20261225a">
+<link rel="stylesheet" href="studio.css?v=20261225b">
+<link rel="stylesheet" href="nukki.css?v=20261225b">
+<link rel="stylesheet" href="video.css?v=20261225b">
 </head>
 <body>
 <div class="stu nk vd v916">
@@ -28,7 +28,7 @@
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">1</span><span class="step-dot">·</span> 제품 사진</div>
-      <div class="step-hint">누끼(투명 PNG)가 가장 좋아요 · 다른 각도는 최대 4장 더</div>
+      <div class="step-hint">전체 → 다른 각도 → 디테일 순으로 최대 10장</div>
     </div>
     <div class="drop" id="dropZone" tabindex="0">
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
@@ -40,18 +40,22 @@
     </div>
     <div class="nk-sample">사진이 없으면 <button type="button" class="mini-link" id="btnSample">예시 제품(커피잔) 넣기</button></div>
     <div class="nk-cutouts" id="cutouts"></div>
+    <div class="nk-phototip" id="photoTip" hidden></div>
   </section>
 
   <!-- 2. 브리프 -->
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">2</span><span class="step-dot">·</span> 제품 브리프</div>
+      <button type="button" class="link-btn" id="btnAutoFill">사진 보고 자동 채우기</button>
     </div>
     <div class="nk-brief">
       <label class="nk-f">제품명<input id="bName" placeholder="예: 비누온 커피 그라인더"></label>
       <label class="nk-f">제품 종류<input id="bType" placeholder="예: 전동 커피 그라인더, 아이섀도 팔레트"></label>
+      <label class="nk-f">제품군 <span class="nk-kind" id="kindNow"></span><select id="bKind"></select></label>
       <label class="nk-f nk-wide">함께 움직일 소재 <input id="bMaterial" placeholder="예: 커피 원두, 섀도 가루, 물, 오일, 꽃잎 (비우면 스타일에 맞게 정해요)"></label>
       <label class="nk-f nk-wide">가장 큰 장점 (가운데 컷 자막)<input id="bBenefit" maxlength="40" placeholder="예: 한 번에 밀착되는 발색"></label>
+      <label class="nk-f nk-wide">틀리면 안 되는 구조<textarea id="bFacts" rows="3" maxlength="500" placeholder="예: 다리 4개, 등받이 세로 살 7개, 좌판은 베이지 패브릭 · 자동 채우기를 누르면 사진에서 읽어요"></textarea></label>
       <label class="nk-f">무드
         <select id="bMood">
           <option>미니멀 프리미엄</option><option>따뜻한 내추럴</option><option>모던 시크</option>
@@ -85,11 +89,12 @@
     </div>
     <div class="nk-opts">
       <div class="nk-opt vd-wide">
-        <div class="nk-opt-t">화질</div>
+        <div class="nk-opt-t">영상 AI</div>
+        <div class="vd-engines" id="engSeg"></div>
+        <div class="nk-opt-t" style="margin-top:14px">화질</div>
         <div class="seg" id="qSeg">
-          <button type="button" class="seg-btn on" data-q="draft">초안 720p</button>
-          <button type="button" class="seg-btn" data-q="standard">납품 1080p</button>
-          <button type="button" class="seg-btn" data-q="best">고급 1080p (fal)</button>
+          <button type="button" class="seg-btn on" data-q="720p">초안 720p</button>
+          <button type="button" class="seg-btn" data-q="1080p">납품 1080p</button>
         </div>
         <div class="nk-opt-s" id="qNote"></div>
         <div class="vd-cost" id="costBox"></div>
@@ -139,12 +144,13 @@
   </section>
 </div>
 
-<script src="pricing.js?v=20261225a"></script>
-<script src="criteria.js?v=20261225a"></script>
-<script src="cutcheck.js?v=20261225a"></script>
-<script src="sound.js?v=20261225a"></script>
-<script src="studio-api.js?v=20261225a"></script>
-<script src="vm-shared.js?v=20261225a"></script>
-<script src="video.js?v=20261225a"></script>
+<script src="pricing.js?v=20261225b"></script>
+<script src="criteria.js?v=20261225b"></script>
+<script src="product.js?v=20261225b"></script>
+<script src="cutcheck.js?v=20261225b"></script>
+<script src="sound.js?v=20261225b"></script>
+<script src="studio-api.js?v=20261225b"></script>
+<script src="vm-shared.js?v=20261225b"></script>
+<script src="video.js?v=20261225b"></script>
 </body>
 </html>

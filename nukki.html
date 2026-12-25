@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 누끼 컨셉 연출</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261225a">
-<link rel="stylesheet" href="nukki.css?v=20261225a">
+<link rel="stylesheet" href="studio.css?v=20261225b">
+<link rel="stylesheet" href="nukki.css?v=20261225b">
 </head>
 <body>
 <div class="stu nk">
@@ -14,7 +14,7 @@
   <header class="stu-top">
     <div class="stu-brand">
       <h1>VISUAL MAKER <span class="stu-badge">누끼 연출</span></h1>
-      <p>제품 사진 <b>한 장</b>으로 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 한 번에. 컷마다 원본과 비교해 검수하고, 통과한 컷만 고화질로 내려받으세요.</p>
+      <p>제품 사진 <b>여러 장</b>을 합쳐 이해해서 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 한 번에. 컷마다 원본과 비교해 검수하고, 통과한 컷만 고화질로 내려받으세요.</p>
     </div>
     <div class="stu-top-actions">
       <button class="tbtn" id="btnSettings">🔑 API 연결</button>
@@ -29,19 +29,20 @@
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">1</span><span class="step-dot">·</span> 제품 사진 업로드</div>
-      <div class="step-hint">올리면 배경 제거가 자동으로 시작돼요 (무료) · 긴 변 2000px 이상 권장 · 최대 4장</div>
+      <div class="step-hint">전체 → 다른 각도 → 디테일 → 패키지 순으로 최대 10장 · 긴 변 2000px 이상 권장</div>
     </div>
     <div class="drop" id="dropZone" tabindex="0">
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
       <div class="drop-inner">
         <div class="drop-ic">🪄</div>
         <div class="drop-t">여기로 <b>제품 사진</b>을 끌어다 놓거나 눌러서 선택하세요</div>
-        <div class="drop-s">배경이 있어도 돼요 · 첫 번째 사진이 대표 누끼가 됩니다 · JPG·PNG·WEBP · 최대 15MB</div>
+        <div class="drop-s">여러 장을 한 번에 골라도 돼요 · 첫 번째 사진이 대표예요 (배경은 무료로 지워요) · 장당 15MB</div>
         <div class="drop-paste">📋 캡처 후 이 화면에서 <b>Ctrl+V</b> 로 붙여넣기도 됩니다</div>
       </div>
     </div>
     <div class="nk-sample">사진이 없으면 <button type="button" class="mini-link" id="btnSample">예시 제품(커피잔)으로 해보기</button></div>
     <div class="nk-cutouts" id="cutouts"></div>
+    <div class="nk-phototip" id="photoTip" hidden></div>
   </section>
 
   <!-- ============ 2. 제품 브리프 ============ -->
@@ -54,6 +55,7 @@
     <div class="nk-brief">
       <label class="nk-f">제품명<input id="bName" placeholder="예: 비쥬얼 텀블러 500"></label>
       <label class="nk-f">제품 종류<input id="bType" placeholder="예: 스테인리스 텀블러, 앰플, 무선 이어폰"></label>
+      <label class="nk-f">제품군 <span class="nk-kind" id="kindNow"></span><select id="bKind"></select></label>
       <label class="nk-f nk-wide">가장 큰 장점 (하나만)<input id="bBenefit" placeholder="예: 24시간 보냉 · 한 손에 쏙 들어오는 슬림 바디"></label>
       <label class="nk-f">주 타깃<input id="bTarget" placeholder="예: 출퇴근하는 30대 직장인"></label>
       <label class="nk-f">실제 크기<input id="bSize" placeholder="예: 높이 22cm · 지름 7cm"></label>
@@ -66,6 +68,7 @@
       <label class="nk-f">브랜드 컬러
         <div class="nk-colors"><input type="color" id="bColor1" value="#e8553a"><input type="color" id="bColor2" value="#f4ede9"><button type="button" class="mini-link" id="btnPickColor">누끼에서 추출</button></div>
       </label>
+      <label class="nk-f nk-wide">틀리면 안 되는 구조<textarea id="bFacts" rows="3" maxlength="500" placeholder="예: 다리 4개, 등받이 세로 살 7개, 좌판은 베이지 패브릭 · 자동 채우기를 누르면 사진에서 읽어요"></textarea></label>
       <label class="nk-f nk-wide">피할 것 (추가)<input id="bAvoid" placeholder="예: 물방울 연출 금지, 꽃 소품 금지"></label>
     </div>
   </section>
@@ -75,7 +78,7 @@
     <div class="step-head">
       <div class="step-t"><span class="step-n">3</span><span class="step-dot">·</span> 컨셉 선택 <span class="nk-cnt" id="conceptCount"></span></div>
       <div class="concepts-quick">
-        <button type="button" class="mini-link" id="cWadiz">와디즈 추천 8종</button>
+        <button type="button" class="mini-link" id="cWadiz">이 제품 추천 8종</button>
         <button type="button" class="mini-link" id="cPro">광고 화보 추천 8종</button>
         <button type="button" class="mini-link" id="cModel">모델 화보 5종</button>
         <button type="button" class="mini-link" id="cAll">전체</button>
@@ -218,12 +221,13 @@
   </div>
 </div>
 
-<script src="pricing.js?v=20261225a"></script>
-<script src="criteria.js?v=20261225a"></script>
-<script src="plan.js?v=20261225a"></script>
-<script src="cutcheck.js?v=20261225a"></script>
-<script src="studio-api.js?v=20261225a"></script>
-<script src="vm-shared.js?v=20261225a"></script>
-<script src="nukki.js?v=20261225a"></script>
+<script src="pricing.js?v=20261225b"></script>
+<script src="criteria.js?v=20261225b"></script>
+<script src="product.js?v=20261225b"></script>
+<script src="plan.js?v=20261225b"></script>
+<script src="cutcheck.js?v=20261225b"></script>
+<script src="studio-api.js?v=20261225b"></script>
+<script src="vm-shared.js?v=20261225b"></script>
+<script src="nukki.js?v=20261225b"></script>
 </body>
 </html>
