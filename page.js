@@ -315,7 +315,8 @@
     const gate = fn => async () => { if (hi && !await ask(`꼭 고칠 항목이 ${hi}개 남아 있어요. 그래도 내보낼까요?`)) return; return work('ex', fn); };
     el('zipS').onclick = gate(zipShop); el('svg').onclick = gate(saveSvg); el('md').onclick = () => downloadBlob(new Blob([Story.toMd(p, S.b, opt())], { type: 'text/markdown' }), `${fbase()}_기획안.md`); if (wz) { el('zipW').onclick = gate(zipWadiz); el('copyW').onclick = copyStory; const x = el('rwX'); if (x) x.onclick = () => downloadBlob(rwXlsx(), `${today()}_${name()}_리워드표.xlsx`); }
   }
-  const bytes = async b => new Uint8Array(await b.arrayBuffer()), enc = t => new TextEncoder().encode(t), clean = t => t.replace(/[^가-힣A-Za-z0-9]/g, ''), toBlob = (cv, f) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('이미지가 너무 커서 못 만들었어요. 2배 화질을 끄고 다시 해주세요')), f === 'png' ? 'image/png' : 'image/jpeg', .93));
+  const bytes = async b => new Uint8Array(await b.arrayBuffer()), enc = t => new TextEncoder().encode(t), clean = t => t.replace(/[^가-힣A-Za-z0-9]/g, ''), // canvas.toBlob 은 화면이 바쁘면 장당 1초 넘게 미뤄져서 바로 만드는 방식을 씀
+    toBlob = async (cv, f) => { await new Promise(r => setTimeout(r)); const type = f === 'png' ? 'image/png' : 'image/jpeg', u = cv.toDataURL(type, .93); if (u.length < 100) throw new Error('이미지가 너무 커서 못 만들었어요. 2배 화질을 끄고 다시 해주세요'); return new Blob([dataURLBytes(u)], { type }); };
   // 섹션 하나 → 이미지 파일들 (GIF는 글자 이미지 사이에 따로)
   async function shots(s, i, k, f, nm) {
     const C = await ctx(s, i), L = Layout.build(s, C), out = [], put = async (cv, suf) => { let b = await toBlob(cv, f); if (wz() && b.size > 9.8 * 1048576) b = await toBlob(cv, 'jpg'); out.push({ name: `${nm}${suf}.${/png/.test(b.type) ? 'png' : 'jpg'}`, data: await bytes(b) }); };
