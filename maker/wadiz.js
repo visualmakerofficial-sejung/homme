@@ -1,33 +1,33 @@
 /* ============================================================
-   wadiz.js — 와디즈 카테고리별 구성 + 리워드 설계 (서버·화면 공용, AI 없이 계산)
-   · 2026-12-25에 진행 중이던 1만% 이상 프로젝트 8개와 와디즈 메이커센터 자료를 보고 정리한 "순서와 방법"
+   wadiz.js — 와디즈 카테고리별 구성 + 뷰티 세부 + 광고 표현 + 리워드 설계 (서버·화면 공용, AI 없이 계산)
+   · 2026-12-25에 진행 중이던 프로젝트 45개와 와디즈 메이커센터 자료를 보고 정리한 "순서와 방법"
    · 문장·이미지는 가져오지 않음. basis 에 무엇을 보고 만든 규칙인지 적어 둠
    ============================================================ */
-(function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.Wadiz = m; })(typeof self !== 'undefined' ? self : this, () => {
+(function (root, make) { const node = typeof module === 'object' && module.exports, m = make(node ? require('./arcs.js') : root.Arcs); if (node) module.exports = m; else root.Wadiz = m; })(typeof self !== 'undefined' ? self : this, Arcs => {
   // band: 와디즈가 안내한 리워드 가격대(저가·주력·고가, 만원) · max: 처음 제안할 가장 큰 할인율
   const CATS = {
-    home: { ko: '홈리빙·주방', re: /팬|냄비|주방|이불|침구|베개|매트리스|수납|컵|텀블러|식기|도마|칼|가위|샤워|수건|조명|청소|욕실|커튼|의자|가구/, basis: '팔각팬·이불 2개를 봤어요',
+    home: { ko: '홈리빙·주방', re: /팬|냄비|주방|이불|침구|베개|매트리스|수납|컵|텀블러|식기|도마|칼|가위|샤워|수건|조명|청소|욕실|커튼|의자|가구/, basis: '팬·이불·가위칼·샤워필터·가습기 5개를 봤어요',
       flow: ['hero', 'empathy', 'demo', 'compare', 'solution', 'lineup', 'point', 'point', 'point', 'proof', 'usecase', 'reward', 'choose', 'care', 'spec'], cut: ['solution', 'point', 'care', 'choose'],
       open: '써 본 사람이 늘 아쉬워하던 한 가지를 콕 집고, 바로 실험이나 시연으로 넘어간다', gifs: ['험하게 다루는 실험(붓기·긁기·누르기)', '촉감·성능을 익숙한 것에 빗댄 비유 컷', '손이 나오는 사용 순서'], proof: '눈으로 보이는 실험과 소재 이름, 크기별 실측', shots: '구조 단면, 소재 확대, 크기·색 나란히, 실제 집에 놓인 모습', theme: 'impact', reward: { pat: 'set', max: 50, band: [3, 7, 11], names: ['자취 시작 구성', '우리 집 구성', '우리 집·부모님 댁 구성'], why: '큰 구성일수록 할인율을 높이고 목록 맨 위에 둬요' } },
-    tech: { ko: '테크·가전', re: /PC|노트북|태블릿|모니터|키보드|마우스|이어폰|스피커|카메라|충전|가전|청소기|로봇|드론|프로젝터|스마트|워치|전동|마사지기|가습|공기|선풍기/i, basis: '미니PC 1개를 봤어요',
+    tech: { ko: '테크·가전', re: /PC|노트북|태블릿|모니터|키보드|마우스|이어폰|스피커|카메라|충전|가전|청소기|로봇|드론|프로젝터|스마트|워치|전동|마사지기|가습|공기|선풍기/i, basis: '테크·가전 6개, 건강기기 2개를 봤어요',
       flow: ['hero', 'moment', 'moment', 'solution', 'demo', 'points', 'point', 'point', 'point', 'compare', 'proof', 'usecase', 'reward', 'choose', 'spec', 'package'], cut: ['moment', 'point', 'choose', 'package'],
       open: '기능 이름을 먼저 말하지 않는다. "이럴 때 이렇게 된다"는 생활 장면을 두세 개 보여준 뒤 기능 이름을 밝힌다', gifs: ['버튼 한 번에 결과가 나오는 순간', '화면이 실제로 움직이는 모습', '크기를 익숙한 물건과 나란히'], proof: '측정값과 측정 조건, 치수·무게, 포트 위치 표시', shots: '어두운 배경의 제품 단독 컷, 단자·버튼 확대, 책상 위 전체 모습, 크기 비교', theme: 'duo', reward: { pat: 'early', max: 28, band: [7, 10, 12], names: [], why: '비싼 단품은 종류를 줄이고 수량과 발송 순서로 나눠요' } },
-    beauty: { ko: '뷰티', re: /크림|세럼|앰플|화장|로션|토너|향수|립|쿠션|샴푸|스킨|팩|미용|괄사|피부|LED\s*마스크|EMS/i, basis: '피부 관리기기 1개(앙코르·재고 특가)를 봤어요',
+    beauty: { ko: '뷰티', re: /(?<!생|버터|아이스|휘핑)크림(?!빵|치즈|파스타|\s*떡)|세럼|앰플|에센스|화장|로션|토너|향수|립스틱|립밤|틴트|쿠션\s*팩트|파운데|샴푸|트리트먼트|두피|스킨|마스크\s*팩|시트\s*팩|모델링\s*팩|미용|뷰티|괄사|피부|선케어|자외선|셀룰|이너뷰티|다이어트|콜라겐|푸룬|고데기|고주파|LED\s*마스크|EMS|패치/i, basis: '뷰티 프로젝트 22개를 봤어요',
       flow: ['hero', 'empathy', 'proof', 'myth', 'guide', 'point', 'point', 'demo', 'howto', 'reward', 'choose', 'review', 'spec'], cut: ['guide', 'point', 'choose', 'review'],
       open: '고민을 부위나 상황 이름으로 부른다. 효과 주장보다 측정 자료와 조건을 먼저 보여준다', gifs: ['바르고 흡수되는 손등 클로즈업', '기기를 대고 움직이는 순서', '제형이 늘어나는 모습'], proof: '시험 기관·대상·기간·조건을 함께 적은 수치', shots: '제형 확대, 사용 순서, 단독 컷, 구성품 정렬', theme: 'warm', reward: { pat: 'bundle', max: 45, band: [3, 9, 17], names: ['한 달 써보기', '두 달 구성', '넉 달 구성', '둘이 함께 구성'], why: '고민이나 쓰는 기간을 이름으로 붙인 묶음이 고르기 쉬워요' } },
     food: { ko: '푸드', re: /사탕|초콜|과자|쿠키|떡|빵|견과|간식|커피|음료|주스|소스|꿀|식품|밀키트|김치|오일|고기|과일|농장|쌀|차\b|술|와인/, basis: '올리브오일 1개를 봤어요',
       flow: ['hero', 'detail', 'myth', 'point', 'proof', 'point', 'guide', 'usecase', 'usecase', 'howto', 'reward', 'choose', 'spec'], cut: ['point', 'usecase', 'howto', 'choose'],
       open: '원산지나 만드는 장면으로 시작한다. 맛은 혀·코·목에서 느껴지는 순서대로 쓴다', gifs: ['따르기·자르기·녹기처럼 식감이 보이는 순간', '원료를 거두거나 만드는 현장', '음식에 올려 먹는 여러 가지 방법'], proof: '원산지·원재료·제조일·보관 온도, 가진 시험 수치', shots: '원료와 산지, 단면·질감 확대, 음식과 함께, 선물 포장', theme: 'warm', reward: { pat: 'bundle', max: 50, band: [3, 9, 17], names: ['처음 맛보기', '매일 먹는 구성', '쟁여두기 구성', '나눠 먹는 대용량'], why: '먹는 기간을 알려주고 양이 늘수록 할인율을 올려요' } },
-    fashion: { ko: '패션·잡화', re: /코트|자켓|재킷|셔츠|바지|원피스|니트|가방|지갑|신발|구두|운동화|모자|양말|속옷|주얼리|반지|목걸이|안경|시계|의류|옷/, basis: '에코퍼 코트 1개를 봤어요',
+    fashion: { ko: '패션·잡화', re: /코트|자켓|재킷|셔츠|바지|원피스|니트|가방|지갑|신발|구두|운동화|모자|양말|속옷|주얼리|반지|목걸이|안경|시계|의류|옷/, basis: '코트·다운·패딩·안경 4개를 봤어요',
       flow: ['hero', 'making', 'detail', 'myth', 'compare', 'demo', 'detail', 'usecase', 'lineup', 'choose', 'reward', 'care', 'spec'], cut: ['detail', 'compare', 'care', 'lineup'],
       open: '만든 사람 이야기로 시작한다. 가격은 소재와 손이 간 과정을 다 보여준 뒤에 꺼낸다', gifs: ['걸을 때 움직이는 모습', '안감·주머니·지퍼를 여닫는 손', '구김이나 털 빠짐 관리 시연'], proof: '소재 이름과 뜻, 공정 횟수·시간, 실제 착용자의 키·몸무게·사이즈', shots: '전신 착용 앞·옆·뒤, 봉제 확대, 색상 나란히, 작업실', theme: 'clean', reward: { pat: 'choice', max: 42, band: [5, 12, 15], names: ['하나 더 구성'], why: '색·길이마다 리워드를 나누고 수량을 적게 잡아요' } },
-    kids: { ko: '키즈·디자인·문구', re: /스티커|문구|다이어리|굿즈|키링|캐릭터|유아|아기|어린이|장난감|키즈|노트|펜|이름표/, basis: '이름 스티커 1개를 봤어요',
+    kids: { ko: '키즈·디자인·문구', re: /스티커|문구|다이어리|굿즈|키링|캐릭터|유아|아기|어린이|장난감|키즈|노트|펜|이름표/, basis: '이름 스티커 2개, 캐릭터 문구 1개를 봤어요',
       flow: ['hero', 'empathy', 'empathy', 'empathy', 'solution', 'demo', 'point', 'point', 'usecase', 'lineup', 'reward', 'choose', 'spec'], cut: ['empathy', 'point', 'choose'],
       open: '짜증 나는 순간 세 개를 속마음 한마디와 함께 연달아 보여주고, 끊어주는 제품으로 등장시킨다', gifs: ['불편한 순간을 손으로 재연', '붙이고·떼고·씻는 시연', '여러 물건에 써 보는 모습'], proof: '물·마찰·반복 시연, 크기와 매수', shots: '단색 배경에 손과 제품만, 디자인 전 종류, 아이 물건에 쓴 모습', theme: 'soft', reward: { pat: 'choice', max: 37, band: [2, 3, 7], names: ['세 가지 골라 담기'], why: '디자인마다 같은 값의 리워드로 나눠서 고르는 재미를 줘요' } },
-    book: { ko: '도서·전집', re: /책|도서|전집|만화|소설|아트북|잡지|그림책|교재/, basis: '전집 1개의 리워드만 봤어요. 본문 순서는 일반 와디즈 기준이에요',
+    book: { ko: '도서·전집', re: /책|도서|전집|만화|소설|아트북|잡지|그림책|교재/, basis: '전집 1개(리워드만), 아트북 1개를 봤어요',
       flow: ['hero', 'making', 'points', 'detail', 'usecase', 'package', 'lineup', 'reward', 'choose', 'spec'], cut: ['lineup', 'choose', 'detail'],
       open: '왜 지금 다시, 또는 처음 나오는지로 시작한다. 한정 수량과 여기서만 받는 구성을 앞에 둔다', gifs: ['책장을 넘기는 손', '상자를 열어 꺼내는 순간'], proof: '저자 이력, 분량·판형·종이, 추천인의 실명', shots: '표지, 펼친 면, 책장에 꽂힌 모습, 부록', theme: 'warm', reward: { pat: 'early', max: 10, band: [2, 8, 15], names: [], why: '도서는 할인 폭이 작아서 한정 부록 유무로 나눠요' } },
-    sports: { ko: '스포츠·아웃도어', re: /운동|러닝|골프|등산|캠핑|텐트|자전거|요가|헬스|낚시|수영|아웃도어|보호대/, basis: '1만%를 넘긴 프로젝트가 없어서 와디즈 안내 자료와 다른 카테고리를 참고했어요',
+    sports: { ko: '스포츠·아웃도어', re: /운동|러닝|골프|등산|캠핑|텐트|자전거|요가|헬스|낚시|수영|아웃도어|보호대/, basis: '5,000%를 넘긴 프로젝트가 없어서 와디즈 안내 자료와 다른 카테고리를 참고했어요',
       flow: ['hero', 'moment', 'demo', 'compare', 'point', 'point', 'proof', 'usecase', 'howto', 'lineup', 'reward', 'choose', 'spec'], cut: ['point', 'howto', 'lineup', 'choose'],
       open: '실제로 쓰는 현장의 가장 힘든 순간에서 시작한다', gifs: ['펴고 접는 데 걸리는 실제 시간', '흔들고 잡아당기는 버티기 시연', '몸에 맞게 조절하는 손'], proof: '무게·접은 크기·하중과 시험 조건', shots: '현장 전체 모습, 결합부 확대, 접은 크기 비교, 착용', theme: 'impact', reward: { pat: 'set', max: 42, band: [4, 10, 12], names: ['혼자 쓰는 구성', '둘이 쓰는 구성', '가족 구성'], why: '인원수로 나누면 고르기 쉬워요' } },
     etc: { ko: '그 밖의 제품', re: /$^/, basis: '와디즈 안내 자료 기준이에요',
@@ -36,15 +36,78 @@
   };
   const ORDER = ['beauty', 'kids', 'book', 'sports', 'tech', 'fashion', 'home', 'food'];
   const guess = t => ORDER.find(k => CATS[k].re.test(t || '')) || 'etc';
+
+  /* ---------- 뷰티 세부 ----------  law: cos 화장품 / dev 기기 / food 먹는 것 */
+  const SUBS = {
+    device: { ko: '뷰티 기기', re: /기기|고주파|EMS|LED|디바이스|괄사|마사지|고데기|드라이|초음파|갈바닉/i, basis: '기기 3개(고주파 2, 고데기 1)를 봤어요', law: 'dev', theme: 'duo',
+      flow: ['hero', 'demo', 'proof', 'howto', 'myth', 'guide', 'point', 'point', 'compare', 'usecase', 'care', 'package', 'reward', 'choose', 'review', 'spec'], cut: ['care', 'point', 'usecase', 'package'],
+      open: '하루 몇 분 쓰는 장면부터 보여준다. 아프지 않은지, 매일 할 수 있는지 같은 의심에 먼저 답한다', gifs: ['얼굴에 대고 움직이는 순서', '버튼·단계가 바뀌는 화면', '손이나 화장대 위에서 크기 비교'], proof: '시험 기관·대상·기간·조건, 전기용품 안전인증, 의료기기면 허가번호', shots: '손에 든 크기, 접촉면 확대, 충전 거치, 소모품까지 정렬',
+      reward: { pat: 'early', max: 45, band: [15, 25, 45], names: [], why: '본체는 단계로 나누고, 젤·카트리지는 따로 추가 구성으로 둬요' } },
+    cream: { ko: '크림·세럼·앰플', re: /크림|세럼|앰플|에센스|로션|토너|스킨|보습/i, basis: '크림 2개, 앰플·세럼 2개를 봤어요', law: 'cos', theme: 'warm',
+      flow: ['hero', 'myth', 'solution', 'detail', 'points', 'point', 'proof', 'point', 'howto', 'usecase', 'reward', 'choose', 'review', 'spec'], cut: ['point', 'usecase', 'detail', 'choose'],
+      open: '성분 이름보다 바르는 순간의 느낌이나 잘못 알던 상식으로 시작한다. 어려운 성분은 회사 팀이나 음식처럼 익숙한 것에 빗댄다', gifs: ['제형을 떠서 바르는 손등', '흘러내리거나 늘어나는 농도', '바른 뒤 손가락을 떼는 촉감'], proof: '완제품 기준 함량(%), 인체적용시험 기관·인원·기간, 기능성 심사 여부', shots: '제형 확대, 용기 질감, 원료, 화장대 위',
+      reward: { pat: 'bundle', max: 50, band: [3, 9, 17], names: ['처음 써보기', '꾸준히 쓰기', '아침저녁 넉넉히', '가족과 나누기'], why: '며칠 쓰는 양인지와 1개당 값을 같이 적은 묶음이 여러 번 보였어요' } },
+    mask: { ko: '마스크팩', re: /마스크\s*팩|시트|모델링|패드|팩\b|팩$/i, basis: '마스크팩 4개를 봤어요', law: 'cos', theme: 'clean',
+      flow: ['hero', 'demo', 'solution', 'point', 'detail', 'myth', 'proof', 'point', 'howto', 'lineup', 'reward', 'choose', 'review', 'spec'], cut: ['point', 'lineup', 'detail', 'choose'],
+      open: '붙이거나 짜는 동작을 바로 보여주고, 문장은 그 동작을 중계하듯 짧게 끊어 쓴다', gifs: ['얼굴에 붙이는 순서(펼치기·붙이기·떼기)', '팩을 들어 늘려 보기', '에센스가 떨어지는 모습'], proof: '1장 용량, 붙이는 시간, 시험 자료의 조건', shots: '시트 질감, 붙인 얼굴 옆모습, 낱장과 상자, 고민별 종류',
+      reward: { pat: 'bundle', max: 50, band: [3, 7, 15], names: ['첫 만남 구성', '두 상자 구성', '넉넉한 구성', '나눠 쓰는 구성'], why: '작은 체험 구성을 하나 두고, 장당 값이 내려가는 걸 보여줘요' } },
+    patch: { ko: '부위 패치·바디', re: /패치|셀룰|바디|넥|목주름|복부/i, basis: '패치 4개를 봤어요', law: 'cos', theme: 'impact',
+      flow: ['hero', 'demo', 'demo', 'howto', 'proof', 'point', 'myth', 'usecase', 'lineup', 'reward', 'choose', 'review', 'spec'], cut: ['demo', 'lineup', 'usecase', 'choose'],
+      open: '붙이고 떼는 장면으로 시작한다. 애쓴 일과 붙이는 일을 비교하되, 살이 빠진다는 말은 쓰지 않는다', gifs: ['붙이는 순간과 떼는 순간', '움직여도 안 떨어지는 모습', '옷 안에서 비치지 않는 모습'], proof: '인체적용시험의 부위·인원·기간, 접착 시간, 저자극 시험', shots: '부위별 붙인 모습, 패치 안쪽 확대, 부위별 크기 비교',
+      reward: { pat: 'bundle', max: 50, band: [3, 7, 12], names: ['짧게 써보기', '한 부위 집중', '두 부위 함께', '온몸 구성'], why: '부위 × 쓰는 기간으로 나누면 고르기 쉬워요' } },
+    tone: { ko: '미백·선케어', re: /미백|톤업|선크림|선케어|자외선|기미|잡티|SPF/i, basis: '선크림 1개, 미백 에센스 1개를 봤어요', law: 'cos', theme: 'clean',
+      flow: ['hero', 'myth', 'compare', 'demo', 'solution', 'proof', 'point', 'point', 'howto', 'usecase', 'reward', 'choose', 'review', 'spec'], cut: ['point', 'usecase', 'compare', 'choose'],
+      open: '바르는 순서나 양처럼 다들 하는 습관을 뒤집는다. 효과 말은 기능성 심사를 받은 문구 안에서만', gifs: ['펴 바른 뒤 하얗게 뜨지 않는 모습', '물·땀에 손등을 대보는 시연', '화장 위에 덧바르기'], proof: '기능성화장품 심사·보고 여부, SPF·PA 시험, 시험 조건', shots: '제형 확대, 야외 사용, 한 번에 쓰는 양',
+      reward: { pat: 'bundle', max: 50, band: [3, 8, 18], names: ['하나 써보기', '두 개 구성', '계절 내내 구성', '일 년 준비 구성'], why: '쓰는 기간과 1개당 값을 리워드 이름에 넣은 경우가 여러 번 보였어요' } },
+    hair: { ko: '샴푸·두피·헤어', re: /샴푸|두피|헤어|탈모|모발|트리트먼트/i, basis: '샴푸 1개, 헤어 부스터 1개를 봤어요', law: 'cos', theme: 'impact',
+      flow: ['hero', 'demo', 'proof', 'myth', 'solution', 'point', 'point', 'howto', 'compare', 'usecase', 'reward', 'choose', 'review', 'spec'], cut: ['point', 'compare', 'usecase', 'choose'],
+      open: '빗이 걸리다가 내려가는 것처럼 말 없이 보이는 전후 동작으로 시작한다. 안 해도 되는 과정을 하나씩 지운다', gifs: ['엉킨 머리와 빗이 내려가는 머리', '거품을 내고 헹구는 순서', '말린 뒤 흔들리는 머리결'], proof: '시험 기관·인원·기간, 기능성(탈모 증상 완화) 심사 여부', shots: '정수리·옆모습, 거품 질감, 욕실에 놓인 모습',
+      reward: { pat: 'bundle', max: 50, band: [3, 7, 15], names: ['한 병 써보기', '욕실 두 병', '넉넉한 구성', '가족 욕실 구성'], why: '샴푸만 / 함께 쓰는 제품까지, 두 갈래로 나눈 경우가 있었어요' } },
+    inner: { ko: '이너뷰티·다이어트 식품', re: /구미|이너뷰티|다이어트|푸룬|먹는|효소|유산균|콜라겐\s*(젤리|스틱|분말|구미)|건강기능/i, basis: '구미 1개, 스틱 1개를 봤어요', law: 'food', theme: 'soft',
+      flow: ['hero', 'making', 'detail', 'point', 'demo', 'myth', 'point', 'usecase', 'howto', 'reward', 'choose', 'review', 'spec'], cut: ['point', 'usecase', 'detail', 'choose'],
+      open: '참는 이야기 대신 좋아하는 음식과 맛으로 시작한다. 일반식품이면 몸의 변화를 말하지 않는다', gifs: ['뜯어서 바로 먹는 순간', '구미를 누르거나 자르는 식감', '가방에서 꺼내는 모습'], proof: '원재료와 함량, 1포 열량·당류, 제조 시설 인증, 건강기능식품이면 인정받은 기능성 문구 그대로', shots: '낱개 포장, 원료, 하루치 양, 상자',
+      reward: { pat: 'bundle', max: 50, band: [3, 9, 17], names: ['맛보기 구성', '매일 먹는 구성', '떨어질 걱정 없는 구성', '나눠 먹는 구성'], why: '며칠 먹는 양인지와 1포 값을 적어요. 이름에 날씬·변신 같은 말은 넣지 마세요' } },
+    etc: { ko: '향수·메이크업·그 밖', re: /향수|쿠션|립|섀도|마스카라|파운데|브러시|네일/i, basis: '따로 본 프로젝트가 없어서 뷰티 공통 기준이에요', law: 'cos' },
+  };
+  const ORD = ['patch', 'device', 'mask', 'hair', 'inner', 'tone', 'cream'], guessSub = t => ORD.find(k => SUBS[k].re.test(t || '')) || (SUBS.etc.re.test(t || '') ? 'etc' : 'cream');
+  // 'beauty/mask' 처럼 세부 종류까지 합친 규칙
+  const get = c => { const [a, b] = String(c || '').split('/'), C = CATS[a] || CATS.etc; return a === 'beauty' && SUBS[b] ? { ...C, ...SUBS[b], ko: `뷰티 · ${SUBS[b].ko}` } : C; };
+  /* ---------- 광고 표현 ----------
+     화장품법 제13조, 식약처 「화장품 표시·광고 관리 지침」(2026-11-30 개정, 보도자료·기사로 확인. 원문 대조 필요), 식품 등의 표시·광고에 관한 법률 제8조, 의료기기 오인 광고 단속 사례 */
+  const LAW = {
+    cos: [
+      [/세포|유전자|DNA|줄기|재생|리셋|회춘|역노화|피부\s*나이|안티\s*에이징\s*치료/, 'high', '화장품이 몸속에 작용한다고 읽혀요', '바르는 느낌, 촉촉함, 결 같은 겉으로 확인되는 말로 바꾸세요'],
+      [/아토피|건선|피부염|습진|홍조|뾰루지|항염|소염|항균|살균|여드름(?!성\s*피부)|사마귀|쥐젖|무좀|상처|흉터/, 'high', '질환이나 증상 이름이에요', '빼세요. "여드름성 피부 사용 적합"은 인체적용시험 자료가 있을 때만 쓸 수 있어요'],
+      [/지방|살\s*(이\s*)?(빠|빼)|체중|날씬|슬리밍|다이어트|지흡|셀룰\s*(흡입|삭제|제거|분해)/, 'high', '살이 빠진다고 읽혀요', '붙이는 편리함·밀착·온열감으로 바꾸세요. "일시적 셀룰라이트 감소"는 인체적용시험 자료가 있을 때만'],
+      [/이중턱|중안부|V\s*라인|얼굴\s*(축소|윤곽)|작아지는\s*얼굴/i, 'high', '얼굴 모양이 바뀐다는 표현이에요 (2026년 11월 개정 지침에 추가된 유형)', '빼세요'],
+      [/보톡스|필러|시술|레이저|울쎄라|써마지|피부과|병원|의료기기|메디컬\s*디바이스|의사|약사/, 'high', '의료 시술이나 의료인을 떠올리게 해요', '시술 비교와 의료인 추천은 빼세요'],
+      [/미백|화이트닝|하얘|주름\s*(개선|완화|삭제|제거)|자외선\s*차단|탈모|기미|잡티|멜라닌/, 'mid', '기능성화장품 심사·보고를 받은 제품만 쓸 수 있는 말이에요', '심사받은 문구 그대로 쓰고, 삭제·제거라고는 쓰지 마세요'],
+      [/식약처\s*(허가|인증|승인|인정)/, 'high', '화장품은 "심사"나 "보고"예요', '"기능성화장품 심사필"처럼 받은 그대로 쓰세요'],
+      [/\d+\s*배|흡수율|\d+(\.\d+)?\s*%\s*(개선|감소|증가|상승)/, 'mid', '시험 자료가 있어야 쓰는 수치예요', '시험 기관·대상·기간·조건을 바로 옆에 적으세요'],
+      [/ppm|ppb/i, 'low', '작은 단위는 소비자가 헷갈려요', '완제품 기준 %를 함께 적으세요 (식약처 권장)'],
+      [/노폐물|독소|고기능성\s*\S*\s*원료/, 'mid', '몸속 노폐물이나 특별한 원료로 오인될 수 있어요', '"피부 표면의 노폐물 세정"처럼 범위를 좁히세요'],
+    ],
+    dev: [
+      [/주름\s*(개선|완화|제거)|리프팅|여드름|기미|잡티|통증|염증|치료|혈액\s*순환|근육통|지방|셀룰|세포|재생/, 'high', '의료기기 허가가 있어야 쓰는 목적이에요', '허가·신고가 없으면 "피부 관리", "사용감", "루틴"으로 바꾸세요. 허가가 있으면 허가받은 문구만'],
+      [/보톡스|필러|시술|울쎄라|써마지|피부과|병원|샷\s*효과/, 'high', '시술을 대신한다고 읽혀요', '값을 비교하더라도 효과가 같다고 쓰지 마세요'],
+    ],
+    food: [
+      [/체지방|지방|살\s*(이\s*)?(빠|빼)|체중|감량|식욕|날씬|슬림|다이어트|칼로리\s*컷|위고비|마운자로|GLP/i, 'high', '일반식품은 다이어트 효과를 말할 수 없어요', '맛·원료·편의성으로 바꾸세요. 건강기능식품이면 인정받은 기능성 문구 그대로만'],
+      [/배변|변비|쾌변|배출|해독|디톡스|노폐물|장\s*건강|면역|혈당|콜레스테롤|피로\s*회복|붓기/, 'high', '몸의 기능을 바꾼다고 읽혀요', '건강기능식품으로 인정받은 문구가 아니면 빼세요'],
+    ],
+  };
+  const lawOf = (cat, type) => { const [a] = String(cat || '').split('/'); if (a === 'beauty') return get(cat).law || 'cos'; if (a === 'food') return 'food'; return /마사지|저주파|고주파|온열|교정|찜질|EMS/i.test(type || '') ? 'dev' : ''; };
+  const banText = l => l === 'cos' ? '화장품이다. 세포·재생·항염·항균·지방·살 빠짐·얼굴 축소·시술 비교·의사 추천·전후 비교 사진은 쓰지 않는다. 미백·주름 개선·자외선 차단·탈모 증상 완화는 입력에 기능성 심사·보고가 적혀 있을 때만 그 문구대로 쓴다. 수치에는 시험 기관·대상·기간·조건을 붙인다. 고객 후기를 빌려 효능을 말하지도 않는다. 대신 제형, 바르는 느낌, 향, 밀착, 쓰는 순서와 습관을 구체적으로 쓴다.' : l === 'dev' ? '입력에 의료기기 허가번호가 없으면 일반 미용·생활용품이다. 주름 개선·리프팅·통증·혈액순환·지방·세포·치료, 시술과 같은 효과라는 말을 쓰지 않는다. 대신 쓰는 시간, 촉감, 단계, 편한 자세, 루틴을 쓴다.' : l === 'food' ? '건강기능식품이라고 입력에 없으면 일반식품이다. 다이어트·체지방·식욕·배변·면역처럼 몸이 바뀐다는 말을 쓰지 않는다. 후기로도 말하지 않는다. 대신 맛, 식감, 원료, 먹는 장면, 간편함을 쓴다.' : '';
   const TAIL = ['faq', 'making', 'why', 'ship', 'maker'];
   // 첫 펀딩은 시연·근거로, 앙코르는 기록·후기로 믿음을 만든다
-  function flow(cat, round, len) {
-    const C = CATS[cat] || CATS.etc; let f = [...C.flow, ...TAIL.filter(t => !C.flow.includes(t))]; if (round !== 'again') f = f.filter(t => t !== 'review');
-    if (len === 'short') for (const t of C.cut) { const i = f.lastIndexOf(t); if (i > 0) f.splice(i, 1); }
+  // arc: 이야기 줄기를 고르면 첫 화면 다음을 그 순서로 바꾸고, 뒤에서 같은 섹션을 하나씩 뺀다
+  function flow(cat, round, len, arc) {
+    const C = get(cat), H = Arcs.head(arc); let f = [...C.flow, ...TAIL.filter(t => !C.flow.includes(t))]; if (H.length) { const r = f.slice(1); for (const t of H) { const i = r.indexOf(t); if (i >= 0) r.splice(i, 1); } if (!H.includes('empathy')) for (let i; (i = r.indexOf('empathy')) >= 0;) r.splice(i, 1); f = ['hero', ...H, ...r]; } if (round !== 'again') f = f.filter(t => t !== 'review');
+    if (len === 'short') for (const t of C.cut) { const i = f.lastIndexOf(t); if (i > H.length) f.splice(i, 1); }
     if (round === 'again') { f = f.filter(t => t !== 'review'); const e = f.indexOf('empathy'); if (e > 0 && len === 'short') f.splice(e, 1); f.splice(1, 0, 'record', 'again', 'review'); } return f;
   }
-  function brief(cat, round) {
-    const C = CATS[cat] || CATS.etc;
+  function brief(cat, round, type) {
+    const C = get(cat);
     return `카테고리: ${C.ko}
 - 여는 법: ${C.open}.
 - 움직임으로 보여줄 것: ${C.gifs.join(' / ')}.
@@ -53,7 +116,7 @@
 - ${round === 'again' ? '앙코르 펀딩이다. 입력의 이전 기록과 실제 후기로 먼저 믿음을 준 뒤, 왜 다시 왔고 무엇이 달라졌는지 말한다. 기록에는 반드시 기준일을 붙인다.' : '첫 펀딩이다. 후기나 누적 기록이 없으니 만들지 말고, 시연·측정값·만든 사람의 이력으로 믿음을 준다. record, again, review 섹션은 쓰지 않는다.'}
 - point 섹션은 eyebrow 에 이득을 여는 짧은 말, headline 에 굵게 읽힐 결과를 쓴다. 두 줄이 이어져 한 문장으로 읽혀야 한다.
 - 비교와 수치는 익숙한 물건에 빗댄다. 단, 입력에서 계산되는 것만 쓴다.
-- 값은 이득과 근거를 다 말한 뒤 reward 에서 꺼낸다.`;
+- 값은 이득과 근거를 다 말한 뒤 reward 에서 꺼낸다.${banText(lawOf(cat, type)) ? '\n- 광고 표현: ' + banText(lawOf(cat, type)) : ''}`;
   }
   // 설득은 디자인 이미지, 약속·정보는 글로
   const TEXT = ['faq', 'making', 'why', 'ship', 'maker', 'notice', 'spec', 'event'];
@@ -66,7 +129,7 @@
   // 한 구성의 계산: 정가 합계 · 할인율 · 남는 돈
   function calc(r, i) { const list = (num(r.unit) || num(i.price)) * r.n, price = Math.round(+r.price) || 0, cost = (num(r.uc) || num(i.cost)) * r.n + num(i.ship) + price * num(i.fee) / 100; return { ...r, list, price, disc: list ? Math.max(0, Math.floor((1 - price / list) * 100)) : 0, left: price - cost, rate: price ? (price - cost) / price : 0 }; }
   function design(i, cat) {   // i: { price, cost, ship, fee, qty, max, keep, opts, pat }
-    const C = CATS[cat] || CATS.etc, R = C.reward, pat = PATS[i.pat] ? i.pat : R.pat, P = num(i.price), max = Math.min(80, num(i.max) || R.max), Q = num(i.qty) || 300, keep = (i.keep === '' || i.keep == null ? 20 : num(i.keep)) / 100, out = [],
+    const C = get(cat), R = C.reward, pat = PATS[i.pat] ? i.pat : R.pat, P = num(i.price), max = Math.min(80, num(i.max) || R.max), Q = num(i.qty) || 300, keep = (i.keep === '' || i.keep == null ? 20 : num(i.keep)) / 100, out = [],
       // 옵션마다 값이 다르면 "32GB 2190000/1450000" 처럼 정가/원가를 붙임
       opts = String(i.opts || '').split(/[,\n](?!\d{3})/).map(s => s.trim()).filter(Boolean).slice(0, 12).map(s => { const m = s.match(/^(.*?)\s+(\d[\d,]{3,})원?(?:\s*\/\s*(\d[\d,]*)원?)?$/); return m ? { t: m[1], unit: num(m[2]), uc: num(m[3]) } : { t: s }; });
     if (P < 100) throw new Error('정가를 먼저 적어주세요'); let lowered = false;
@@ -76,7 +139,7 @@
       const qty = Math.max(5, Math.round(Q * share / 5) * 5), twin = out.find(r => r.name === name && r.price === Math.max(100, price)); if (twin) { twin.qty += qty; twin.badge = badge || twin.badge; return; }   // 단계가 같은 값이 되면 합침
       out.push({ badge, name, n, price: Math.max(100, price), qty, ...(o.unit ? { unit: o.unit, uc: o.uc } : {}) });
     };
-    const nm = (k, n) => R.names[k] || `${n}개 구성`;
+    const D = num(i.days), per = n => { const d = D * n; return !D ? '' : d < 14 ? `${d}일분` : d < 60 ? `${Math.round(d / 7)}주분` : d < 350 ? `${Math.round(d / 30)}개월분` : '1년분'; }, nm = (k, n) => R.names[k] || `${n}개 구성`;
     if (pat === 'early') {
       const L = opts.length ? opts.slice(0, 3) : max <= 15 ? [{ t: '기본' }, { t: '한정 부록 포함' }] : [{ t: '' }]; const st = max <= 15 ? [['', 0, 1]] : [['울트라 얼리버드', 0, .15], ['슈퍼 얼리버드', 3, .3], ['얼리버드', 6, .55]];
       L.forEach(o => (L.length > 2 ? st.slice(0, 2) : st).forEach(([b, m, s]) => put(b, `${o.t ? o.t + ' ' : ''}단품`, 1, max - m, s / L.length, o))); if (max > 15) put('', '함께 받는 2개 구성', 2, max, .1);
@@ -87,11 +150,12 @@
       put('', names[3] && N[0] > 3 ? names[3] : '선물까지 한 번에', N[0], max - base[0], .1); put('', names[2] || `${N[1]}개 구성`, N[1], max - base[1], .15); put('슈퍼 얼리버드', names[1] || '2개 구성', 2, max - base[2] + 2, .15); put('얼리버드', names[1] || '2개 구성', 2, max - base[2], .2); put('슈퍼 얼리버드', pat === 'bundle' && names[0] ? names[0] : '단품', 1, max - base[3] + 3, .15); put('얼리버드', pat === 'bundle' && names[0] ? names[0] : '단품', 1, max - base[3], .25);
     }
     // 다 팔려도 준비한 제품 수를 넘지 않게
+    if (D) out.forEach(r => { r.name = `${r.name} · ${per(r.n)}`; });
     const need = out.reduce((a, r) => a + r.n * r.qty, 0); if (need > Q) out.forEach(r => { const q = r.qty * Q / need; r.qty = Math.max(1, q >= 10 ? Math.floor(q / 5) * 5 : Math.floor(q)); });
     return { list: out, lowered, pat };
   }
   function check(list, i, cat) {
-    const C = CATS[cat] || CATS.etc, L = list.map(r => calc(r, i)), out = [], add = (level, what, fix) => out.push({ level, what, fix }); if (!L.length) return out; const pr = L.map(r => r.price), hi = Math.max(...pr);
+    const C = get(cat), L = list.map(r => calc(r, i)), out = [], add = (level, what, fix) => out.push({ level, what, fix }); if (!L.length) return out; const pr = L.map(r => r.price), hi = Math.max(...pr);
     L.filter(r => num(i.cost) && r.left <= 0).forEach(r => add('high', `"${r.name}"은 팔수록 손해예요 (${won(r.left)})`, '가격을 올리거나 할인율을 낮추세요'));
     L.filter(r => r.price > r.list).forEach(r => add('high', `"${r.name}" 가격이 정가 합계보다 비싸요`, '가격이나 개수를 확인하세요'));
     if (!num(i.cost)) add('mid', '원가가 없어서 남는 돈을 계산하지 못했어요', '포장까지 포함한 1개 원가를 적으세요'); if (!num(i.fee)) add('mid', '수수료가 0%로 계산됐어요', '와디즈 요금제와 결제 수수료를 확인해서 합친 비율을 적으세요');
@@ -102,10 +166,10 @@
   }
   const total = (list, i) => list.map(r => calc(r, i)).reduce((a, r) => ({ sales: a.sales + r.price * r.qty, left: a.left + r.left * r.qty, qty: a.qty + r.n * r.qty }), { sales: 0, left: 0, qty: 0 });
   // 기획·디자인에 들어가는 모양:  이름 :: 정가 | 펀딩가 | 할인율 | 구성 | 수량
-  const items = (list, i) => list.map(r => calc(r, i)).map(r => ({ t: (r.badge ? `[${r.badge}] ` : '') + r.name, d: [won(r.list), won(r.price), r.disc + '%', r.n + '개', '선착순 ' + r.qty + '개'].join(' | ') }));
+  const items = (list, i) => list.map(r => calc(r, i)).map(r => ({ t: (r.badge ? `[${r.badge}] ` : '') + r.name, d: [won(r.list), won(r.price), r.disc + '%', r.n + '개' + (r.n > 1 ? ` (1개 ${won(Math.floor(r.price / r.n / 10) * 10)})` : ''), '선착순 ' + r.qty + '개'].join(' | ') }));
   const text = (list, i) => items(list, i).map(x => `${x.t}: ${x.d.replace(/ \| /g, ' / ')}`).join('\n');
   // "정가 | 펀딩가 | …" 를 읽음. 한 칸이면 그대로 값으로
   function price(d) { const p = String(d || '').split('|').map(s => s.trim()); return p.length < 2 ? { price: p[0], list: '', disc: '', conf: '', qty: '' } : { list: p[0] || '', price: p[1] || '', disc: p[2] || '', conf: p[3] || '', qty: p[4] || '' }; }
   const say = d => { const p = price(d); return [p.list && p.price ? `정가 ${p.list} → ${p.price}` : p.price || p.list, p.disc && `${p.disc} 할인`, p.conf, p.qty].filter(Boolean).join(', '); };
-  return { CATS, PATS, TEXT, guess, flow, brief, design, calc, check, total, items, text, price, say, won, num };
+  return { CATS, SUBS, LAW, get, guessSub, lawOf, banText, PATS, TEXT, guess, flow, brief, design, calc, check, total, items, text, price, say, won, num };
 });

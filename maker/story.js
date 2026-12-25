@@ -4,9 +4,9 @@
    · 원칙: 입력에 없는 숫자·후기·인증은 지어내지 않음 → [자료 필요: …] 로 비워 둠
    · 와디즈 기준: 메이커센터 가이드(2026-12-25 확인) — 본문은 텍스트로, 이미지에 글자 넣지 않기,
      첫 화면은 이미지 1·메시지 1줄·숫자 1개, 메이커 실물 사진(AI 불가), 펀딩 이유, 발송 정보
-   · 카테고리별 순서와 리워드 규칙은 wadiz.js
+   · 카테고리별 순서·리워드·광고 표현은 wadiz.js, 이야기 줄기와 제목·썸네일 문장은 arcs.js
    ============================================================ */
-(function (root, make) { const node = typeof module === 'object' && module.exports, m = make(node ? require('./wadiz.js') : root.Wadiz); if (node) module.exports = m; else root.Story = m; })(typeof self !== 'undefined' ? self : this, W => {
+(function (root, make) { const node = typeof module === 'object' && module.exports, m = make(node ? require('./wadiz.js') : root.Wadiz, node ? require('./arcs.js') : root.Arcs); if (node) module.exports = m; else root.Story = m; })(typeof self !== 'undefined' ? self : this, (W, A) => {
   /* ---------- 섹션 ----------  lay: 쓸 수 있는 디자인(앞이 기본) · shot: 촬영 컨셉 */
   const TYPES = {
     hero:     { ko: '첫 화면', goal: '3초 안에 무엇이고 왜 좋은지', lay: ['cover', 'top', 'statement'], shot: 'hero' },
@@ -74,26 +74,29 @@
 - 인증서·시험성적서처럼 실제 자료여야 하는 것은 gen 으로 만들지 않는다.${w ? `
 - 실험·시연은 결과를 증명하는 장면이라 실제로 찍어야 한다. demo 의 kind 는 gif 로 두고, desc 에 휴대폰으로 3초 안에 찍을 수 있게 손동작·거리·배경을 적고, need 에 "직접 촬영: 무엇을" 을 적는다.` : ''}`;
 
-  function planPrompt(b, mode, len, photos, o = {}) {   // o: { cat, round, rewards }
-    const M = MODES[mode], wz = mode === 'wadiz', flow = wz ? W.flow(o.cat, o.round, len) : M.flow[len] || M.flow.short;
-    return `당신은 한국 ${mode === 'wadiz' ? '와디즈 펀딩' : '온라인 쇼핑몰'} 상세페이지를 기획하는 시니어 콘텐츠 마케터다. 디자인보다 먼저, 잘 팔리는 이야기 구조를 만든다. JSON 객체 하나로만 답한다.
+  // Claude로 만들 때는 응답 틀(SCHEMA)을 따로 못 보내서 모양을 글로 알려줌
+  const SHAPE_S = '{"type":"","goal":"","eyebrow":"","headline":"","body":"","items":[{"t":"","d":""}],"visual":{"kind":"gen","desc":"","photo":0},"need":[""],"link":""}';
+  const SHAPE_P = wz => `{"strategy":{"situation":"","message":"",${wz ? '"arc":"","arcWhy":"","hooks":[""],' : ''}"titles":[""],${wz ? '"thumbs":[{"small":"","big":"","photo":""}],"launch":[{"when":"","text":""}],' : ''}"usps":[{"t":"","why":"","proof":""}],"objections":[{"q":"","a":""}],"missing":[""]},"sections":[${SHAPE_S}]}`;
+  function planPrompt(b, mode, len, photos, o = {}) {   // o: { cat, round, rewards, arc }
+    const M = MODES[mode], wz = mode === 'wadiz', flow = wz ? W.flow(o.cat, o.round, len, o.arc) : M.flow[len] || M.flow.short;
+    return `당신은 한국 ${mode === 'wadiz' ? '와디즈 펀딩' : '온라인 쇼핑몰'} 상세페이지를 기획하는 시니어 콘텐츠 마케터다. 디자인보다 먼저, 잘 팔리는 이야기 구조를 만든다. JSON 객체 하나로만 답한다. 모양은 ${SHAPE_P(wz)}
 
 ${TRUTH}
 
 판매처: ${M.ko}. ${M.brief}
-${wz ? W.brief(o.cat, o.round) + '\n' : ''}말투: ${b.tone || TONES[0]}
-
+${wz ? W.brief(o.cat, o.round, b.type) + '\n' : ''}말투: ${b.tone || TONES[0]}
+${wz ? '\n' + A.brief(o.arc, o.cat) + '\n' : ''}
 순서:
 1) strategy 를 먼저 정한다.
  - situation: 이 제품이 필요한 구체적인 상황 한 문장 (나이·성별보다 상황)
  - message: 페이지 전체를 관통하는 핵심 메시지 한 문장
- - titles: ${mode === 'wadiz' ? '프로젝트 제목' : '첫 화면 헤드라인'} 후보 3개 (서로 다른 접근: ${wz ? '입력에 있는 숫자 + 익숙한 말로 풀어쓴 제품 설명 / 필요한 상황 / 의외성. 앞에 [한정·신제품 같은 사실] 뱃지를 붙여도 된다' : '상황 / 수치·사실 / 의외성'})
+${wz ? A.asks(o.round === 'again') : ' - titles: 첫 화면 헤드라인 후보 3개 (서로 다른 접근: 상황 / 수치·사실 / 의외성)'}
  - usps: 핵심 소구점 2~3개. t=소구점, why=고객에게 생기는 변화, proof=입력에서 찾은 근거 (없으면 "")
  - objections: 사기 전에 망설이는 이유 2~3개와 답 {q, a}
  - missing: 설득력을 높이려면 더 받아야 할 자료 최대 5개, 중요한 순서
 2) sections 를 짠다. 기본 순서: ${flow.join(' → ')}
  - type 은 ${Object.entries(TYPES).filter(([, t]) => mode === 'wadiz' || !t.w).map(([k, t]) => `${k}(${t.ko})`).join(', ')} 중에서만.
- - 이 제품에 필요 없거나 자료가 없어 힘이 빠지는 섹션은 빼고, 순서도 더 설득력 있게 바꿔도 된다.${mode === 'wadiz' ? ' 단 hero, points 또는 point, why, ship, maker 는 반드시 넣는다.' : ''}
+ - 이 제품에 필요 없거나 자료가 없어 힘이 빠지는 섹션은 빼고, 순서도 더 설득력 있게 바꿔도 된다.${wz ? ' 단 이야기 줄기로 정한 앞부분 순서는 지킨다.' : ''}${mode === 'wadiz' ? ' 단 hero, points 또는 point, why, ship, maker 는 반드시 넣는다.' : ''}
  - 첫 화면은 이미지 하나, 메시지 한 줄, 입력에서 확인된 숫자 하나로 끝낸다. 확인된 숫자가 없으면 숫자를 넣지 않는다.
  - goal: 이 섹션이 고객의 어떤 질문에 답하는지 한 문장.
  - compare 의 items 는 {t: 비교 항목, d: "기존 | 이 제품"}. spec·${wz ? '' : 'reward·'}ship·notice 의 items 는 {t: 항목, d: 값}. faq 는 {t: 질문, d: 답}. review 는 {t: 작성자 표시, d: 후기}. proof 는 {t: 수치나 인증명, d: 조건·기관}.${wz ? ` reward 의 items 는 {t: 리워드 이름, d: "정가 | 펀딩가 | 할인율 | 구성 | 수량"}${o.rewards ? ' 이며 <리워드 옵션과 가격> 을 순서와 숫자 그대로 옮긴다' : ''}. choose 는 {t: 이런 분, d: 맞는 리워드}. moment 는 {t: 상황, d: 그때 생기는 결과}. myth 는 {t: 흔한 생각, d: 실제}. record 는 {t: 숫자, d: 무엇인지와 기준일}. 같은 type 이 이어지면 서로 다른 장면을 쓴다.` : ''}
@@ -110,13 +113,14 @@ ${data(b)}
   }
   function sectionPrompt(b, mode, plan, i, ask, photos, o = {}) {
     const s = plan.sections[i];
-    return `당신은 한국 ${MODES[mode].ko} 기획자다. 이미 정해진 기획에서 ${i + 1}번째 섹션 하나만 다시 쓴다. sections 와 같은 모양의 JSON 객체 {"section": {...}} 로만 답한다.
+    return `당신은 한국 ${MODES[mode].ko} 기획자다. 이미 정해진 기획에서 ${i + 1}번째 섹션 하나만 다시 쓴다. JSON 객체 {"section": ${SHAPE_S}} 모양으로만 답한다.
 
 ${TRUTH}
 
 핵심 메시지: ${plan.strategy.message}
-${mode === 'wadiz' ? W.brief(o.cat, o.round) + '\n' : ''}전체 흐름: ${plan.sections.map((x, n) => `${n + 1}.${TYPES[x.type].ko} "${plain(x.headline)}"`).join(' / ')}
-다시 쓸 섹션(type=${s.type}, ${TYPES[s.type].ko}): ${JSON.stringify({ goal: s.goal, eyebrow: s.eyebrow, headline: s.headline, body: s.body, items: s.items, visual: s.visual })}
+${mode === 'wadiz' ? W.brief(o.cat, o.round, b.type) + '\n' : ''}전체 흐름: ${plan.sections.map((x, n) => `${n + 1}.${TYPES[x.type].ko} "${plain(x.headline)}"`).join(' / ')}
+${i && plan.sections[i - 1].link ? `바로 앞 섹션이 "${plan.sections[i - 1].link}" 로 끝난다. 이 섹션의 제목은 그 말에 이어지는 대답이어야 한다.\n` : ''}${plan.sections[i + 1] && !W.TEXT.includes(s.type) ? `다음 섹션 제목은 "${plain(plan.sections[i + 1].headline)}" 이다. link 에는 그 제목이 궁금해지는 넘기는 말 한마디(22자 이내)를 쓴다.\n` : ''}
+다시 쓸 섹션(type=${s.type}, ${TYPES[s.type].ko}): ${JSON.stringify({ goal: s.goal, eyebrow: s.eyebrow, headline: s.headline, body: s.body, items: s.items, visual: s.visual, link: s.link || '' })}
 요청: ${String(ask || '더 구체적이고 설득력 있게').slice(0, 500)}
 type 은 바꾸지 않는다. 앞뒤 섹션과 겹치는 말은 쓰지 않는다.
 
@@ -130,15 +134,15 @@ ${visRule(mode === 'wadiz' ? 5 : 2, mode === 'wadiz')}
 ${data(b)}
 </입력>`;
   }
-  function checkPrompt(b, mode, plan) {
-    return `당신은 까다로운 ${mode === 'wadiz' ? '와디즈 심사 담당자이자 서포터' : '구매 전환을 책임지는 마케팅 디렉터'}다. 아래 상세페이지 원고를 검수한다. 칭찬은 하지 않는다. JSON 객체 하나로만 답한다.
+  function checkPrompt(b, mode, plan, o = {}) {
+    return `당신은 까다로운 ${mode === 'wadiz' ? '와디즈 심사 담당자이자 서포터' : '구매 전환을 책임지는 마케팅 디렉터'}다. 아래 상세페이지 원고를 검수한다. 칭찬은 하지 않는다. {"score":0,"verdict":"","issues":[{"n":0,"level":"","what":"","fix":""}]} 모양의 JSON 객체 하나로만 답한다.
 - score: 0~100. 80 이상은 그대로 집행해도 되는 수준일 때만.
 - verdict: 이 페이지를 본 사람이 사지 않을 가장 큰 이유 한 문장.
 - issues: 중요한 순서로 최대 8개. {n: 섹션 번호(전체 문제면 0), level: "high"|"mid"|"low", what: 무엇이 문제인지, fix: 바로 바꿔 넣을 문장이나 할 일}
-볼 것: 첫 화면만 보고 무엇인지 아는가 / 소구점이 고객의 이득으로 쓰였는가 / 근거 없는 수치나 과장 / 되풀이되는 말 / 망설임에 답하는가 / 오타와 어색한 문장 / 입력에 있는데 빠진 강점${mode === 'wadiz' ? ' / 메이커 이야기·펀딩 이유·발송 정보' : ''}
+볼 것: 첫 화면만 보고 무엇인지 아는가 / 앞 섹션 끝말에 다음 제목이 대답하는가, 어디서 이야기가 끊기는가 / 분위기가 확 바뀌는 자리가 있는가 / 소구점이 고객의 이득으로 쓰였는가 / 근거 없는 수치나 과장 / 되풀이되는 말 / 망설임에 답하는가 / 오타와 어색한 문장 / 입력에 있는데 빠진 강점${mode === 'wadiz' ? ' / 메이커 이야기·펀딩 이유·발송 정보' : ''}
 
 핵심 메시지: ${plan.strategy.message}
-${plan.sections.map((s, i) => `[${i + 1}] ${TYPES[s.type].ko}\n${plain(s.eyebrow)}\n${plain(s.headline)}\n${plain(s.body)}\n${s.items.map(x => `- ${x.t}: ${x.d}`).join('\n')}`).join('\n\n')}
+${plan.sections.map((s, i) => `[${i + 1}] ${TYPES[s.type].ko}\n${plain(s.eyebrow)}\n${plain(s.headline)}\n${plain(s.body)}\n${s.items.map(x => `- ${x.t}: ${x.d}`).join('\n')}${s.link ? `\n(넘기는 말) ${s.link}` : ''}`).join('\n\n')}${mode === 'wadiz' ? `\n\n제목 후보: ${(plan.strategy.titles || []).map(plain).join(' / ')}\n썸네일 문장: ${(plan.strategy.thumbs || []).map(t => `${t.small} ${t.big}`).join(' / ')}\n광고 표현 규칙: ${W.banText(W.lawOf(o.cat, b.type)) || '과장 금지'}` : ''}
 
 <입력>
 ${data(b)}
@@ -146,9 +150,9 @@ ${data(b)}
   }
 
   const STR = { type: 'STRING' }, ARR = i => ({ type: 'ARRAY', items: i }), OBJ = (p, r) => ({ type: 'OBJECT', properties: p, required: r || Object.keys(p) });
-  const SEC = OBJ({ type: STR, goal: STR, eyebrow: STR, headline: STR, body: STR, items: ARR(OBJ({ t: STR, d: STR })), visual: OBJ({ kind: STR, desc: STR, photo: { type: 'INTEGER' } }), need: ARR(STR) });
+  const SEC = OBJ({ type: STR, goal: STR, eyebrow: STR, headline: STR, body: STR, items: ARR(OBJ({ t: STR, d: STR })), visual: OBJ({ kind: STR, desc: STR, photo: { type: 'INTEGER' } }), need: ARR(STR), link: STR });
   const SCHEMA = {
-    plan: OBJ({ strategy: OBJ({ situation: STR, message: STR, titles: ARR(STR), usps: ARR(OBJ({ t: STR, why: STR, proof: STR })), objections: ARR(OBJ({ q: STR, a: STR })), missing: ARR(STR) }), sections: ARR(SEC) }),
+    plan: OBJ({ strategy: OBJ({ situation: STR, message: STR, arc: STR, arcWhy: STR, hooks: ARR(STR), titles: ARR(STR), thumbs: ARR(OBJ({ small: STR, big: STR, photo: STR })), launch: ARR(OBJ({ when: STR, text: STR })), usps: ARR(OBJ({ t: STR, why: STR, proof: STR })), objections: ARR(OBJ({ q: STR, a: STR })), missing: ARR(STR) }, ['situation', 'message', 'titles', 'usps', 'objections', 'missing']), sections: ARR(SEC) }),
     section: OBJ({ section: SEC }),
     check: OBJ({ score: { type: 'INTEGER' }, verdict: STR, issues: ARR(OBJ({ n: { type: 'INTEGER' }, level: STR, what: STR, fix: STR })) }),
   };
@@ -163,14 +167,17 @@ ${data(b)}
     if (T.real && kind !== 'none') kind = 'photo';
     if (['table', 'compare', 'faq', 'quotes', 'notice', 'price', 'myth', 'record'].includes(T.lay[0])) kind = 'none';
     if (ph < 1 || ph > photoN) ph = 0; if (kind === 'photo' && !ph && !T.real) kind = 'gen';
-    return { id: id(), type, goal: str(x.goal, 200) || T.goal, eyebrow: str(x.eyebrow, 40), headline: str(x.headline, 120), body: str(x.body, 900), items: list(x.items, 12).map(i => ({ t: str(i && i.t, 120), d: str(i && i.d, 300) })).filter(i => i.t || i.d), visual: { kind, desc: str(v.desc, 400), photo: ph }, need: list(x.need, 5).map(n => str(n, 80)).filter(Boolean), layout: T.lay[0], tone: '', img: null, out: '' };
+    return { id: id(), type, goal: str(x.goal, 200) || T.goal, eyebrow: str(x.eyebrow, 40), headline: str(x.headline, 120), body: str(x.body, 900), items: list(x.items, 12).map(i => ({ t: str(i && i.t, 120), d: str(i && i.d, 300) })).filter(i => i.t || i.d), visual: { kind, desc: str(v.desc, 400), photo: ph }, need: list(x.need, 5).map(n => str(n, 80)).filter(Boolean), link: W.TEXT.includes(type) ? '' : str(x.link, 60), layout: T.lay[0], tone: '', img: null, out: '' };
   }
   function normalize(d, mode, photoN) {
-    d = d || {}; const s = d.strategy || {}, secs = list(d.sections, 24).map(x => section(x, photoN)); if (!secs.length) throw new Error('기획을 읽지 못했어요. 다시 눌러주세요');
-    return { mode, strategy: { situation: str(s.situation, 300), message: str(s.message, 200), titles: list(s.titles, 5).map(t => str(t, 120)).filter(Boolean), usps: list(s.usps, 4).map(u => ({ t: str(u && u.t, 80), why: str(u && u.why, 200), proof: str(u && u.proof, 200) })), objections: list(s.objections, 5).map(o => ({ q: str(o && o.q, 120), a: str(o && o.a, 250) })), missing: list(s.missing, 8).map(m => str(m, 100)).filter(Boolean) }, sections: vary(secs), approved: false };
+    d = d || {}; const s = d.strategy || {}, secs = list(d.sections, 28).map(x => section(x, photoN)); if (secs.length) secs[secs.length - 1].link = ''; if (!secs.length) throw new Error('기획을 읽지 못했어요. 다시 눌러주세요');
+    return { mode, strategy: { situation: str(s.situation, 300), message: str(s.message, 200), arc: A.ARCS[s.arc] ? s.arc : '', arcWhy: str(s.arcWhy, 200), hooks: list(s.hooks, 8).map(t => str(t, 24)).filter(Boolean), thumbs: list(s.thumbs, 6).map(t => ({ small: str(t && t.small, 60), big: str(t && t.big, 40), photo: str(t && t.photo, 200) })).filter(t => t.small || t.big), launch: list(s.launch, 8).map(t => ({ when: str(t && t.when, 20), text: str(t && t.text, 200) })).filter(t => t.text), titles: list(s.titles, 6).map(t => str(t, 120)).filter(Boolean), usps: list(s.usps, 4).map(u => ({ t: str(u && u.t, 80), why: str(u && u.why, 200), proof: str(u && u.proof, 200) })), objections: list(s.objections, 5).map(o => ({ q: str(o && o.q, 120), a: str(o && o.a, 250) })), missing: list(s.missing, 8).map(m => str(m, 100)).filter(Boolean) }, sections: vary(secs), approved: false };
   }
   // AI 없이 직접 쓰는 빈 틀
-  const blank = (mode, len, o = {}) => normalize({ strategy: {}, sections: (mode === 'wadiz' ? W.flow(o.cat, o.round, len) : MODES[mode].flow[len]).map(type => ({ type, visual: { kind: type === 'demo' ? 'gif' : 'gen' } })) }, mode, 0);
+  function blank(mode, len, o = {}) {
+    const wz = mode === 'wadiz', arc = wz ? o.arc || A.pick({}, o.cat)[0].k : '', G = wz ? A.ARCS[arc].head : [], fl = wz ? W.flow(o.cat, o.round, len, arc) : MODES[mode].flow[len], off = o.round === 'again' ? 4 : 1;
+    return normalize({ strategy: { arc, arcWhy: '', thumbs: [], launch: [] }, sections: fl.map((type, i) => ({ type, goal: G[i - off] ? `${G[i - off][1]}. 끝은 "${G[i - off][2]}" 같은 느낌으로 넘기세요` : '', visual: { kind: type === 'demo' ? 'gif' : 'gen' } })) }, mode, 0);
+  }
   // 같은 디자인이 이어지지 않게 번갈아 배치
   function vary(secs) { let prev = ''; const used = {}; secs.forEach(s => { const L = TYPES[s.type].lay; if (['reward', 'myth', 'record', 'moment'].includes(s.type)) { s.layout = L[0]; prev = L[0]; return; } used[s.type] = used[s.type] || 0; let i = used[s.type]++ % L.length; if (s.visual.kind === 'none' && ['cover', 'top', 'under', 'split', 'moment'].includes(L[i])) { s.layout = s.items.length > 1 ? 'cards' : 'statement'; } else { if (L[i] === prev && L.length > 1) i = (i + 1) % L.length; s.layout = L[i]; } prev = s.layout; }); return secs; }
 
@@ -200,15 +207,19 @@ ${data(b)}
     [/치료|완치|예방|염증|통증\s*(완화|제거)|질병|항암|면역력|혈액순환|해독|디톡스|지방\s*분해|재생/, 'high', '의약품처럼 읽히는 효능 표현이에요', '허가·심사 자료가 없으면 빼세요'],
     [/혁신적|차별화된|특별한|다양한|편리(해요|합니다|한)|고급스러운/, 'low', '뜻이 흐린 표현이에요', '장면이나 수치로 바꾸세요'],
   ];
-  const secText = s => [s.eyebrow, s.headline, s.body, ...s.items.flatMap(i => [i.t, i.d])].map(plain).join('\n');
+  const secText = s => [s.eyebrow, s.headline, s.body, ...s.items.flatMap(i => [i.t, i.d]), s.link].map(plain).join('\n');
   function audit(plan, b, imgOf, o = {}) {   // o: { round, cat, rw }
     const out = [], add = (n, level, what, fix) => out.push({ n, level, what, fix }), known = data(b).replace(/,/g, ''), nums = new Set((known.match(/\d+(?:\.\d+)?/g) || [])), T = plan.sections, has = t => T.some(s => s.type === t), wadiz = plan.mode === 'wadiz', heads = {};
-    T.forEach((s, i) => {
-      const n = i + 1, t = secText(s), im = imgOf(s), need = t.match(/\[자료 필요[^\]]*\]/g);
-      if (need) add(n, 'high', `빈 자료가 남아 있어요: ${[...new Set(need)].join(', ')}`, '자료를 넣거나 문장을 빼세요');
-      for (const [re, lv, w, f] of BAD) { const m = re.exec(t); if (m) add(n, lv, `"${m[0].trim()}" ${w}`, f); }
+    const law = wadiz ? W.LAW[W.lawOf(o.cat, b.type)] || [] : W.LAW[W.lawOf(W.guess((b.type || '') + ' ' + (b.name || '')), b.type)] || [], many = {};
+    // 섹션·제목·썸네일 문장에 똑같이 적용하는 검사
+    const scan = (n, t, where = '') => {
+      const need = t.match(/\[자료 필요[^\]]*\]/g), hit = [], w0 = where ? where + ' ' : ''; if (need) add(n, 'high', `${w0}빈 자료가 남아 있어요: ${[...new Set(need)].join(', ')}`, '자료를 넣거나 문장을 빼세요');
+      for (const [re, lv, w, f] of [...law, ...BAD]) { const m = re.exec(t); if (!m) continue; const k = m[0].trim(); if (hit.some(x => x.includes(k) || k.includes(x))) continue; hit.push(k); const key = where ? '' : k + w; if (key && many[key]) { if (many[key].ns.length < 8 && !many[key].ns.includes(n)) many[key].ns.push(n); continue; } const it = { n, level: lv, what: `${w0}"${k}" ${w}`, fix: f, ns: [n] }; if (key) many[key] = it; out.push(it); }
       const odd = (t.replace(/\[자료 필요[^\]]*\]/g, '').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?\s*[가-힣A-Za-z%℃]*/g) || []).filter(x => { const v = parseFloat(x); return !nums.has(String(/\d+(?:\.\d+)?/.exec(x)[0])) && !/^\d+\s*(가지|단계|번|번째|초\s*안|개의?\s*이유|시(?!간|험))/.test(x) && !(v <= 3 && /^\d$/.test(x.trim())); });
-      if (odd.length) add(n, 'high', `입력한 자료에 없는 숫자예요: ${[...new Set(odd.map(x => x.trim()))].slice(0, 4).join(', ')}`, '근거를 1단계 "근거 자료"에 넣거나 숫자를 빼세요');
+      if (odd.length) add(n, 'high', `${w0}입력한 자료에 없는 숫자예요: ${[...new Set(odd.map(x => x.trim()))].slice(0, 4).join(', ')}`, '근거를 1단계 "근거 자료"에 넣거나 숫자를 빼세요');
+    };
+    T.forEach((s, i) => {
+      const n = i + 1, t = secText(s), im = imgOf(s); scan(n, s.type === 'reward' ? t.replace(/\(1개 [\d,]+원\)|\d+\s*(주|개월|일|년)분/g, '') : t);
       if (!plain(s.headline)) add(n, 'mid', '제목이 비어 있어요', '한 문장으로 채우세요'); else { const k = plain(s.headline).replace(/\s/g, ''); if (heads[k]) add(n, 'mid', `${heads[k]}번 섹션과 제목이 같아요`, '하나는 바꾸세요'); heads[k] = n; if (k.length > 34) add(n, 'low', `제목이 길어요 (${k.length}자)`, '휴대폰에서 두 줄 안에 들어오게 줄이세요'); }
       if (s.visual.kind !== 'none' && !im) add(n, TYPES[s.type].real ? 'high' : 'mid', '이미지가 아직 없어요', '3단계에서 넣거나 이미지 없음으로 바꾸세요');
       if (TYPES[s.type].real && im && im.src === 'gen') add(n, 'high', '메이커 사진에 AI 이미지를 쓰면 안 돼요', '실제 인물 사진으로 바꾸세요');
@@ -218,22 +229,35 @@ ${data(b)}
       if (s.type === 'review' && s.items.length && !b.reviews) add(n, 'high', '실제 후기 자료가 없는데 후기가 있어요', '1단계에 실제 후기를 넣거나 섹션을 빼세요');
       if (im && im.src !== 'gif' && im.w && im.w < (wadiz ? 740 : 860)) add(n, 'mid', `이미지 가로가 ${im.w}px로 작아요`, wadiz ? '와디즈는 740px 이상을 권해요' : '860px 이상을 넣으세요');
     });
+    if (wadiz) {
+      const q = plan.strategy, L = q.launch || [], TH = q.thumbs || []; q.titles.forEach((t, i) => { scan(0, plain(t), `제목 후보 ${i + 1}:`); if (plain(t).length > 40) add(0, 'low', `제목 후보 ${i + 1}이 ${plain(t).length}자예요`, '40자 안으로 줄이세요. 목록에서는 앞부분만 보여요'); });
+      TH.forEach((t, i) => { scan(0, `${t.small}\n${t.big}`, `썸네일 문장 ${i + 1}:`); if (t.big.replace(/\s/g, '').length > 14) add(0, 'low', `썸네일 문장 ${i + 1}의 큰 글자가 길어요`, '휴대폰 목록에서는 손톱만 하게 보여요. 12자 안으로 줄이세요'); }); L.forEach(t => scan(0, t.text, `${t.when || '초반'} 문장:`));
+      // 이야기가 이어지는지: 근거를 다 보여주는 자리까지만 봄
+      const end = T.findIndex(s => ['reward', 'choose', 'spec', 'faq', 'why', 'ship', 'maker'].includes(s.type)), F = T.slice(0, Math.min(end < 0 ? T.length : end, 9)), cut = F.map((s, i) => s.link || W.TEXT.includes(s.type) || i === T.length - 1 ? 0 : i + 1).filter(Boolean);
+      if (F.length > 3 && F.some(s => s.headline) && cut.length > F.length / 3) add(cut[0], 'mid', `이야기가 끊기는 자리가 ${cut.length}곳이에요 (${cut.join(', ')}번)`, '섹션 끝에 다음이 궁금해지는 말을 한마디 넣으세요');
+      F.forEach((s, i) => { const nx = T[i + 1], k = x => plain(x).replace(/[\s.,?!…]/g, ''); if (s.link && nx && nx.headline && k(s.link) === k(nx.headline)) add(i + 1, 'low', '넘기는 말과 다음 제목이 같은 말이에요', '하나는 질문으로, 하나는 대답으로 바꾸세요'); if (s.link && s.link.length > 28) add(i + 1, 'low', `넘기는 말이 길어요 (${s.link.length}자)`, '한 호흡에 읽히게 줄이세요'); if (/더 (알아|자세히)|지금부터 소개|아래에서 확인/.test(s.link || '')) add(i + 1, 'low', '넘기는 말이 어디에나 붙는 말이에요', '다음 섹션에서만 할 수 있는 말로 바꾸세요'); });
+      if (F.length > 3 && F.some(s => s.headline) && !/하지만|그런데|그래서|이제|아니라|아닌|지금부터|사실|정말|틀렸|왜/.test(F.map(secText).join('\n'))) add(0, 'mid', '이야기에 꺾이는 자리가 없어요', '불편이나 의심에서 답으로 넘어가는 곳에 "그런데", "~가 아니라" 같은 짧은 전환을 넣으세요');
+      const h0 = T[0] && plain(T[0].headline).replace(/\s/g, ''); if (h0 && b.name && h0 === String(b.name).replace(/\s/g, '')) add(1, 'mid', '첫 화면 제목이 제품 이름뿐이에요', '고객이 겪는 상황이나 결과로 바꾸세요');
+      const rw = T.findIndex(s => s.type === 'reward'), pf = T.findIndex(s => ['proof', 'demo', 'review', 'record'].includes(s.type)); if (rw > 0 && pf > rw) add(rw + 1, 'mid', '근거보다 값이 먼저 나와요', '시연이나 근거를 리워드 앞으로 옮기세요');
+      if (/^beauty/.test(o.cat || '')) { T.forEach((s, i) => { if (/전\s*[·,\/→]?\s*후|비포|애프터|before/i.test(s.visual.desc) && s.visual.kind !== 'none') add(i + 1, s.visual.kind === 'gen' ? 'high' : 'mid', '사용 전후 비교 장면이에요', s.visual.kind === 'gen' ? 'AI로 만든 전후 사진은 쓰면 안 돼요. 바르는 장면으로 바꾸세요' : '식약처는 전후 사진을 오인 광고 예시로 들어요. 시험 자료와 조건이 없으면 빼세요'); }); }
+    }
     if (T[0] && T[0].type !== 'hero') add(1, 'mid', '첫 섹션이 첫 화면이 아니에요', '첫 화면을 맨 위로 올리세요');
     if (T.filter(s => s.type === 'point').length > 3) add(0, 'low', '장점 상세가 4개를 넘어요', '가장 센 2~3개로 줄이세요');
     if (plan.strategy.usps.some(u => !u.proof)) add(0, 'mid', `근거가 없는 소구점이 있어요: ${plan.strategy.usps.filter(u => !u.proof).map(u => u.t).join(', ')}`, '인증·시험·사용 장면 중 하나로 증명하세요');
     if (!has('faq')) add(0, 'low', '자주 묻는 질문이 없어요', '망설이는 이유에 답하는 섹션을 넣으세요');
     if (T.filter(s => { const im = imgOf(s); return im && im.src === 'gen'; }).length && !T.some(s => { const im = imgOf(s); return im && im.src === 'photo' && s.type !== 'maker'; })) add(0, wadiz ? 'high' : 'mid', '실제 제품 사진이 한 장도 없어요', wadiz ? '와디즈는 실물 사진이 필수예요. 촬영한 사진을 섞으세요' : 'AI 이미지만 있으면 실물과 다르다는 불만이 생겨요');
     if (wadiz) { for (const [t, w] of [['maker', '메이커 소개'], ['why', '펀딩 이유·펀딩금 사용 계획']]) if (!has(t)) add(0, 'high', `와디즈 필수 항목이 없어요: ${w}`, '섹션을 추가하세요'); if (!has('point') && !has('points')) add(0, 'high', '와디즈 필수 항목이 없어요: 리워드 핵심 포인트', '섹션을 추가하세요'); if (!has('ship')) add(0, 'mid', '발송 정보가 없어요', '발송 방법·택배사·문의처·도서산간 비용을 적으세요'); if (!has('reward')) add(0, 'mid', '리워드 구성이 없어요', '옵션과 혜택을 숫자로 보여주세요');
-      const mv = T.filter(s => { const im = imgOf(s); return im && im.src === 'gif'; }).length; if (mv < 2) add(0, 'low', `움직이는 장면이 ${mv}개예요`, `많이 팔린 프로젝트는 GIF를 여러 개 썼어요. 추천: ${(W.CATS[o.cat] || W.CATS.etc).gifs.join(', ')}`);
+      const mv = T.filter(s => { const im = imgOf(s); return im && im.src === 'gif'; }).length; if (mv < 2) add(0, 'low', `움직이는 장면이 ${mv}개예요`, `많이 팔린 프로젝트는 GIF를 여러 개 썼어요. 추천: ${W.get(o.cat).gifs.join(', ')}`);
       if (o.rw && o.rw.list && o.rw.list.length) W.check(o.rw.list, o.rw, o.cat).forEach(x => add(0, x.level, '리워드: ' + x.what, x.fix)); }
     else if (!has('notice')) add(0, 'mid', '배송·교환 안내가 없어요', '구매 전 안내를 넣으세요');
+    out.forEach(x => { if (x.ns && x.ns.length > 1) x.what += ` (${x.ns.join(', ')}번)`; delete x.ns; });
     const R = { high: 0, mid: 1, low: 2 }; return out.sort((a, b2) => R[a.level] - R[b2.level] || a.n - b2.n);
   }
   // 기획안 문서(.md)
   function toMd(plan, b, o = {}) {
     const s = plan.strategy;
-    return [`# ${b.name || '제품'} ${MODES[plan.mode].ko} 기획안`, '', '## 전략', `- 필요한 상황: ${s.situation}`, `- 핵심 메시지: ${s.message}`, ...(s.titles.length ? ['- 제목 후보', ...s.titles.map(t => `  - ${plain(t)}`)] : []), '', '| 소구점 | 고객에게 생기는 변화 | 근거 |', '|---|---|---|', ...s.usps.map(u => `| ${u.t} | ${u.why} | ${u.proof || '**자료 필요**'} |`), '', ...s.objections.map(o => `- 망설임: ${o.q} → ${o.a}`), ...(s.missing.length ? ['', '### 더 받아야 할 자료', ...s.missing.map(m => `- [ ] ${m}`)] : []), ...(plan.mode === 'wadiz' && plan.sections.some(x => ['gif', 'photo', 'gen'].includes(x.visual.kind)) ? ['', '## 촬영 목록', '| 번호 | 섹션 | 종류 | 찍을 장면 |', '|---|---|---|---|', ...plan.sections.map((x, i) => x.visual.kind === 'none' ? '' : `| ${i + 1} | ${TYPES[x.type].ko} | ${({ photo: '사진', gen: 'AI 또는 사진', gif: '3초 영상 → GIF' })[x.visual.kind]} | ${x.visual.desc || '-'} |`).filter(Boolean)] : []), ...(o.rw && o.rw.list && o.rw.list.length ? ['', '## 리워드', ...W.items(o.rw.list, o.rw).map(x => `- ${x.t}: ${W.say(x.d)}`)] : []), '', '## 구성',
-      ...plan.sections.flatMap((x, i) => ['', `### ${i + 1}. ${TYPES[x.type].ko}`, `- 역할: ${x.goal}`, `- 제목: ${plain(x.headline)}`, ...(x.body ? [`- 본문: ${plain(x.body).replace(/\n/g, ' ')}`] : []), ...x.items.map(t => `  - ${t.t}: ${x.type === 'reward' ? W.say(t.d) : t.d}`), `- 이미지: ${({ photo: '실제 사진', gen: 'AI 연출컷', gif: 'GIF', none: '없음' })[x.visual.kind]}${x.visual.desc ? ` · ${x.visual.desc}` : ''}`, ...(x.need.length ? [`- 필요 자료: ${x.need.join(', ')}`] : [])]), ''].join('\n');
+    return [`# ${b.name || '제품'} ${MODES[plan.mode].ko} 기획안`, '', '## 전략', `- 필요한 상황: ${s.situation}`, `- 핵심 메시지: ${s.message}`, ...(A.ARCS[s.arc] ? [`- 이야기 줄기: ${A.ARCS[s.arc].ko} (${A.ARCS[s.arc].d})${s.arcWhy ? ` · ${s.arcWhy}` : ''}`] : []), ...((s.hooks || []).length ? [`- 후킹 단어: ${s.hooks.join(', ')}`] : []), ...(s.titles.length ? ['- 제목 후보', ...s.titles.map(t => `  - ${plain(t)}`)] : []), ...((s.thumbs || []).length ? ['', '### 썸네일·광고 이미지 문장', '| 작은 줄 | 큰 줄 | 같이 보여줄 장면 |', '|---|---|---|', ...s.thumbs.map(t => `| ${t.small} | **${t.big}** | ${t.photo} |`)] : []), ...((s.launch || []).length ? ['', '### 초반 반응 문장', ...s.launch.map(t => `- ${t.when}: ${t.text}`)] : []), '', '| 소구점 | 고객에게 생기는 변화 | 근거 |', '|---|---|---|', ...s.usps.map(u => `| ${u.t} | ${u.why} | ${u.proof || '**자료 필요**'} |`), '', ...s.objections.map(o => `- 망설임: ${o.q} → ${o.a}`), ...(s.missing.length ? ['', '### 더 받아야 할 자료', ...s.missing.map(m => `- [ ] ${m}`)] : []), ...(plan.mode === 'wadiz' && plan.sections.some(x => ['gif', 'photo', 'gen'].includes(x.visual.kind)) ? ['', '## 촬영 목록', '| 번호 | 섹션 | 종류 | 찍을 장면 |', '|---|---|---|---|', ...plan.sections.map((x, i) => x.visual.kind === 'none' ? '' : `| ${i + 1} | ${TYPES[x.type].ko} | ${({ photo: '사진', gen: 'AI 또는 사진', gif: '3초 영상 → GIF' })[x.visual.kind]} | ${x.visual.desc || '-'} |`).filter(Boolean)] : []), ...(o.rw && o.rw.list && o.rw.list.length ? ['', '## 리워드', ...W.items(o.rw.list, o.rw).map(x => `- ${x.t}: ${W.say(x.d)}`)] : []), '', '## 구성',
+      ...plan.sections.flatMap((x, i) => ['', `### ${i + 1}. ${TYPES[x.type].ko}`, `- 역할: ${x.goal}`, `- 제목: ${plain(x.headline)}`, ...(x.body ? [`- 본문: ${plain(x.body).replace(/\n/g, ' ')}`] : []), ...x.items.map(t => `  - ${t.t}: ${x.type === 'reward' ? W.say(t.d) : t.d}`), ...(x.link ? [`- 다음으로 넘기는 말: ${x.link}`] : []), `- 이미지: ${({ photo: '실제 사진', gen: 'AI 연출컷', gif: 'GIF', none: '없음' })[x.visual.kind]}${x.visual.desc ? ` · ${x.visual.desc}` : ''}`, ...(x.need.length ? [`- 필요 자료: ${x.need.join(', ')}`] : [])]), ''].join('\n');
   }
   return { TYPES, MODES, TONES, FIELDS, SCHEMA, planPrompt, sectionPrompt, checkPrompt, normalize, section, blank, imagePrompt, motionPrompt, audit, toMd, plain };
 });
