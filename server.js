@@ -31,6 +31,7 @@ const PORT = process.env.PORT || 5173;
 
 const Pricing = require('./pricing.js');
 const Product = require('./product.js');
+const Story = require('./story.js');
 const crypto = require('crypto');
 
 const CFG = {
@@ -262,6 +263,17 @@ const ANALYZE_SCHEMA = {
 const ANALYZE_MODELS = [CFG.geminiTextModel, 'gemini-flash-latest', 'gemini-2.0-flash', 'gemini-2.5-flash']
   .filter((v, i, a) => v && a.indexOf(v) === i);
 
+async function textJson({ kind, prompt, images }) {
+  const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }, ...inlineParts((images || []).slice(0, Product.MAX))] }], generationConfig: { responseMimeType: 'application/json', responseSchema: Story.SCHEMA[kind], temperature: kind === 'check' ? 0.3 : 0.8, maxOutputTokens: 24576 } });
+  let last = '';
+  for (const model of ANALYZE_MODELS) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': CFG.geminiKey }, body });
+    if (!r.ok) { const t = await r.text().catch(() => ''); if (r.status === 404) { last = `Gemini ${r.status}`; continue; } throw upstream('Gemini', r.status, t); }
+    const j = await r.json(), txt = (j?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text).filter(Boolean).join('');
+    try { return { data: JSON.parse(txt), textModel: model }; } catch (e) { throw fail(502, j?.candidates?.[0]?.finishReason === 'MAX_TOKENS' ? '답이 너무 길어 끊겼어요. 짧은 구성으로 다시 해주세요' : 'AI 답을 읽지 못했어요. 다시 눌러주세요'); }
+  }
+  throw Object.assign(fail(502, last || '쓸 수 있는 글 모델이 없어요'), { rejected: true });
+}
 async function analyzeProduct({ productImages, brief }) {
   if (!CFG.geminiKey) { const e = new Error('GEMINI_API_KEY 미설정'); e.status = 400; throw e; }
   const imgs = inlineParts(productImages);
@@ -539,7 +551,7 @@ const server = http.createServer(async (req, res) => {
       if (at === 'GET /api/config') {
         const on = loggedIn(req);
         return sendJson(res, 200, {
-          version: '2026-12-25b', auth: { ready: authReady(), ok: on }, gemini: !!CFG.geminiKey, review: true,
+          version: '2026-12-25c', auth: { ready: authReady(), ok: on }, gemini: !!CFG.geminiKey, review: true,
           video2: { engines: Object.fromEntries(Object.entries(Pricing.VIDEO).map(([k, m]) => [k, hasKey(m.key)])), ffmpeg: HAS_FFMPEG },
           ...(on ? { usage: { spent: spent(req), limit: CFG.dailyUsd } } : {}),
         });
@@ -561,6 +573,12 @@ const server = http.createServer(async (req, res) => {
       }
       if (at === 'POST /api/review') { const b = await readBody(req); return sendJson(res, 200, await paid(req, res, b, { t: 'review' }, () => reviewImage(b))); }
       if (at === 'POST /api/analyze') { const b = await readBody(req); return sendJson(res, 200, await paid(req, res, b, { t: 'analyze' }, () => analyzeProduct(b))); }
+      // 상세페이지 기획·섹션 다시 쓰기·원고 검수 (글만)
+      if (at === 'POST /api/text') {
+        const b = await readBody(req); if (!Story.SCHEMA[b.kind] || typeof b.prompt !== 'string' || !b.prompt || b.prompt.length > 80000) throw fail(400, '요청이 이상해요');
+        if (!CFG.geminiKey) throw fail(400, '서버에 GEMINI_API_KEY가 없어요');
+        return sendJson(res, 200, await paid(req, res, b, { t: b.kind }, () => textJson(b)));
+      }
       if (at === 'POST /api/video2') {
         const b = await readBody(req); if (!b.prompt || !splitDataUrl(b.image)) throw fail(400, 'prompt·image 필요');
         const item = { t: 'video', engine: b.engine, res: b.resolution, sec: Math.round(+b.duration) }, m = Pricing.VIDEO[item.engine];
@@ -595,6 +613,7 @@ const server = http.createServer(async (req, res) => {
   let pathname;
   try { pathname = decodeURIComponent(u.pathname); } catch (e) { res.writeHead(400); return res.end('bad request'); }
   if (pathname === '/') pathname = '/studio.html';
+  if (pathname === '/page' || pathname === '/page/') { res.writeHead(302, { Location: '/page.html' }); return res.end(); }
   const filePath = path.join(__dirname, path.normalize(pathname));
   const rel = path.relative(__dirname, filePath);
   // 폴더 밖 · 점 파일(.env, .git) · 서버 코드는 내보내지 않음

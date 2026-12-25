@@ -24,6 +24,10 @@ globalThis.fetch = async (url, o = {}) => {
   if (b.response_format?.type === 'video') { await new Promise(r => setTimeout(r, 200)); return Response.json({ output_video: { uri: 'https://generativelanguage.googleapis.com/v1beta/files/mock123' } }); }
   if (b.response_format?.type === 'image') { await new Promise(r => setTimeout(r, 150)); const p = IMG[i++ % IMG.length]; return Response.json({ usage: { total_output_tokens: 1 }, steps: [{ content: [{ type: 'image', mime_type: /png$/.test(p) ? 'image/png' : 'image/jpeg', data: fs.readFileSync(p).toString('base64') }] }] }); }
   const s = b.generationConfig?.responseSchema?.properties || {};
+  const txt = o2 => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(o2) }] } }] });
+  if (s.strategy) return txt(JSON.parse(fs.readFileSync(process.env.MOCK_PLAN || path.join(__dirname, 'mock-plan.json'), 'utf8')));
+  if (s.section) return txt({ section: { type: 'point', goal: 'mock', eyebrow: 'MOCK', headline: '다시 쓴 **가짜 응답** 제목', body: '가짜 응답 본문이에요.', items: [], visual: { kind: 'gen', desc: '가짜 장면', photo: 0 }, need: [] } });
+  if (s.verdict) return txt({ score: 62, verdict: '가짜 응답: 근거가 약해요', issues: [{ n: 2, level: 'high', what: '가짜 지적', fix: '가짜 해결' }] });
   if (s.identity) return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ ...Object.fromEntries(Object.keys(s).map(k => [k, 7])), identity: 9, fix: 'deepen the shadows' }) }] } }] });
   return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ productName: '', category: '커피잔', features: '붉은 도자기', size: '지름 약 9cm (추정)', mood: '따뜻한 내추럴', target: '홈카페족', avoid: '차가운 조명', productColor: '#ae2d10', palette: ['#f3e6dc', '#e3d5cb', '#cbb8ab', '#9c8f83', '#6f655c'], ...(s.kind ? JSON.parse(process.env.MOCK_AN || '{"kind":"living","facts":"손잡이 1개","matter":"원두","unseen":"","photos":[]}') : {}) }) }] } }] });
 };

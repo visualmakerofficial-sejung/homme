@@ -68,6 +68,11 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     ok('  → 금액 0.235×3', k.usd === 0.707, k.usd);
     for (const [e, u, f] of [['seed_hf', /bytedance\/seedance-2\.5\/image-to-video/, 'image_url'], ['kling_fal', /queue\.fal\.run\/kling\/v4\/image-to-video/, 'start_image_url'], ['seedance', /queue\.fal\.run\/bytedance/, 'image_url']]) { n = nCalls(); const r = await run(c, vid(e, '720p', 4)), p = log().slice(n).filter(l => l.method === 'POST' && u.test(l.url)); ok(`${e}: 제출 1번, 완료`, r.status === 'done' && p.length === 1 && !!p[0].body[f], r); }
   });
+  await boot(X, async c => {
+    ok('기획: 로그인 전 401', (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 401); await c('POST', '/api/login', { password: E.APP_PASSWORD }); const n = nCalls();
+    ok('기획: 확인 없이 402, 호출 0', (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 402 && nCalls() === n); ok('기획: 모르는 종류 400', (await c('POST', '/api/text', { kind: 'zzz', prompt: 'x' })).s === 400);
+    const q = (await c('POST', '/api/quote', { items: [{ t: 'plan' }] })).j; await c('POST', '/api/approve', { id: q.id }); const r = await c('POST', '/api/text', { kind: 'plan', prompt: 'x', approval: q.id }); ok('기획: 확인 뒤 1번 호출, 구조 반환', r.s === 200 && r.j.data.sections.length > 5 && r.j.usd === 0.06 && nCalls() === n + 1, r.j && r.j.error);
+  });
   for (const m of ['402', 'nsfw']) await boot({ ...X, MOCK_HF: m }, async c => { await c('POST', '/api/login', { password: E.APP_PASSWORD }); const r = await run(c, vid('kling_hf', '720p', 3)); ok(`힉스필드 ${m === '402' ? '잔액 부족' : '안전 필터'} → 이유 표시 + 사용액 되돌림`, r.status === 'error' && (await c('GET', '/api/config')).j.usage.spent === 0, r); });
   await boot(E, async c => { let all = true; for (const p of ['/server.js', '/.env', '/.git/config', '/render.yaml', '/test/mock.js', '/package.json']) { const s = (await c('GET', p)).s; all = all && s === 403; } ok('서버 코드·설정 파일은 403', all); ok('화면 파일은 열림', (await c('GET', '/nukki.html')).s === 200 && (await c('GET', '/pricing.js')).s === 200); });
   console.log(bad ? `\n${bad}개 실패` : '\n전부 통과'); process.exit(bad ? 1 : 0);

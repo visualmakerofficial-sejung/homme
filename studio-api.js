@@ -54,7 +54,9 @@ const StudioAPI = (() => {
       if (kind === 'assemble' && !server.video2.ffmpeg) return no('NO_FFMPEG', '서버에 편집 도구(ffmpeg)가 없어요');
       return { ok: true, via: 'server' };
     }
+    if (sandboxed() && kind === 'text') return { ok: true, via: 'claude' };
     if (sandboxed()) return no('PREVIEW', '이 미리보기는 외부 연결이 막혀 있어서 생성이 안 돼요. Render 개발 사이트에서 만들 수 있어요');
+    if (kind === 'text') return no('NO_SERVER', '서버가 없는 주소예요. Render 사이트에서 하거나, 기획 틀에 직접 써주세요');
     if (kind !== 'image') return no('NO_SERVER', '영상은 서버가 있는 Render 개발 사이트에서만 만들 수 있어요');
     if (!getSettings().geminiKey) return no('NO_KEY', '서버가 없는 주소예요. Render 개발 사이트에서 하거나, API 연결에 본인 Gemini 키를 넣어야 해요');
     return { ok: true, via: 'browser' };
@@ -309,6 +311,17 @@ const StudioAPI = (() => {
     try { return await sample.json(ANALYZE_PROMPT + BRIEF_RULES + Product.RULES, { images }); }
     catch (e) { throw new Error(CLAUDE_ERR[e.code] || '일시적인 오류예요. 다시 눌러주세요 (' + (e.code || e.message) + ')'); }
   }
+  // 글 만들기 (기획·섹션·검수). claude.ai 안에서는 Claude가 API 요금 없이, 서버에서는 Gemini가 금액 확인 뒤
+  async function askJson(kind, prompt, images, title) {
+    const st = status('text'); if (!st.ok && st.code !== 'LOGIN') throw Object.assign(new Error(st.reason), { code: st.code });
+    if (st.via === 'claude') {
+      const sample = window.claude && claude.use ? await claude.use('sample') : null; if (!sample) throw new Error('이 화면에서는 Claude를 쓸 수 없어요. claude.ai에 로그인해서 열어주세요');
+      const lim = await sample.limits().catch(() => null), pics = lim && lim.images ? await Promise.all((images || []).slice(0, lim.images.maxCount).map(jpegBlob)) : [];
+      try { return { data: await sample.json(prompt, pics.length ? { images: pics, cache: false } : { cache: false }), usd: 0, model: 'Claude' }; } catch (e) { throw new Error(CLAUDE_ERR[e.code] || '일시적인 오류예요. 다시 눌러주세요 (' + (e.code || e.message) + ')'); }
+    }
+    const ok = await take({ t: kind }, title), pics = await Promise.all((images || []).map(async s => fileURL(await jpegBlob(s))));
+    const j = await postJson('/api/text', { kind, prompt, images: pics, approval: ok.id }); return { data: j.data, usd: j.usd, ms: j.ms, model: j.textModel };
+  }
   const fileURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
   async function jpegBlob(src) {
     const img = await loadImg(src), k = Math.min(1, 1568 / Math.max(img.width, img.height)), c = document.createElement('canvas');
@@ -387,7 +400,7 @@ const StudioAPI = (() => {
 
   return {
     init, onChange, getServer, getSettings, saveSettings, sandboxed, status, hasGemini, hasVideo2, login,
-    confirmCost, dropApprovals, IMAGE_MODEL, geminiPhoto, geminiImage, analyzeProduct, canReview, reviewImage,
+    confirmCost, dropApprovals, IMAGE_MODEL, geminiPhoto, geminiImage, analyzeProduct, askJson, canReview, reviewImage,
     videoStart, videoStatus, videoWait, clipUpload, assemble, fileUrl,
   };
 })();

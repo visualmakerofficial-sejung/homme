@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VISUAL MAKER PAGE — 기획부터 만드는 상세페이지</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Noto+Serif+KR:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="page.css?v=20261225c">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>VISUAL MAKER</b><span>PAGE</span></div>
+  <div class="top-acts">
+    <span class="saved" id="saved" role="status"></span>
+    <button class="btn s" id="btnOpen">불러오기</button>
+    <button class="btn s" id="btnSave">작업 파일 저장</button>
+    <button class="btn s" id="btnNew">새로 시작</button>
+    <input type="file" id="openInput" accept=".json" hidden>
+  </div>
+</header>
+<nav class="steps" id="steps" aria-label="제작 단계"></nav>
+<div class="conn" id="conn" role="status"></div>
+<main id="main"></main>
+<input type="file" id="picInput" accept="image/*" multiple hidden>
+<dialog class="pool" id="poolDlg"></dialog>
+<script src="pricing.js?v=20261225c"></script>
+<script src="product.js?v=20261225c"></script>
+<script src="plan.js?v=20261225c"></script>
+<script src="studio-api.js?v=20261225c"></script>
+<script src="vm-shared.js?v=20261225c"></script>
+<script src="story.js?v=20261225c"></script>
+<script src="layout.js?v=20261225c"></script>
+<script src="page.js?v=20261225c"></script>
+</body>
+</html>
