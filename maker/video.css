@@ -4,17 +4,8 @@
 .vd-end { margin-top: 12px; }
 .vd-wide { grid-column: 1 / -1; }
 
-/* 샷 라이브러리 */
-.vd-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 14px; }
-.vd-shot { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 10px 11px; cursor: pointer; font: inherit; color: var(--ink); transition: .15s; }
-.vd-shot:hover { border-color: var(--accent); background: var(--accent-soft); }
-.vd-shot-t { font-size: 12.5px; font-weight: 800; display: flex; justify-content: space-between; gap: 6px; }
-.vd-shot-t span { font-size: 10px; color: var(--accent2); font-weight: 700; }
-.vd-shot-d { font-size: 11px; color: var(--ink2); margin-top: 4px; line-height: 1.45; }
-
-/* 스토리보드 */
+/* 스타일 · 구성 */
 .vd-sb { display: flex; flex-direction: column; gap: 6px; }
-.vd-sb:empty::before { content: '위 컷을 눌러 스토리보드에 넣거나, 오른쪽 위 프리셋을 고르세요.'; font-size: 12px; color: var(--ink3); padding: 14px; border: 1px dashed var(--line2); border-radius: 11px; text-align: center; }
 .vd-row { display: grid; grid-template-columns: 26px 1fr 150px auto; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; }
 .vd-row-n { font-size: 12px; font-weight: 900; color: var(--accent); text-align: center; }
 .vd-row-t { font-size: 12.5px; font-weight: 800; }
@@ -39,7 +30,7 @@
 .vd-media img, .vd-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vd-media .nk-ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #bbb; font-size: 12px; text-align: center; padding: 10px; }
 .vd-badge { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800; color: #fff; background: rgba(34,28,25,.75); padding: 3px 8px; border-radius: 999px; z-index: 2; }
-.vd-badge.demo { background: var(--amber); }
+.vd-badge.still { background: #6d4f12; }
 .vd-cut-body { padding: 10px 11px 11px; display: flex; flex-direction: column; gap: 8px; }
 .vd-cut-t { font-size: 12.5px; font-weight: 800; display: flex; justify-content: space-between; }
 .vd-cut-t span { color: var(--ink3); font-weight: 600; font-size: 11px; }
@@ -51,23 +42,6 @@
 .vd-acts button.pri { background: var(--accent); color: #fff; border-color: var(--accent); }
 .vd-err { font-size: 11px; color: var(--red); line-height: 1.45; word-break: break-all; }
 
-/* 데모 움직임 (키 없이 흐름 확인용) */
-@keyframes vdOrbit { from { transform: scale(1.06) translateX(-3%) rotate(-1deg); } to { transform: scale(1.06) translateX(3%) rotate(1deg); } }
-@keyframes vdPush { from { transform: scale(1); } to { transform: scale(1.35); } }
-@keyframes vdFloat { 0%,100% { transform: translateY(2%) scale(1.04); } 50% { transform: translateY(-3%) scale(1.04); } }
-@keyframes vdDrop { 0% { transform: translateY(-30%) scale(1.04); } 70% { transform: translateY(1%) scale(1.04); } 100% { transform: translateY(0) scale(1.04); } }
-@keyframes vdSlide { from { transform: scale(1.12) translateX(-5%); } to { transform: scale(1.12) translateX(5%); } }
-@keyframes vdOut { from { transform: scale(1.25); } to { transform: scale(1); } }
-@keyframes vdSweep { from { background-position: -120% 0; } to { background-position: 220% 0; } }
-.vd-demo img { animation-duration: var(--d, 3s); animation-iteration-count: infinite; animation-timing-function: ease-in-out; animation-direction: alternate; }
-.vd-demo.m-orbit img { animation-name: vdOrbit; }
-.vd-demo.m-push img { animation-name: vdPush; }
-.vd-demo.m-float img { animation-name: vdFloat; }
-.vd-demo.m-drop img { animation-name: vdDrop; animation-direction: normal; }
-.vd-demo.m-slide img { animation-name: vdSlide; }
-.vd-demo.m-out img { animation-name: vdOut; animation-direction: normal; }
-.vd-demo.m-sweep::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%) no-repeat; background-size: 60% 100%; animation: vdSweep var(--d, 3s) ease-in-out infinite; mix-blend-mode: screen; }
-
 .vd-final { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 13px; padding: 14px; }
 .vd-final video { width: 100%; max-height: 70vh; background: #000; border-radius: 9px; }
 .vd-final-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
@@ -78,3 +52,18 @@
   .vd-row { grid-template-columns: 22px 1fr; }
   .vd-dur, .vd-row-acts { grid-column: 2; }
 }
+
+.vd-styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.vd-style { text-align: left; font: inherit; color: var(--ink); background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; padding: 11px 12px; cursor: pointer; }
+.vd-style b { display: block; font-size: 13px; } .vd-style span { display: block; font-size: 11px; line-height: 1.45; color: var(--ink3); margin-top: 3px; word-break: keep-all; }
+.vd-style.on { border-color: var(--accent); background: var(--accent-soft); }
+.vd-presets { margin-bottom: 10px; flex-wrap: wrap; }
+.vd-row { grid-template-columns: 26px 1fr 200px auto; align-items: start; }
+.vd-row select, .vd-row input { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; background: var(--panel2); color: var(--ink); }
+.vd-row-main select { font-weight: 800; margin-right: 6px; }
+.vd-row-opt { display: grid; gap: 5px; font-size: 11.5px; color: var(--ink2); }
+.vd-row-opt label { display: flex; align-items: center; gap: 6px; justify-content: space-between; } .vd-row-opt input { width: 62px; } .vd-row-opt select { max-width: 124px; }
+.nk-cnt.bad { color: var(--red); }
+.vd-cost { margin-top: 8px; font-size: 12.5px; color: var(--ink); background: var(--accent-soft); border-radius: 9px; padding: 9px 11px; line-height: 1.5; } .vd-cost span { color: var(--ink3); font-size: 11.5px; }
+.vd-mo { font-size: 11.5px; font-weight: 700; border-radius: 8px; padding: 6px 8px; line-height: 1.45; } .vd-mo.ok { color: var(--green); background: rgba(46,158,107,.1); } .vd-mo.bad { color: #8a4b00; background: #fdeccf; }
+@media (max-width: 760px) { .vd-styles { grid-template-columns: 1fr 1fr; } .vd-row { grid-template-columns: 22px 1fr auto; } .vd-row-opt { grid-column: 2 / -1; } }

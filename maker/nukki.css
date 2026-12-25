@@ -71,7 +71,6 @@
 .nk-card-img img { display: block; width: 100%; height: auto; }
 .nk-card-img .nk-ph { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: var(--ink3); font-size: 12px; }
 .nk-card-badge { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800; color: #fff; background: rgba(34,28,25,.72); padding: 3px 8px; border-radius: 999px; }
-.nk-card-badge.demo { background: var(--amber); }
 .nk-card-body { padding: 10px 11px 11px; display: flex; flex-direction: column; gap: 8px; }
 .nk-card-t { font-size: 12.5px; font-weight: 800; }
 .nk-card-u { font-size: 10.5px; color: var(--accent2); font-weight: 700; }
@@ -125,3 +124,19 @@
 .nk-brief-st.err { color: var(--amber); font-weight: 700; }
 
 .nk-sample { margin-top: 8px; font-size: 12px; color: var(--ink3); }
+
+/* 잠김 배너 · 컷 설계표 · 결과 정보 */
+.conn-banner.lock { display: block; background: #fbf3e4; border: 1px solid #ecd9b0; color: #6d4f12; }
+.conn-banner .mini-link { margin-left: 6px; }
+.gen-btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+.nk-plan { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 12px; }
+.nk-plan table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 12px; }
+.nk-plan th { text-align: left; font-size: 11px; color: var(--ink3); font-weight: 700; padding: 8px 8px 6px; }
+.nk-plan td { padding: 7px 8px; border-top: 1px solid var(--line); color: var(--ink2); white-space: nowrap; }
+.nk-plan td b { color: var(--ink); }
+.nk-plan i { display: block; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--line2); }
+.nk-card-plan { font-size: 11px; line-height: 1.5; color: var(--ink3); word-break: keep-all; }
+.nk-card-meta { font-size: 11px; line-height: 1.5; color: var(--ink2); overflow-wrap: anywhere; }
+.nk-card-meta b { color: var(--green); }
+.nk-near { font-size: 11.5px; font-weight: 700; color: #8a4b00; background: #fdeccf; border-radius: 8px; padding: 6px 8px; line-height: 1.45; }
+.nk-tip, .nk-rev { font-size: 11px; color: var(--ink2); line-height: 1.5; }

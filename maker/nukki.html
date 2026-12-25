@@ -2,12 +2,12 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 누끼 컨셉 연출</title>
+<meta name="robots" content="noindex">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261224d">
-<link rel="stylesheet" href="nukki.css?v=20261224d">
+<link rel="stylesheet" href="studio.css?v=20261225a">
+<link rel="stylesheet" href="nukki.css?v=20261225a">
 </head>
 <body>
 <div class="stu nk">
@@ -30,7 +30,7 @@
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">1</span><span class="step-dot">·</span> 제품 사진 업로드</div>
-      <div class="step-hint">올리면 배경 제거와 제품 분석이 자동으로 시작돼요 · 긴 변 2000px 이상 권장 · 최대 4장</div>
+      <div class="step-hint">올리면 배경 제거가 자동으로 시작돼요 (무료) · 긴 변 2000px 이상 권장 · 최대 4장</div>
     </div>
     <div class="drop" id="dropZone" tabindex="0">
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
@@ -78,7 +78,7 @@
       <div class="concepts-quick">
         <button type="button" class="mini-link" id="cWadiz">와디즈 추천 8종</button>
         <button type="button" class="mini-link" id="cPro">광고 화보 추천 8종</button>
-        <button type="button" class="mini-link" id="cModel">모델 화보 4종</button>
+        <button type="button" class="mini-link" id="cModel">모델 화보 5종</button>
         <button type="button" class="mini-link" id="cAll">전체</button>
         <button type="button" class="mini-link" id="cNone">해제</button>
       </div>
@@ -130,8 +130,7 @@
         <select id="modelSel" class="nk-sel">
           <option value="gemini-nano-banana-3">Nano Banana 3 (추천 · 최신)</option>
           <option value="gemini-3-pro-image">Nano Banana Pro (라벨 글자·디테일)</option>
-          <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (빠르고 저렴)</option>
-          <option value="gemini-2.5-flash-image">Nano Banana 구형 (기존 스튜디오와 같음)</option>
+          <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (같은 가격 · 비교용)</option>
         </select>
       </div>
       <div class="nk-opt">
@@ -149,7 +148,7 @@
       </div>
       <div class="nk-opt">
         <div class="nk-opt-t">자동 품질 보정</div>
-        <label class="nk-check"><input type="checkbox" id="autoFix" checked> 광고 화보 기준으로 채점하고, 부족하면 한 번 다시 만들기</label>
+        <label class="nk-check"><input type="checkbox" id="autoFix"> 화보 기준으로 채점하고 부족하면 한 번 다시 만들기 (기본 꺼짐 · 켜면 예상 금액이 2배 남짓)</label>
       </div>
       <div class="nk-opt">
         <div class="nk-opt-t">카피 여백</div>
@@ -158,9 +157,18 @@
     </div>
   </section>
 
+  <!-- ============ 컷 설계표 ============ -->
+  <section class="step" id="planBox" hidden>
+    <div class="step-head">
+      <div class="step-t"><span class="step-n">5</span><span class="step-dot">·</span> 컷 설계표 <span class="nk-cnt" id="planSum"></span></div>
+      <button type="button" class="link-btn" id="btnReplan">배치 다시 짜기 (무료)</button>
+    </div>
+    <div class="nk-plan"><table id="planTable"></table></div>
+  </section>
+
   <!-- ============ 생성 ============ -->
   <div class="gen-bar">
-    <button class="gen-btn" id="btnGen">✨ 연출컷 만들기</button>
+    <button class="gen-btn" id="btnGen">연출컷 만들기</button>
     <div class="gen-info" id="genInfo"></div>
   </div>
 
@@ -174,7 +182,7 @@
         <button class="tbtn" id="btnJson">📄 프롬프트·설정 저장</button>
       </div>
     </div>
-    <div class="nk-qa-guide">컷마다 <b>모양 · 로고/글자 · 색</b>을 원본과 비교해 체크하세요. 셋 다 체크된 컷이 '검수 통과'예요. 제품이 바뀐 컷은 <b>🔒 라벨 보존</b>으로 다시 뽑으면 원본 누끼가 그대로 들어가요.</div>
+    <div class="nk-qa-guide">컷마다 <b>모양 · 로고/글자 · 색</b>을 원본과 비교해 체크하세요. 셋 다 체크된 컷이 '검수 통과'예요. <b>비슷해요</b> 표시가 붙은 컷은 '다르게 다시'로 새로 뽑을 수 있어요(누르면 금액부터 확인). 제품이 바뀐 컷은 <b>🔒 라벨 보존</b>으로 다시 뽑으면 원본 누끼가 그대로 들어가요.</div>
     <div class="nk-gallery" id="gallery"></div>
   </section>
 </div>
@@ -187,7 +195,7 @@
       <button class="modal-x" data-close="settingsModal">×</button>
     </div>
     <div class="modal-body">
-      <p class="nk-modal-p" id="keyNote">서버에 키가 있으면 서버로 생성하고, 없으면 여기 넣은 키로 이 브라우저에서 바로 생성해요. 키는 이 브라우저에만 저장돼요. 키가 없으면 <b>데모 모드</b>로 화면 흐름만 확인할 수 있어요.</p>
+      <p class="nk-modal-p" id="keyNote">서버에 키가 있으면 서버로 생성하고, 없으면 여기 넣은 키로 이 브라우저에서 바로 생성해요. 키는 이 브라우저에만 저장돼요. 둘 다 없으면 생성 버튼이 잠겨요.</p>
       <label class="nk-f nk-wide">Gemini API 키<input id="setKey" type="password" placeholder="AIza..."></label>
       <div class="nk-modal-acts">
         <button class="tbtn" id="btnSaveKey">저장</button>
@@ -211,8 +219,12 @@
   </div>
 </div>
 
-<script src="studio-api.js?v=20261224d"></script>
-<script src="vm-shared.js?v=20261224d"></script>
-<script src="nukki.js?v=20261224d"></script>
+<script src="pricing.js?v=20261225a"></script>
+<script src="criteria.js?v=20261225a"></script>
+<script src="plan.js?v=20261225a"></script>
+<script src="cutcheck.js?v=20261225a"></script>
+<script src="studio-api.js?v=20261225a"></script>
+<script src="vm-shared.js?v=20261225a"></script>
+<script src="nukki.js?v=20261225a"></script>
 </body>
 </html>

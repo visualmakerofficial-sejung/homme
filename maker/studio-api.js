@@ -1,20 +1,15 @@
 /* ============================================================
-   studio-api.js — 생성 API 연동 레이어
-   · 사진: 제미나이(Gemini)  · 영상: 그록(Grok)
-   · 키가 없으면 데모 모드로 실제 파일을 만들어 미리보기
+   studio-api.js — 생성 API 연동 레이어 (모든 화면 공용)
+   · 데모·목업 결과를 만들지 않음. 실제 생성이 안 되면 이유와 함께 막음
+   · 유료 호출은 전부 [예상 금액 확인창 → 확인] 을 거친 항목만 실행
    ============================================================ */
 
 const StudioAPI = (() => {
 
   const LS_KEY = 'studioSettings_v1';
 
-  const DEFAULTS = {
-    geminiKey: '',
-    geminiModel: 'gemini-2.5-flash-image',
-    grokUrl: '',
-    grokKey: '',
-    grokModel: 'grok-video',
-  };
+  const DEFAULTS = { geminiKey: '' };
+  const IMAGE_MODEL = 'gemini-nano-banana-3';
 
   function getSettings() {
     try {
@@ -27,27 +22,117 @@ const StudioAPI = (() => {
   }
 
   // 서버(백엔드) 연결 상태 — init()에서 채움
-  let server = { available: false, gemini: false, video: { enabled: false, provider: null }, video2: { omni: false, seedance: false, ffmpeg: false } };
+  const NO_SERVER = { available: false, gemini: false, auth: { ready: false, ok: false }, usage: null, video2: { omni: false, seedance: false, ffmpeg: false } };
+  let server = { ...NO_SERVER };
+  const listeners = [];
+  const onChange = fn => listeners.push(fn);
+  const changed = () => listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } });
 
   async function init() {
-    // file:// 로 열면 서버가 없음 → 프로브 생략
     if (location.protocol === 'file:') return server;
     try {
       const r = await fetch('/api/config', { cache: 'no-store' });
-      if (r.ok) {
+      if (r.ok && /json/.test(r.headers.get('content-type') || '')) {
         const j = await r.json();
-        server = { available: true, review: !!j.review, gemini: !!j.gemini, video: j.video || { enabled: false, provider: null }, video2: j.video2 || { omni: false, seedance: false, ffmpeg: false } };
+        // auth 정보가 없는 서버 = 비밀번호 보호가 없는 옛 버전 → 쓰지 않음
+        server = j.auth ? { available: true, version: j.version, gemini: !!j.gemini, auth: j.auth, usage: j.usage || null, video2: j.video2 || NO_SERVER.video2 } : { ...NO_SERVER, old: true };
       }
     } catch (e) { /* 서버 없음 */ }
-    return server;
+    changed(); return server;
   }
   const getServer = () => server;
 
-  // 실제 사진 생성이 가능한가(서버 또는 클라이언트 키)
   // claude.ai 안에서는 외부 주소 호출이 전부 막혀 있어 키를 넣어도 Gemini에 닿지 못함
   const sandboxed = () => !!(window.claude && window.claude.use) || /(^|\.)(claude\.ai|claudeusercontent\.com)$/.test(location.hostname);
-  const hasGemini = () => (server.available && server.gemini) || (!sandboxed() && !!getSettings().geminiKey);
-  const hasGrok   = () => (server.available && server.video.enabled) || (() => { const s = getSettings(); return !!(s.grokUrl && s.grokKey); })();
+  // 지금 이 화면에서 실제 생성이 되는지 + 안 되면 왜 안 되는지
+  function status(kind = 'image') {
+    const no = (code, reason) => ({ ok: false, code, reason });
+    if (server.available) {
+      if (!server.gemini) return no('NO_KEY', '서버에 Gemini 키(GEMINI_API_KEY)가 없어요');
+      if (!server.auth.ready) return no('NO_PASSWORD', '서버에 비밀번호(APP_PASSWORD)가 없어서 생성을 잠가 뒀어요. Render 환경변수에 넣으면 열려요');
+      if (!server.auth.ok) return no('LOGIN', '비밀번호를 입력하면 생성할 수 있어요');
+      if (kind === 'assemble' && !server.video2.ffmpeg) return no('NO_FFMPEG', '서버에 편집 도구(ffmpeg)가 없어요');
+      return { ok: true, via: 'server' };
+    }
+    if (sandboxed()) return no('PREVIEW', '이 미리보기는 외부 연결이 막혀 있어서 생성이 안 돼요. Render 개발 사이트에서 만들 수 있어요');
+    if (kind !== 'image') return no('NO_SERVER', '영상은 서버가 있는 Render 개발 사이트에서만 만들 수 있어요');
+    if (!getSettings().geminiKey) return no('NO_KEY', '서버가 없는 주소예요. Render 개발 사이트에서 하거나, API 연결에 본인 Gemini 키를 넣어야 해요');
+    return { ok: true, via: 'browser' };
+  }
+  const hasGemini = () => status('image').ok;
+  const hasVideo2 = () => status('video').ok;
+
+  /* ---------- 창(모달) 하나: 비용 확인 · 로그인 ---------- */
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function dialog(html, onOpen) {
+    if (!document.getElementById('vmDlgCss')) { const st = document.createElement('style'); st.id = 'vmDlgCss'; st.textContent = `
+      dialog.vm-dlg{margin:auto;border:0;border-radius:16px;padding:22px;width:min(440px,92vw);color:#221c19;background:#fff;font:14px/1.55 'Noto Sans KR',sans-serif;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+      dialog.vm-dlg::backdrop{background:rgba(20,14,12,.55)} .vm-dlg h3{margin:0 0 10px;font-size:17px} .vm-dlg table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+      .vm-dlg td{padding:7px 0;border-bottom:1px solid #eee4df;vertical-align:top} .vm-dlg td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums} .vm-dlg tr.t td{font-weight:800;font-size:15px;border:0;padding-top:10px}
+      .vm-dlg p{margin:6px 0;font-size:12.5px;color:#6b5e58} .vm-dlg .e{color:#b3261e;font-weight:700} .vm-dlg input{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #d9cbc4;border-radius:10px;margin:6px 0}
+      .vm-dlg .b{display:flex;gap:8px;margin-top:14px} .vm-dlg button{flex:1;font:inherit;font-weight:800;padding:12px;border-radius:11px;border:1px solid #d9cbc4;background:#fff;color:#221c19;cursor:pointer} .vm-dlg button.ok{flex:1.6;background:#e8553a;border-color:#e8553a;color:#fff} .vm-dlg button:disabled{opacity:.45;cursor:default}`; document.head.appendChild(st); }
+    return new Promise(done => {
+      const d = document.createElement('dialog'); d.className = 'vm-dlg'; d.innerHTML = html; document.body.appendChild(d);
+      const end = v => { d.close(); d.remove(); done(v); };
+      d.addEventListener('cancel', e => { e.preventDefault(); end(null); });
+      const no = d.querySelector('[data-no]'); if (no) no.onclick = () => end(null);
+      d.showModal(); onOpen(d, end);
+    });
+  }
+  let loginOpen = null;
+  function login() {
+    if (loginOpen) return loginOpen;
+    return (loginOpen = dialog(`<h3>비밀번호</h3><p>이 서버의 Gemini 키를 쓰려면 비밀번호가 필요해요.</p><form><input type="password" autocomplete="current-password" aria-label="비밀번호"><p class="e" role="alert"></p><div class="b"><button type="button" data-no>취소</button><button class="ok">들어가기</button></div></form>`, (d, end) => {
+      const i = d.querySelector('input'), e = d.querySelector('.e'); i.focus();
+      d.querySelector('form').onsubmit = async ev => { ev.preventDefault(); e.textContent = ''; try { await postJson('/api/login', { password: i.value }); end(true); } catch (x) { e.textContent = x.message; i.select(); } };
+    }).finally(() => { loginOpen = null; }).then(async ok => { if (ok) await init(); return !!ok; }));
+  }
+
+  /* ---------- 비용 확인 ----------
+     confirmCost(items, {title}) : 장수·모델·예상 금액을 보여주고 [확인]을 눌러야 승인됨. 취소하면 false
+     생성 함수는 승인된 항목이 없으면 스스로 확인창을 띄움 → 묻지 않고 돈이 나가는 길이 없음 */
+  const LOCAL_LIMIT = 3, LOCAL_KEY = 'vmSpend_v1';
+  const day = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  function localSpent() { try { const j = JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}'); return j.day === day() ? j.usd || 0 : 0; } catch (e) { return 0; } }
+  function addLocal(u) { try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ day: day(), usd: localSpent() + u })); } catch (e) { /* 무시 */ } }
+  let approvals = [];
+  const cancelled = () => { const e = new Error('확인하지 않아서 만들지 않았어요 (비용 없음)'); e.code = 'CANCELLED'; return e; };
+  async function confirmCost(items, o = {}) {
+    const st = status(items.some(i => i.t === 'video') ? 'video' : 'image');
+    if (!st.ok) { if (st.code === 'LOGIN' && await login()) return confirmCost(items, o); if (st.code !== 'LOGIN') throw Object.assign(new Error(st.reason), { code: st.code }); return false; }
+    let q;
+    if (st.via === 'server') q = await postJson('/api/quote', { items });
+    else { q = Pricing.quote(items); if (!q) throw new Error('단가를 모르는 항목이라 만들 수 없어요'); q = { ...q, id: 'local', spent: localSpent(), limit: LOCAL_LIMIT, over: localSpent() + q.total > LOCAL_LIMIT }; }
+    const U = Pricing.usd;
+    const ok = await dialog(`<h3>${esc(o.title || '이대로 만들까요?')}</h3>
+      <table>${q.lines.map(l => `<tr><td>${esc(l.label)}${l.unverified ? '<br><span class="e">단가 재확인 안 됨</span>' : ''}<br><span style="color:#8a7b74">${U(l.unit)} × ${l.n}</span></td><td>${U(l.usd)}</td></tr>`).join('')}<tr class="t"><td>예상 합계</td><td>약 ${U(q.total)}</td></tr></table>
+      <p>오늘 ${U(q.spent)} 사용 · 하루 한도 ${U(q.limit)}${st.via === 'browser' ? ' (이 브라우저 기준)' : ''}. 실제 청구액은 구글 기준이라 조금 다를 수 있어요.</p>${o.note ? `<p>${esc(o.note)}</p>` : ''}
+      ${q.over ? '<p class="e">하루 한도를 넘어서 만들 수 없어요. 장수를 줄여주세요.</p>' : ''}<p class="e" role="alert" data-err></p>
+      <div class="b"><button type="button" data-no autofocus>취소</button><button type="button" class="ok" ${q.over ? 'disabled' : ''}>${esc(o.go || '확인하고 만들기')} · 약 ${U(q.total)}</button></div>`, (d, end) => {
+      d.querySelector('.ok').onclick = async ev => { ev.target.disabled = true; try { if (st.via === 'server') await postJson('/api/approve', { id: q.id }); end(true); } catch (x) { d.querySelector('[data-err]').textContent = x.message; } };
+    });
+    if (!ok) return false;
+    items.forEach(it => approvals.push({ id: q.id, key: Pricing.key(it), usd: Pricing.price(it).usd, until: Date.now() + 2.9 * 3600e3 }));
+    return true;
+  }
+  // 승인된 항목 하나를 꺼냄. 없으면 그 자리에서 확인창
+  async function take(item, title) {
+    const p = Pricing.price(item); if (!p) throw new Error('단가를 모르는 조합이라 만들 수 없어요');
+    const find = () => approvals.findIndex(a => a.key === Pricing.key(item) && a.usd >= p.usd - 1e-9 && a.until > Date.now());
+    let i = find(); if (i < 0) { if (!await confirmCost([item], { title })) throw cancelled(); i = find(); }
+    if (i < 0) throw cancelled();
+    const a = approvals.splice(i, 1)[0]; if (a.id === 'local') addLocal(a.usd); return a;
+  }
+  // 취소·잠금으로 못 쓴 승인을 버림 (다음 번에 슬쩍 쓰이지 않도록)
+  const dropApprovals = () => { approvals = []; };
+
+  async function postJson(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && j.code === 'LOGIN') { server.auth.ok = false; changed(); }
+    if (!r.ok || j.error) throw Object.assign(new Error(j.error || `서버 오류 ${r.status}`), { code: j.code });
+    return j;
+  }
 
   /* ---------- 유틸 ---------- */
 
@@ -65,78 +150,10 @@ const StudioAPI = (() => {
     }).filter(Boolean);
   }
 
-  /* ---------- 제미나이: 사진 1장 생성 ----------
-     modelImage: 모델 참조 사진(dataURL, 없을 수 있음)
-     productImages: 제품 사진들(dataURL 배열)
-     prompt: 연출 프롬프트
-     반환: dataURL(생성 이미지)
+  /* ---------- 사진 1장 생성 ----------
+     geminiImage(prompt, 참조이미지[], { aspect, size, model, background, onMeta }) → dataURL
+     onMeta: { model, ms, usd, usage } — 실제로 쓴 모델·걸린 시간·예상 비용
   ------------------------------------------------ */
-  // 이미지 생성 모델 후보 (구모델 404 대비 폴백)
-  const IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-2.5-flash-image-preview', 'gemini-2.0-flash-preview-image-generation'];
-
-  // 요청 비율 → 제미나이 imageConfig 지원 비율 매핑 (미지원 비율은 근접값, 최종 크기는 캔버스로 보정)
-  const AR_MAP = { '1:1': '1:1', '3:4': '3:4', '4:3': '4:3', '9:16': '9:16', '16:9': '16:9', '4:5': '3:4', '5:4': '4:3', '2:3': '3:4', '3:2': '4:3' };
-
-  async function geminiPhoto(prompt, modelImage, productImages, opts = {}) {
-    const reqAr = AR_MAP[opts.aspect] ? opts.aspect : '9:16';
-    const aspect = AR_MAP[reqAr]; // 서버/모델에 보낼 지원 비율
-    // 1순위: 백엔드 서버(키를 서버가 보관)
-    if (server.available && server.gemini) {
-      const r = await fetch('/api/photo', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, modelImage, productImages, aspect }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `서버 ${r.status}`);
-      return (await r.json()).image;
-    }
-    const s = getSettings();
-    if (!s.geminiKey) return demoPhoto(prompt, modelImage, productImages, opts);
-
-    const parts = [{ text: prompt }];
-    if (modelImage) parts.push(...partsFromImages([modelImage]));
-    parts.push(...partsFromImages(productImages));
-    const bodyWith = JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: aspect } },
-    });
-    const bodyNo = JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      generationConfig: { responseModalities: ['IMAGE'] },
-    });
-    const hdr = { 'Content-Type': 'application/json' };
-
-    const models = [s.geminiModel, ...IMAGE_MODELS].filter((v, i, a) => v && a.indexOf(v) === i);
-    let lastErr = '';
-    for (const model of models) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(s.geminiKey)}`;
-      let res = await fetch(url, { method: 'POST', headers: hdr, body: bodyWith });
-      // imageConfig(비율) 미지원 버전이면 옵션 없이 재시도 (비율은 프롬프트로 유도)
-      if (res.status === 400) res = await fetch(url, { method: 'POST', headers: hdr, body: bodyNo });
-      if (!res.ok) {
-        const t = await res.text().catch(() => '');
-        lastErr = `Gemini ${res.status}: ${t.slice(0, 160)}`;
-        if (res.status === 404 || res.status === 400) continue; // 모델 미지원 → 다음 후보
-        throw new Error(lastErr);
-      }
-      const json = await res.json();
-      const outParts = json?.candidates?.[0]?.content?.parts || [];
-      const img = outParts.find(p => p.inline_data || p.inlineData);
-      const inline = img && (img.inline_data || img.inlineData);
-      if (!inline) throw new Error('Gemini: 이미지가 반환되지 않았습니다');
-      const mime = inline.mime_type || inline.mimeType || 'image/png';
-      return `data:${mime};base64,${inline.data}`;
-    }
-    throw new Error(lastErr || '사용 가능한 이미지 생성 모델을 찾지 못했습니다');
-  }
-
-  /* ---------- 신형 이미지 생성 (Nano Banana 3 / Pro / 2.1) ----------
-     누끼 연출 스튜디오(nukki.html)용. 2K·4K 해상도, 4:5 등 넓은 비율 지원.
-     images: 참조 이미지 dataURL 배열 (누끼 1~4장)
-     opts: { aspect, size: '1K'|'2K'|'4K', model, background: 'transparent'|'opaque' }
-     반환: dataURL. 키·서버가 모두 없으면 null (호출 쪽에서 데모 처리)
-  ------------------------------------------------------------------ */
-  const V2_MODELS = ['gemini-nano-banana-3', 'gemini-3-pro-image', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
-  const LEGACY = m => /2\.5-flash-image|2\.0-flash/.test(m);
   const V2_AR = ['1:1', '4:5', '5:4', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9', '21:9'];
 
   // 응답 JSON 어디에 있든 이미지 블록을 찾아냄 (Interactions / generateContent 공통)
@@ -152,36 +169,21 @@ const StudioAPI = (() => {
   }
 
   async function geminiImage(prompt, images, opts = {}) {
-    const aspect = V2_AR.includes(opts.aspect) ? opts.aspect : '4:5';
-    const size = ['1K', '2K', '4K'].includes(opts.size) ? opts.size : '2K';
-    if (server.available && server.gemini) {
-      const r = await fetch('/api/photo', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, productImages: images, aspect, imageSize: size, model: opts.model || '', background: opts.background || '' }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `서버 ${r.status}`);
-      const j = await r.json();
-      if (opts.onMeta) opts.onMeta(j);
+    images = (images || []).filter(Boolean);
+    const aspect = V2_AR.includes(opts.aspect) ? opts.aspect : '4:5', size = ['1K', '2K', '4K'].includes(opts.size) ? opts.size : '2K', model = opts.model || IMAGE_MODEL;
+    const st = status('image'); if (!st.ok && st.code !== 'LOGIN') throw Object.assign(new Error(st.reason), { code: st.code });
+    const ok = await take({ t: 'image', model, size, refs: images.length }, opts.title), t0 = Date.now();
+    if (ok.id !== 'local') {
+      const j = await postJson('/api/photo', { prompt, productImages: images, aspect, imageSize: size, model, background: opts.background || '', approval: ok.id });
+      if (opts.onMeta) opts.onMeta({ model: j.model, ms: j.ms, usd: j.usd, usage: j.usage });
       return j.image;
     }
-    const s = getSettings();
-    if (!s.geminiKey || sandboxed()) return null;
-    const models = [opts.model, ...V2_MODELS].filter((v, i, a) => v && a.indexOf(v) === i);
-    let lastErr = '';
-    for (const model of models) {
-      try {
-        const out = LEGACY(model)
-          ? await callGenerateContent(model, s.geminiKey, prompt, images, aspect, null)
-          : await callInteractions(model, s.geminiKey, prompt, images, aspect, size, opts.background);
-        if (out) return out;
-      } catch (e) {
-        lastErr = e.message || String(e);
-        if (e.skip) continue;      // 모델 미지원 → 다음 후보
-        throw e;
-      }
-    }
-    throw new Error(lastErr || '사용 가능한 이미지 생성 모델을 찾지 못했습니다');
+    const out = await callInteractions(model, getSettings().geminiKey, prompt, images, aspect, size, opts.background);
+    if (opts.onMeta) opts.onMeta({ model, ms: Date.now() - t0, usd: ok.usd });
+    return out;
   }
+  // 패션·화장품 화면용: 모델 사진 + 제품 사진
+  const geminiPhoto = (prompt, modelImage, productImages, opts = {}) => geminiImage(prompt, [modelImage, ...(productImages || [])], { ...opts, size: opts.size || '2K' });
 
   async function callInteractions(model, key, prompt, images, aspect, size, background) {
     const input = [{ type: 'text', text: prompt }];
@@ -192,15 +194,12 @@ const StudioAPI = (() => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' },
       body: JSON.stringify({ model, input, response_format: rf }),
-    }).catch(() => null);
-    // 네트워크/CORS 실패 → 같은 모델을 generateContent 로 재시도
-    if (!res) return callGenerateContent(model, key, prompt, images, aspect, size);
+    }).catch(() => { throw new Error('구글 서버에 연결하지 못했어요. 이미 처리됐을 수도 있어서 자동으로 다시 보내지 않았어요'); });
     if (!res.ok) {
       const t = await res.text().catch(() => '');
       if (res.status === 404 || res.status === 400) {
-        // Interactions 미지원일 수 있음 → generateContent 로 한 번 더
-        try { return await callGenerateContent(model, key, prompt, images, aspect, size); }
-        catch (e) { const er = new Error(`Gemini ${res.status}: ${t.slice(0, 160)}`); er.skip = true; throw er; }
+        // Interactions 미지원일 수 있음 → 같은 모델을 generateContent 로 한 번 더
+        return callGenerateContent(model, key, prompt, images, aspect, size);
       }
       throw new Error(`Gemini ${res.status}: ${t.slice(0, 200)}`);
     }
@@ -215,14 +214,8 @@ const StudioAPI = (() => {
     if (size) imageConfig.imageSize = size;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
     const hdr = { 'Content-Type': 'application/json' };
-    let res = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig } }) });
-    if (res.status === 400) res = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'] } }) });
-    if (!res.ok) {
-      const t = await res.text().catch(() => '');
-      const e = new Error(`Gemini ${res.status}: ${t.slice(0, 160)}`);
-      if (res.status === 404 || res.status === 400) e.skip = true;
-      throw e;
-    }
+    const res = await fetch(url, { method: 'POST', headers: hdr, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig } }) });
+    if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
     const blk = findImageBlock(await res.json());
     if (!blk) throw new Error('Gemini: 이미지가 반환되지 않았습니다');
     return `data:${blk.mime};base64,${blk.data}`;
@@ -266,43 +259,8 @@ const StudioAPI = (() => {
       bottleShape: str(d.bottleShape), material: str(d.material),
       labelPosition: str(d.labelPosition), lighting: str(d.lighting),
       category: str(d.category), texture: str(d.texture), mood: str(d.mood), target: str(d.target), avoid: str(d.avoid),
-      toneSummary: str(d.toneSummary), palette: pal, demo: !!d.demo,
+      toneSummary: str(d.toneSummary), palette: pal,
     };
-  }
-
-  // 이미지에서 대표 컬러 n개 추출 (데모/폴백용)
-  function paletteFromImg(img, n) {
-    try {
-      const c = document.createElement('canvas'), x = c.getContext('2d');
-      c.width = 80; c.height = 80; x.drawImage(img, 0, 0, 80, 80);
-      const d = x.getImageData(0, 0, 80, 80).data, bins = {};
-      for (let i = 0; i < d.length; i += 16) {
-        if (d[i + 3] < 180) continue;
-        const r = Math.round(d[i] / 24) * 24, g = Math.round(d[i + 1] / 24) * 24, b = Math.round(d[i + 2] / 24) * 24;
-        if (Math.min(r, g, b) > 245) continue;
-        const k = r + ',' + g + ',' + b; bins[k] = (bins[k] || 0) + 1;
-      }
-      let cols = Object.entries(bins).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => {
-        const [r, g, b] = k.split(',').map(Number);
-        return '#' + [r, g, b].map(v => Math.min(255, v).toString(16).padStart(2, '0')).join('');
-      });
-      const fb = ['#efe7e0', '#e3d5cb', '#cbb8ab', '#9c8f83', '#6f655c'];
-      while (cols.length < n) cols.push(fb[cols.length % fb.length]);
-      return cols.slice(0, n);
-    } catch (e) { return ['#efe7e0', '#e3d5cb', '#cbb8ab', '#9c8f83', '#6f655c'].slice(0, n); }
-  }
-
-  async function demoAnalyze(productImages) {
-    let pal = ['#efe7e0', '#e3d5cb', '#cbb8ab', '#9c8f83', '#6f655c'];
-    try { const img = await loadImg(productImages[0]); pal = paletteFromImg(img, 5); } catch (e) {}
-    return normalizeAnalysis({
-      demo: true,
-      productColor: pal[1], secondaryColor: pal[3],
-      bottleShape: '', material: '', labelPosition: '',
-      lighting: '제품 톤에 맞춘 소프트 스튜디오 조명',
-      toneSummary: '제품 이미지에서 추출한 컬러 팔레트로 배경 톤을 맞춥니다.',
-      palette: pal,
-    });
   }
 
   function parseAnalysisText(txt) {
@@ -325,14 +283,12 @@ const StudioAPI = (() => {
 - mood: 다음 중 하나만 그대로: 미니멀 프리미엄 / 따뜻한 내추럴 / 모던 시크 / 밝고 경쾌한 / 럭셔리 하이엔드 / 테크·미래적 / 귀엽고 친근한
 - target: 이 제품의 주 타깃 한국어 짧은 구 (예: 출퇴근하는 30대 직장인)
 - avoid: 연출에서 피할 것 한국어 짧은 구 1~2개 (제품 특성상 오해를 부르거나 어울리지 않는 연출)`;
-  // 결과 이미지 채점 (서버 연결 시에만)
-  const canReview = () => server.available && server.gemini && !!server.review;
+  // AI 채점 (유료 · 서버에서만). kind: 'image' | 'video'(9프레임 시트)
+  const canReview = () => status('review').ok;
   async function reviewImage(product, result, info) {
+    const ok = await take({ t: 'review' }, 'AI 채점을 할까요?');
     const [p, r] = await Promise.all([product, result].map(async s => fileURL(await jpegBlob(s))));
-    const res = await fetch('/api/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product: p, result: r, ...info }) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error || `서버 ${res.status}`);
-    return j;
+    return postJson('/api/review', { product: p, result: r, ...info, approval: ok.id });
   }
   const CLAUDE_ERR = {
     not_granted: 'Claude 사용을 허용해야 사진을 분석할 수 있어요. 페이지를 새로고침하고 허용을 눌러주세요',
@@ -366,17 +322,12 @@ const StudioAPI = (() => {
     if (!productImages || !productImages.length) throw new Error('제품 이미지가 필요합니다');
     const brief = !!opts.brief;
     if (brief && !sandboxed()) productImages = await Promise.all(productImages.map(async s => fileURL(await jpegBlob(s))));
-    // 1순위: 백엔드 서버
-    if (server.available && server.gemini) {
-      const r = await fetch('/api/analyze', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productImages, brief }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `서버 ${r.status}`);
-      return normalizeAnalysis((await r.json()).analysis);
-    }
-    // 2순위: claude.ai 안에서는 Claude가 사진을 직접 읽음 (키 필요 없음)
-    if (sandboxed()) return normalizeAnalysis(await claudeAnalyze(productImages));
+    // 1순위: claude.ai 안에서는 Claude가 사진을 직접 읽음 (API 요금 없음)
+    if (!server.available && sandboxed()) return normalizeAnalysis(await claudeAnalyze(productImages));
+    const st = status('image'); if (!st.ok && st.code !== 'LOGIN') throw Object.assign(new Error(st.reason), { code: st.code });
+    const ok = await take({ t: 'analyze' }, '제품 사진을 AI로 분석할까요?');
+    // 2순위: 서버
+    if (ok.id !== 'local') return normalizeAnalysis((await postJson('/api/analyze', { productImages, brief, approval: ok.id })).analysis);
     // 3순위: 클라이언트 제미나이 키 (사용 가능한 모델을 순서대로 시도)
     const s = getSettings();
     if (s.geminiKey) {
@@ -399,433 +350,44 @@ const StudioAPI = (() => {
       }
       throw new Error(lastErr || '사용 가능한 분석 모델을 찾지 못했습니다');
     }
-    // 4순위: 데모(로컬 팔레트 추출)
-    return demoAnalyze(productImages);
+    throw new Error('분석 AI가 연결돼 있지 않아요');
   }
 
-  /* ---------- 그록: 영상 생성 ----------
-     반환: { url } (재생/다운로드 가능한 mp4 URL)
-     엔드포인트/응답 스키마는 제공사에 맞춰 조정하세요.
-  ------------------------------------------------ */
-  /* ---------- 제품 영상 V2 (video.html) — 서버 전용 ---------- */
-  async function postJson(url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error(j.error || `서버 오류 ${r.status}`);
-    return j;
+  /* ---------- 영상 — 서버 전용 ----------
+     videoStart({prompt, image, engine, resolution, duration, aspect}) → {id, model, usd}
+     videoWait(id) → 끝나면 { url(브라우저 파일), blob, model, ms, usd, out } */
+  async function videoStart(b) {
+    const ok = await take({ t: 'video', engine: b.engine, res: b.resolution, sec: b.duration }, '영상을 만들까요?');
+    return postJson('/api/video2', { ...b, approval: ok.id });
   }
-  const hasVideo2 = () => server.available && (server.video2.omni || server.video2.seedance);
-  function video2Start(body) { return postJson('/api/video2', body); }
-  async function video2Status(id) {
-    const r = await fetch('/api/video2/status?id=' + encodeURIComponent(id), { cache: 'no-store' });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `서버 오류 ${r.status}`);
-    return j;
+  async function videoStatus(id) {
+    const r = await fetch('/api/video2/status?id=' + encodeURIComponent(id), { cache: 'no-store' }), j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || `서버 오류 ${r.status}`), { code: j.code }); return j;
   }
-  const video2FileUrl = id => '/api/video2/file?id=' + encodeURIComponent(id);
-  function assemble(body) { return postJson('/api/assemble', body); }
-
-  async function grokVideo(prompt, refImages, opts = {}) {
-    // 1순위: 백엔드 서버 (모델 사진+옷 사진 → 착장 스틸 → 회전 영상)
-    if (server.available && server.video.enabled) {
-      const r = await fetch('/api/video', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt, modelImage: opts.modelImage || null, productImages: refImages, images: refImages,
-          duration: opts.duration || 10, aspect: opts.aspect || '9:16',
-        }),
-      });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `서버 ${r.status}`);
-      const j = await r.json();
-      return { url: j.url || j.video, mime: j.mime || 'video/mp4' };
+  const fileUrl = id => '/api/video2/file?id=' + encodeURIComponent(id);
+  async function videoWait(id, onStep, every = 5000) {
+    let miss = 0;
+    for (let i = 0; i < 260; i++) {
+      // 잠깐 끊긴 연결로 돈 낸 결과를 버리지 않게: 조회만 다시 함(생성은 다시 안 함)
+      let st; try { st = await videoStatus(id); miss = 0; } catch (e) { if (e.code || ++miss > 8) throw e; await new Promise(ok => setTimeout(ok, every)); continue; }
+      if (st.status === 'done') { const r = await fetch(fileUrl(id)); if (!r.ok) throw new Error('영상 파일을 받지 못했어요'); const blob = await r.blob(); return { ...st, blob, url: URL.createObjectURL(blob) }; }
+      if (st.status === 'error') throw new Error(st.error || '생성 실패');
+      if (onStep) onStep(st);
+      await new Promise(ok => setTimeout(ok, every));
     }
-    const s = getSettings();
-    if (!(s.grokUrl && s.grokKey)) return demoVideo(prompt, refImages, opts);
-
-    const res = await fetch(s.grokUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${s.grokKey}`,
-      },
-      body: JSON.stringify({
-        model: s.grokModel,
-        prompt,
-        image: (refImages && refImages[0]) || undefined,
-        images: refImages,
-        duration: opts.duration || 10,
-        aspect_ratio: opts.aspect || '9:16',
-        format: 'mp4',
-      }),
-    });
-    if (!res.ok) {
-      const t = await res.text().catch(() => '');
-      throw new Error(`Grok ${res.status}: ${t.slice(0, 200)}`);
-    }
-
-    // 응답이 바로 mp4(binary)인 경우
-    const ct = res.headers.get('content-type') || '';
-    if (ct.startsWith('video/')) {
-      const blob = await res.blob();
-      return { url: URL.createObjectURL(blob), mime: 'video/mp4' };
-    }
-
-    const json = await res.json();
-    // 흔한 형태들: {url}, {video_url}, {data:[{url}]}, {output:[url]}
-    const found =
-      json.url || json.video_url ||
-      json?.data?.[0]?.url || json?.output?.[0] ||
-      json?.data?.[0]?.b64_json;
-    if (!found) throw new Error('Grok: 영상 URL을 응답에서 찾지 못했습니다');
-    if (found.startsWith && found.startsWith('http')) return { url: found, mime: 'video/mp4' };
-    // base64
-    return { url: `data:video/mp4;base64,${found}`, mime: 'video/mp4' };
+    throw new Error('시간 초과');
   }
-
-  /* =========================================================
-     데모 모드 — 키가 없을 때 실제 파일(png/webm)을 생성
-     ========================================================= */
-
-  // 이미지 로드 헬퍼
-  function loadImg(src) {
-    return new Promise((resolve, reject) => {
-      const im = new Image();
-      im.crossOrigin = 'anonymous'; // 교차출처 이미지로 캔버스가 오염되지 않도록
-      im.onload = () => resolve(im);
-      im.onerror = reject;
-      im.src = src;
-    });
+  async function clipUpload(blob) {
+    const r = await fetch('/api/clip', { method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: blob }), j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `서버 오류 ${r.status}`); return j.id;
   }
+  const assemble = body => postJson('/api/assemble', body);
 
-  /* ---- 착장 합성용 유틸 ---- */
-  function roundRect(ctx, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-  function circle(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.closePath(); }
-  function drawContainInto(ctx, img, x, y, w, h) {
-    const iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
-    const r = Math.min(w / iw, h / ih);
-    const nw = iw * r, nh = ih * r;
-    ctx.drawImage(img, x + (w - nw) / 2, y + (h - nh) / 2, nw, nh);
-  }
-
-  // 제품(옷) 사진의 단색/흰 배경을 제거해 옷만 컷아웃 → 몸에 입히기 위함
-  function cutoutGarment(img) {
-    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const ctx = cv.getContext('2d');
-    ctx.drawImage(img, 0, 0, w, h);
-    try {
-      const id = ctx.getImageData(0, 0, w, h), d = id.data;
-      // 네 모서리 평균색을 배경으로 추정
-      const idx = [0, (w - 1) * 4, (w * (h - 1)) * 4, (w * h - 1) * 4];
-      let br = 0, bg = 0, bb = 0;
-      idx.forEach(i => { br += d[i]; bg += d[i + 1]; bb += d[i + 2]; });
-      br /= 4; bg /= 4; bb /= 4;
-      const nearWhite = br > 222 && bg > 222 && bb > 222;
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-        const dist = Math.abs(r - br) + Math.abs(g - bg) + Math.abs(b - bb);
-        if (nearWhite ? (r > 230 && g > 230 && b > 230) : dist < 34) d[i + 3] = 0;
-      }
-      ctx.putImageData(id, 0, 0);
-    } catch (e) {}
-    return cv;
-  }
-
-  // 모델 피규어(사람)를 그리고 옷을 몸통에 착장
-  // 로컬 좌표계: 머리~발 y ∈ [-200,200], 몸통 폭 ±64
-  function paintFigure(ctx, cx, cy, s, model, garmentCv, o = {}) {
-    const isMale = model && /남/.test((model.desc || '') + (model.name || ''));
-    const skin = '#ecb28c', pants = '#3b4257';
-    const hairCol = isMale ? '#1f1a17' : '#241b16';
-    const back = !!o.back, face = o.face !== false && !back;
-
-    // 다리
-    ctx.fillStyle = pants;
-    roundRect(ctx, cx - 52 * s, cy + 48 * s, 42 * s, 150 * s, 12 * s); ctx.fill();
-    roundRect(ctx, cx + 10 * s, cy + 48 * s, 42 * s, 150 * s, 12 * s); ctx.fill();
-    // 신발
-    ctx.fillStyle = '#20242e';
-    roundRect(ctx, cx - 54 * s, cy + 188 * s, 46 * s, 20 * s, 8 * s); ctx.fill();
-    roundRect(ctx, cx + 8 * s, cy + 188 * s, 46 * s, 20 * s, 8 * s); ctx.fill();
-    // 팔 (피부)
-    ctx.fillStyle = skin;
-    roundRect(ctx, cx - 90 * s, cy - 96 * s, 24 * s, 150 * s, 12 * s); ctx.fill();
-    roundRect(ctx, cx + 66 * s, cy - 96 * s, 24 * s, 150 * s, 12 * s); ctx.fill();
-    // 몸통 기본(옷 아래 바탕)
-    ctx.fillStyle = '#c9d0db';
-    roundRect(ctx, cx - 64 * s, cy - 104 * s, 128 * s, 162 * s, 22 * s); ctx.fill();
-    // 목
-    ctx.fillStyle = skin;
-    roundRect(ctx, cx - 13 * s, cy - 128 * s, 26 * s, 32 * s, 7 * s); ctx.fill();
-    // 머리
-    ctx.fillStyle = skin;
-    circle(ctx, cx, cy - 152 * s, 35 * s); ctx.fill();
-    // 귀
-    circle(ctx, cx - 34 * s, cy - 150 * s, 7 * s); ctx.fill();
-    circle(ctx, cx + 34 * s, cy - 150 * s, 7 * s); ctx.fill();
-    // 머리카락
-    ctx.fillStyle = hairCol;
-    if (back) {
-      circle(ctx, cx, cy - 150 * s, 37 * s); ctx.fill();
-      roundRect(ctx, cx - 37 * s, cy - 150 * s, 74 * s, (isMale ? 40 : 96) * s, 18 * s); ctx.fill();
-    } else if (isMale) {
-      ctx.beginPath();
-      ctx.arc(cx, cy - 158 * s, 36 * s, Math.PI, Math.PI * 2); ctx.fill();
-      roundRect(ctx, cx - 36 * s, cy - 168 * s, 72 * s, 26 * s, 12 * s); ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(cx, cy - 158 * s, 38 * s, Math.PI, Math.PI * 2); ctx.fill();
-      // 양옆 긴 머리
-      roundRect(ctx, cx - 42 * s, cy - 168 * s, 20 * s, 96 * s, 10 * s); ctx.fill();
-      roundRect(ctx, cx + 22 * s, cy - 168 * s, 20 * s, 96 * s, 10 * s); ctx.fill();
-    }
-    // 얼굴
-    if (face) {
-      ctx.fillStyle = '#2a2320';
-      circle(ctx, cx - 13 * s, cy - 154 * s, 3.4 * s); ctx.fill();
-      circle(ctx, cx + 13 * s, cy - 154 * s, 3.4 * s); ctx.fill();
-      ctx.strokeStyle = '#b56b57'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(cx, cy - 140 * s, 9 * s, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-    }
-    // 옷 착장 (몸통 위에 컷아웃 얹기)
-    if (garmentCv) {
-      ctx.save();
-      roundRect(ctx, cx - 66 * s, cy - 106 * s, 132 * s, 168 * s, 18 * s); ctx.clip();
-      drawContainInto(ctx, garmentCv, cx - 70 * s, cy - 110 * s, 140 * s, 184 * s);
-      ctx.restore();
-    }
-  }
-
-  function studioBg(ctx, W, H) {
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#2a2f3b'); g.addColorStop(0.55, '#1a1e28'); g.addColorStop(1, '#0c0e14');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // 바닥 원형 스포트
-    const rg = ctx.createRadialGradient(W / 2, H * 0.86, 10, W / 2, H * 0.86, W * 0.6);
-    rg.addColorStop(0, 'rgba(124,92,255,0.12)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
-  }
-
-  // 포즈별 배치값
-  const POSE = {
-    front:   { s: 1.9, cyMul: 0,   xs: 1,    face: true,  back: false },
-    back:    { s: 1.9, cyMul: 0,   xs: 1,    face: false, back: true },
-    side:    { s: 1.9, cyMul: 0,   xs: 0.6,  face: true,  back: false },
-    mood:    { s: 1.9, cyMul: 0,   xs: 0.92, face: true,  back: false },
-    upper:   { s: 2.6, cyMul: 24,  xs: 1,    face: true,  back: false },
-    // 디테일: 머리가 화면 밖으로 나가도록 몸통을 크게 확대(얼굴 X, 옷만)
-    detail:  { s: 6.0, cyMul: 6,   xs: 1,    face: false, back: false },
-    detail2: { s: 6.0, cyMul: -16, xs: 1,    face: false, back: false },
-  };
-
-  // 데모 뷰티 컷: 모델이 제품을 들고/사용하거나, 손+제품 히어로
-  function demoBeauty(W, H, product, model, pose, angleLabel) {
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-    studioBg(ctx, W, H);
-    const cx = W / 2;
-    const faceType = pose === 'hold' || pose === 'apply' || pose === 'moodb';
-    if (faceType) {
-      // 인물(옷 없이) + 제품을 손/가슴 앞에 배치
-      paintFigure(ctx, cx, H / 2 - 20, 1.7, model, null, { face: true });
-      if (product) {
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
-        drawContainInto(ctx, product, cx + 30, H * 0.34, 150, 200);
-        ctx.restore();
-      }
-    } else {
-      // 손+제품 / 텍스처 / 히어로 → 제품 크게 + 스포트라이트 (얼굴 없음)
-      const rg = ctx.createRadialGradient(cx, H * 0.44, 20, cx, H * 0.44, W * 0.55);
-      rg.addColorStop(0, 'rgba(255,255,255,0.12)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
-      if (product) {
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12;
-        drawContainInto(ctx, product, cx - W * 0.33, H * 0.16, W * 0.66, H * 0.52);
-        ctx.restore();
-      }
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#eef1f7';
-    ctx.font = '700 30px "Noto Sans KR", sans-serif';
-    ctx.fillText(`${model ? model.name + ' · ' : ''}${angleLabel || '뷰티 컷'}`, W / 2, H - 84);
-    ctx.fillStyle = '#a78bfa';
-    ctx.font = '600 17px "Noto Sans KR", sans-serif';
-    ctx.fillText('DEMO · 제미나이 키를 넣으면 실사 생성', W / 2, H - 52);
-    return cv.toDataURL('image/png');
-  }
-
-  // 데모 제품 단독 컷: 제품만 스포트라이트/연출
-  function demoProductShot(W, H, product, angleLabel) {
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-    studioBg(ctx, W, H);
-    const cx = W / 2, cy = H * 0.44;
-    const rg = ctx.createRadialGradient(cx, cy, 20, cx, cy, W * 0.6);
-    rg.addColorStop(0, 'rgba(255,255,255,0.14)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
-    // 단상
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    roundRect(ctx, cx - 150, H * 0.66, 300, 40, 14); ctx.fill();
-    if (product) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 34; ctx.shadowOffsetY = 16;
-      drawContainInto(ctx, product, cx - W * 0.28, H * 0.16, W * 0.56, H * 0.5);
-      ctx.restore();
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#eef1f7';
-    ctx.font = '700 30px "Noto Sans KR", sans-serif';
-    ctx.fillText(angleLabel || '제품컷', W / 2, H - 84);
-    ctx.fillStyle = '#a78bfa';
-    ctx.font = '600 17px "Noto Sans KR", sans-serif';
-    ctx.fillText('DEMO · 제미나이 키를 넣으면 실사 생성', W / 2, H - 52);
-    return cv.toDataURL('image/png');
-  }
-
-  // 데모 사진: 모델이 옷을 입은 연출 컷 PNG (뷰티/제품컷은 별도)
-  async function demoPhoto(prompt, modelImage, productImages, opts = {}) {
-    const RATIO = { '1:1': [1024, 1024], '4:5': [960, 1200], '3:4': [768, 1024], '9:16': [768, 1365], '16:9': [1365, 768], '4:3': [1024, 768] };
-    const [W, H] = RATIO[opts.aspect] || RATIO['9:16'];
-    if (opts.beauty || opts.productOnly) {
-      let product = null;
-      try { if (productImages && productImages[0]) product = await loadImg(productImages[0]); } catch (e) {}
-      if (opts.productOnly) return demoProductShot(W, H, product, opts.angleLabel);
-      return demoBeauty(W, H, product, opts.model || null, opts.pose, opts.angleLabel);
-    }
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-    studioBg(ctx, W, H);
-
-    let garment = null;
-    try { if (productImages && productImages[0]) garment = cutoutGarment(await loadImg(productImages[0])); } catch (e) {}
-
-    const pose = POSE[opts.pose] || POSE.front;
-    const model = opts.model || null;
-    const cx = W / 2, cy = H / 2 - 30 + pose.cyMul * pose.s;
-
-    ctx.save();
-    if (pose.xs !== 1) { ctx.translate(cx, 0); ctx.scale(pose.xs, 1); ctx.translate(-cx, 0); }
-    paintFigure(ctx, cx, cy, pose.s, model, garment, { face: pose.face, back: pose.back });
-    ctx.restore();
-
-    // 라벨
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#eef1f7';
-    ctx.font = '700 30px "Noto Sans KR", sans-serif';
-    ctx.fillText(`${model ? model.name + ' · ' : ''}${opts.angleLabel || '연출 컷'}`, W / 2, H - 84);
-    ctx.fillStyle = '#a78bfa';
-    ctx.font = '600 17px "Noto Sans KR", sans-serif';
-    ctx.fillText('DEMO · 제미나이 키를 넣으면 실사 착장 생성', W / 2, H - 52);
-
-    return cv.toDataURL('image/png');
-  }
-
-  // 데모 영상: 모델이 옷을 입고 회전 → 클로즈업 → 퇴장하는 세로 영상(webm)
-  async function demoVideo(prompt, refImages, opts = {}) {
-    const W = 540, H = 960, FPS = 30;
-    const seconds = opts.duration || 10;
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-
-    let garment = null;
-    try { if (refImages && refImages[0]) garment = cutoutGarment(await loadImg(refImages[0])); } catch (e) {}
-    const model = opts.model || null;
-
-    const stream = cv.captureStream(FPS);
-    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_500_000 });
-    const chunks = [];
-    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-    const done = new Promise(r => { rec.onstop = () => r(); });
-    rec.start();
-
-    const total = seconds * FPS;
-    const scenes = ['한 바퀴 회전', '로고 클로즈업', '단추 · 디테일', '옆모습', '퇴장'];
-    for (let f = 0; f < total; f++) {
-      drawVideoFrame(ctx, W, H, f / total, garment, model, scenes, seconds);
-      await nextFrame();
-    }
-    rec.stop(); await done;
-    return { url: URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })), mime: 'video/webm', demo: true };
-  }
-
-  function drawVideoFrame(ctx, W, H, t, garment, model, scenes, seconds) {
-    studioBg(ctx, W, H);
-    const phase = Math.min(4, Math.floor(t * 5));
-    const localT = (t * 5) % 1;
-    const cx = W / 2, baseCy = H / 2 - 10, s = 1.55;
-
-    ctx.save();
-    if (phase === 0) {
-      // 한 바퀴 회전: yaw를 가로 스케일로, 90°~270°는 뒷모습
-      const ang = localT * Math.PI * 2;
-      const xs = Math.max(0.16, Math.abs(Math.cos(ang)));
-      const back = Math.cos(ang) < 0;
-      ctx.translate(cx, 0); ctx.scale(xs, 1); ctx.translate(-cx, 0);
-      paintFigure(ctx, cx, baseCy, s, model, garment, { face: !back, back });
-    } else if (phase === 1) {
-      // 로고/가슴 클로즈업 — 머리는 화면 밖(얼굴 X, 옷만)
-      paintFigure(ctx, cx, H / 2, 5.5, model, garment, { face: false });
-    } else if (phase === 2) {
-      // 단추·하단 디테일 — 더 아래로, 얼굴 없이 옷만
-      paintFigure(ctx, cx, H / 2 - 180, 5.5, model, garment, { face: false });
-    } else if (phase === 3) {
-      // 옆모습
-      ctx.translate(cx, 0); ctx.scale(0.6, 1); ctx.translate(-cx, 0);
-      paintFigure(ctx, cx, baseCy, s, model, garment, { face: true });
-    } else {
-      // 퇴장: 좌측으로 걸어 나감
-      const dx = -localT * (W * 0.9 + 240);
-      ctx.translate(dx, 0);
-      paintFigure(ctx, cx, baseCy, s, model, garment, { face: true });
-    }
-    ctx.restore();
-
-    // 자막 / 진행바 / 태그
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#eef1f7';
-    ctx.font = '800 30px "Noto Sans KR", sans-serif';
-    ctx.fillText(`${model ? model.name + ' · ' : ''}${scenes[phase]}`, W / 2, H - 118);
-    ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(40, H - 70, W - 80, 6);
-    ctx.fillStyle = '#7c5cff'; ctx.fillRect(40, H - 70, (W - 80) * t, 6);
-    ctx.fillStyle = '#6ee7ff';
-    ctx.font = '600 14px "Noto Sans KR", sans-serif';
-    ctx.fillText(`미리보기(DEMO) · API 키 연결 시 실제 인물 영상`, W / 2, H - 40);
-  }
-
-  /* ---- canvas 그리기 유틸 ---- */
-  function drawCover(ctx, img, x, y, w, h) {
-    const r = Math.max(w / img.width, h / img.height);
-    const nw = img.width * r, nh = img.height * r;
-    ctx.drawImage(img, x + (w - nw) / 2, y + (h - nh) / 2, nw, nh);
-  }
-  function drawContain(ctx, img, x, y, w, h) {
-    const r = Math.min(w / img.width, h / img.height);
-    const nw = img.width * r, nh = img.height * r;
-    ctx.drawImage(img, x + (w - nw) / 2, y + (h - nh) / 2, nw, nh);
-  }
-  function drawContainCentered(ctx, img, w, h) {
-    const r = Math.min(w / img.width, h / img.height);
-    const nw = img.width * r, nh = img.height * r;
-    ctx.drawImage(img, -nw / 2, -nh / 2, nw, nh);
-  }
-  function nextFrame() { return new Promise(r => requestAnimationFrame(() => r())); }
+  const loadImg = src => new Promise((ok, no) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = no; im.src = src; });
 
   return {
-    getSettings, saveSettings, sandboxed, canReview, reviewImage, hasGemini, hasGrok,
-    geminiPhoto, geminiImage, grokVideo, analyzeProduct, hasVideo2, video2Start, video2Status, video2FileUrl, assemble,
-    init, getServer,
+    init, onChange, getServer, getSettings, saveSettings, sandboxed, status, hasGemini, hasVideo2, login,
+    confirmCost, dropApprovals, IMAGE_MODEL, geminiPhoto, geminiImage, analyzeProduct, canReview, reviewImage,
+    videoStart, videoStatus, videoWait, clipUpload, assemble, fileUrl,
   };
 })();

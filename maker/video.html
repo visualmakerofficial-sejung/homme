@@ -2,20 +2,20 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 제품 영상</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261224b">
-<link rel="stylesheet" href="nukki.css?v=20261224b">
-<link rel="stylesheet" href="video.css?v=20261224b">
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@200;300;400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio.css?v=20261225a">
+<link rel="stylesheet" href="nukki.css?v=20261225a">
+<link rel="stylesheet" href="video.css?v=20261225a">
 </head>
 <body>
-<div class="stu nk vd">
+<div class="stu nk vd v916">
   <header class="stu-top">
     <div class="stu-brand">
       <h1>VISUAL MAKER <span class="stu-badge">제품 영상</span></h1>
-      <p>제품 사진으로 <b>2~4초 컷</b>을 만들어 이어 붙인 광고 영상. AI가 <b>잘 하는 컷만</b> 골라 담았어요. 첫 장면을 먼저 확인하고 영상으로 움직이니 버리는 비용이 적어요.</p>
+      <p>제품 사진으로 만드는 <b>3~5초 제품 필름</b>. 소재가 터지고 떨어지는 매크로로 시작해서, 제품 이름이 읽히는 장면으로 끝나요. 첫 장면을 확인한 컷만 영상으로 넘어가니 버리는 비용이 적어요.</p>
     </div>
     <div class="stu-top-actions">
       <a class="tbtn ghost" href="nukki.html">🪄 누끼 연출</a>
@@ -39,6 +39,7 @@
         <div class="drop-s">첫 번째 사진이 대표 사진이 됩니다 · Ctrl+V 붙여넣기 가능</div>
       </div>
     </div>
+    <div class="nk-sample">사진이 없으면 <button type="button" class="mini-link" id="btnSample">예시 제품(커피잔) 넣기</button></div>
     <div class="nk-cutouts" id="cutouts"></div>
   </section>
 
@@ -50,7 +51,8 @@
     <div class="nk-brief">
       <label class="nk-f">제품명<input id="bName" placeholder="예: 비누온 커피 그라인더"></label>
       <label class="nk-f">제품 종류<input id="bType" placeholder="예: 전동 커피 그라인더, 아이섀도 팔레트"></label>
-      <label class="nk-f nk-wide">함께 움직일 소재 <span class="vd-tip">'소재 흩날림'·'낙하' 컷에 씀</span><input id="bMaterial" placeholder="예: 커피 원두, 파우더 가루, 물방울, 모래, 꽃잎"></label>
+      <label class="nk-f nk-wide">함께 움직일 소재 <input id="bMaterial" placeholder="예: 커피 원두, 섀도 가루, 물, 오일, 꽃잎 (비우면 스타일에 맞게 정해요)"></label>
+      <label class="nk-f nk-wide">가장 큰 장점 (가운데 컷 자막)<input id="bBenefit" maxlength="40" placeholder="예: 한 번에 밀착되는 발색"></label>
       <label class="nk-f">무드
         <select id="bMood">
           <option>미니멀 프리미엄</option><option>따뜻한 내추럴</option><option>모던 시크</option>
@@ -62,23 +64,19 @@
       </label>
       <label class="nk-f">엔딩 문구<input id="bEndLine" placeholder="예: 매일 아침, 갓 간 한 잔"></label>
       <label class="nk-f">엔딩 로고 (선택)<input type="file" id="logoInput" accept="image/*"></label>
+      <label class="nk-f">모델 (사람 컷)<select id="modelType"><option>한국 여성 20대</option><option>한국 여성 30~40대</option><option>한국 남성 20~30대</option><option>글로벌 여성</option></select></label>
     </div>
   </section>
 
-  <!-- 3. 스토리보드 -->
+  <!-- 3. 구성 -->
   <section class="step">
     <div class="step-head">
-      <div class="step-t"><span class="step-n">3</span><span class="step-dot">·</span> 스토리보드 <span class="nk-cnt" id="sbTotal"></span></div>
-      <div class="concepts-quick">
-        <button type="button" class="mini-link" data-preset="15">15초 기본</button>
-        <button type="button" class="mini-link" data-preset="10">10초 숏</button>
-        <button type="button" class="mini-link" data-preset="gif">GIF 3컷</button>
-      </div>
+      <div class="step-t"><span class="step-n">3</span><span class="step-dot">·</span> 스타일 · 구성 <span class="nk-cnt" id="sbTotal"></span></div>
     </div>
-    <div class="vd-lib" id="shotLib"></div>
+    <div class="vd-styles" id="styleSeg"></div>
+    <div class="seg vd-presets" id="presetSeg"></div>
     <div class="vd-sb" id="storyboard"></div>
-    <label class="nk-check vd-end"><input type="checkbox" id="useEnd" checked> 마지막에 엔딩 카드(로고·문구) 2초 붙이기</label>
-    <div class="vd-note">손으로 조작하는 장면, 제품 내부 구조, 움직이는 큰 로고는 AI가 잘 못 만들어서 목록에서 뺐어요. 그런 컷은 실사 촬영으로 채우는 게 맞아요.</div>
+    <div class="vd-note">전체 길이는 3~5초로 맞춰요. 제품 이름과 엔딩 문구는 마지막 장면 위에 바로 얹혀서 따로 엔딩 카드가 붙지 않아요.</div>
   </section>
 
   <!-- 4. 화질 -->
@@ -90,40 +88,41 @@
       <div class="nk-opt vd-wide">
         <div class="nk-opt-t">화질</div>
         <div class="seg" id="qSeg">
-          <button type="button" class="seg-btn" data-q="draft">초안 720p</button>
-          <button type="button" class="seg-btn on" data-q="standard">표준 1080p</button>
-          <button type="button" class="seg-btn" data-q="best">최고 1080p</button>
-          <button type="button" class="seg-btn" data-q="4k">4K</button>
+          <button type="button" class="seg-btn on" data-q="draft">초안 720p</button>
+          <button type="button" class="seg-btn" data-q="standard">납품 1080p</button>
+          <button type="button" class="seg-btn" data-q="best">고급 1080p (fal)</button>
         </div>
         <div class="nk-opt-s" id="qNote"></div>
+        <div class="vd-cost" id="costBox"></div>
       </div>
       <div class="nk-opt">
         <div class="nk-opt-t">비율</div>
         <div class="seg" id="arSeg">
-          <button type="button" class="seg-btn on" data-ar="16:9">16:9 가로</button>
-          <button type="button" class="seg-btn" data-ar="9:16">9:16 세로·릴스</button>
+          <button type="button" class="seg-btn" data-ar="16:9">16:9 가로</button>
+          <button type="button" class="seg-btn on" data-ar="9:16">9:16 세로·릴스</button>
         </div>
       </div>
       <div class="nk-opt">
         <div class="nk-opt-t">GIF (상세페이지용)</div>
         <div class="seg" id="gifSeg">
-          <button type="button" class="seg-btn" data-g="orig">원본 비율</button>
-          <button type="button" class="seg-btn on" data-g="1:1">1:1</button>
+          <button type="button" class="seg-btn on" data-g="orig">원본 비율</button>
+          <button type="button" class="seg-btn" data-g="1:1">1:1</button>
           <button type="button" class="seg-btn" data-g="4:5">4:5</button>
         </div>
-        <div class="nk-opt-s">가로 860px · 컷마다 1개씩</div>
+        <label class="nk-check" style="margin-top:8px"><input type="checkbox" id="useGif" checked> 편집할 때 GIF도 같이 만들기 (8MB 안팎)</label>
       </div>
       <div class="nk-opt">
-        <div class="nk-opt-t">배경음악 (선택)</div>
-        <input type="file" id="musicInput" accept="audio/*">
+        <div class="nk-opt-t">소리</div>
+        <select id="soundSel" class="nk-sel"><option value="auto">컷에 맞춘 효과음 (프로그램 합성)</option><option value="file">내 음원 쓰기</option><option value="none">소리 없음</option></select>
+        <input type="file" id="musicInput" accept="audio/*" style="margin-top:8px">
         <div class="nk-opt-s">저작권 확인된 음원만 넣어 주세요</div>
       </div>
     </div>
   </section>
 
   <div class="gen-bar">
-    <button class="gen-btn" id="btnKey">① 첫 장면 만들기</button>
-    <button class="gen-btn alt" id="btnAnimate" disabled>② 영상으로 움직이기</button>
+    <button class="gen-btn" id="btnKey">① 첫 장면</button>
+    <button class="gen-btn alt" id="btnAnimate" disabled>② 영상</button>
     <div class="gen-info" id="genInfo"></div>
   </div>
 
@@ -131,18 +130,22 @@
     <div class="nk-res-head">
       <div class="result-label">🎞️ 컷 <span id="resCount"></span></div>
       <div class="nk-res-acts">
-        <button class="tbtn" id="btnAssemble">🎬 완성 영상 + GIF</button>
-        <button class="tbtn" id="btnZip">⬇ 컷 ZIP (편집용)</button>
+        <button class="tbtn" id="btnAssemble">자막·전환·소리 넣어 편집 (무료)</button>
+        <button class="tbtn" id="btnZip">⬇ 편집 소스 ZIP</button>
       </div>
     </div>
-    <div class="nk-qa-guide">첫 장면에서 <b>제품 모양·로고·색</b>이 원본과 같은지 먼저 보세요. 다르면 ↻로 다시 뽑고, 괜찮은 장면만 영상으로 움직이면 돼요. 컷마다 쓸 구간(시작점)은 영상 아래 슬라이더로 고를 수 있어요.</div>
+    <div class="nk-qa-guide">첫 장면은 <b>정지 이미지</b>예요. 제품 <b>모양·라벨</b>이 원본과 같은 컷만 영상으로 넘기세요. 영상은 자동으로 움직임을 검사해서, 카메라만 움직인 컷에는 경고가 붙어요.</div>
     <div class="vd-cuts" id="cuts"></div>
     <div class="vd-final" id="finalBox" hidden></div>
   </section>
 </div>
 
-<script src="studio-api.js?v=20261224b"></script>
-<script src="vm-shared.js?v=20261224b"></script>
-<script src="video.js?v=20261224b"></script>
+<script src="pricing.js?v=20261225a"></script>
+<script src="criteria.js?v=20261225a"></script>
+<script src="cutcheck.js?v=20261225a"></script>
+<script src="sound.js?v=20261225a"></script>
+<script src="studio-api.js?v=20261225a"></script>
+<script src="vm-shared.js?v=20261225a"></script>
+<script src="video.js?v=20261225a"></script>
 </body>
 </html>
