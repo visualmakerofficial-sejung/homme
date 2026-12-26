@@ -26,6 +26,7 @@
     faq:      { ko: '자주 묻는 질문', goal: '마지막 망설임을 없앰', lay: ['faq'], shot: 'mood' },
     cta:      { ko: '마무리', goal: '지금 살 이유', lay: ['statement', 'cover'], shot: 'hero' },
     notice:   { ko: '배송·교환·AS', goal: '구매 전 알아야 할 조건', lay: ['notice', 'table'], shot: 'flatlay' },
+    text:     { ko: '설명 글', goal: '따로 덧붙이는 설명', lay: ['top', 'under'], shot: 'mood', hand: true },
     making:   { ko: '제작 이야기', goal: '왜 만들었고 무엇을 겪었는지', lay: ['top', 'under'], shot: 'mood', w: true },
     rwset:    { ko: '리워드 구성표', goal: '리워드마다 무엇을 몇 개 받는지', lay: ['sheet', 'table'], shot: 'set', w: true },
     reward:   { ko: '가격·얼리버드', goal: '옵션·가격·혜택을 숫자로', lay: ['price', 'table'], shot: 'set', w: true },
@@ -104,7 +105,7 @@ ${wz ? A.asks(o.round === 'again') : ' - titles: 첫 화면 헤드라인 후보 
 2) sections 를 짠다. 기본 순서: ${order.join(' → ')}
  - ${AUTO.filter(t => wz || !TYPES[t].w).map(t => TYPES[t].ko).join(', ')} 단락은 화면이 입력칸의 실제 값으로 채우므로 만들지 않는다. 가격·할인율·배송 기간·보증 기간·구성품 수량을 다른 단락에도 짐작해 쓰지 않는다. <연출 소품> 은 구성품이라고 쓰지 않는다.
  - cta 는 맨 끝에 하나. ${wz ? '펀딩 참여로 끝내고 "구매"라고 쓰지 않는다' : '구매로 끝낸다'}. 입력에 가격이 없으면 가격을 쓰지 않는다.
- - type 은 ${Object.entries(TYPES).filter(([k, t]) => (mode === 'wadiz' || !t.w) && !AUTO.includes(k)).map(([k, t]) => `${k}(${t.ko})`).join(', ')} 중에서만.
+ - type 은 ${Object.entries(TYPES).filter(([k, t]) => (mode === 'wadiz' || !t.w) && !t.hand && !AUTO.includes(k)).map(([k, t]) => `${k}(${t.ko})`).join(', ')} 중에서만.
  - 이 제품에 필요 없거나 자료가 없어 힘이 빠지는 섹션은 빼고, 순서도 더 설득력 있게 바꿔도 된다.${wz ? ' 단 이야기 줄기로 정한 앞부분 순서는 지킨다.' : ''}${mode === 'wadiz' ? ' 단 hero, points 또는 point, why, maker 는 반드시 넣는다.' : ''}
  - 첫 화면은 이미지 하나, 메시지 한 줄, 입력에서 확인된 숫자 하나로 끝낸다. 확인된 숫자가 없으면 숫자를 넣지 않는다.
  - goal: 이 섹션이 고객의 어떤 질문에 답하는지 한 문장.
@@ -288,9 +289,9 @@ ${data(b)}
     const law = lawFor(b, o, wadiz), many = {}, soft = new Set(WEAK.map(x => x[0]));
     // 섹션·제목·썸네일 문장에 똑같이 적용하는 검사
     const scan = (n, t, where = '') => {
-      const need = t.match(/\[자료 필요[^\]]*\]/g), hit = [], w0 = where ? where + ' ' : ''; if (need) add(n, 'high', `${w0}빈 자료가 남아 있어요: ${[...new Set(need)].join(', ')}`, '자료를 넣거나 문장을 빼세요');
+      const need = t.match(/\[(?:자료|확인) 필요[^\]]*\]/g), hit = [], w0 = where ? where + ' ' : ''; if (need) add(n, 'high', `${w0}빈 자료가 남아 있어요: ${[...new Set(need)].join(', ')}`, '자료를 넣거나 문장을 빼세요');
       for (const [re, lv, w, f] of [...law, ...BAD, ...WEAK]) { const m = re.exec(t); if (!m) continue; const k = m[0].trim(); if (hit.some(x => x.includes(k) || k.includes(x))) continue; hit.push(k); const key = where ? '' : k + w; if (key && many[key]) { if (many[key].ns.length < 8 && !many[key].ns.includes(n)) many[key].ns.push(n); continue; } const it = { n, level: lv === 'low' ? 'low' : 'ad', k: soft.has(re) ? '' : k, what: `${w0}"${k}" ${w}`, fix: f, ns: [n] }; if (key) many[key] = it; out.push(it); }
-      const odd = (t.replace(/\[자료 필요[^\]]*\]/g, '').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?\s*[가-힣A-Za-z%℃]*/g) || []).filter(x => { const v = parseFloat(x); return !made(v, (/[가-힣A-Za-z%℃]+/.exec(x) || [''])[0]) && !nums.has(String(/\d+(?:\.\d+)?/.exec(x)[0])) && !(where && /^(24|48|72)\s*시간/.test(x.trim())) && !/^\d+\s*(가지|단계|번|번째|초\s*안|개의?\s*이유|시(?!간|험))/.test(x) && !(v <= 3 && /^\d$/.test(x.trim())); });
+      const odd = (t.replace(/\[(?:자료|확인) 필요[^\]]*\]/g, '').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?\s*[가-힣A-Za-z%℃]*/g) || []).filter(x => { const v = parseFloat(x); return !made(v, (/[가-힣A-Za-z%℃]+/.exec(x) || [''])[0]) && !nums.has(String(/\d+(?:\.\d+)?/.exec(x)[0])) && !(where && /^(24|48|72)\s*시간/.test(x.trim())) && !/^\d+\s*(가지|단계|번|번째|초\s*안|개의?\s*이유|시(?!간|험))/.test(x) && !(v <= 3 && /^\d$/.test(x.trim())); });
       if (odd.length) add(n, 'high', `${w0}입력한 자료에 없는 숫자예요: ${[...new Set(odd.map(x => x.trim()))].slice(0, 4).join(', ')}`, '근거를 1단계 "근거 자료"에 넣거나 숫자를 빼세요');
     };
     T.forEach((s, i) => {
@@ -359,6 +360,11 @@ ${data(b)}
     const k = Object.keys(sc).sort((a, c) => sc[c] - sc[a])[0]; return { theme: k, why: [...new Set(why[k])].slice(0, 2).join(', ') };
   }
   // 구매 결정 단락 넣기 (market.js)
+  // AI 없이 시작할 때: 1단계에 적은 말로 핵심 메시지·상황·소구점을 채움. 사람이 고친 칸은 그대로 두고, 1단계를 고치면 같이 바뀜
+  function core(plan, b, start) {
+    if (!plan || !start && !plan.strategy.auto) return plan; const s = plan.strategy, a = s.auto || {}, F = MK.feats(b), J = JSON.stringify, n = { message: F.length ? [str(b.name || b.type, 60), F.slice(0, 2).join(', ')].filter(Boolean).join(': ').slice(0, 200) : '', situation: str(b.target, 300), usps: F.slice(0, 4).map(t => ({ t: t.slice(0, 80), why: '', proof: '' })) };
+    if (!s.message || s.message === a.message) s.message = n.message; if (!s.situation || s.situation === a.situation) s.situation = n.situation; if (!s.usps.length || J(s.usps) === J(a.usps)) s.usps = n.usps.map(u => ({ ...u })); s.auto = n; return plan;
+  }
   const sell = (plan, b, rw, o) => MK.ensure(plan, b, rw, section, o);
-  return { sell, AUTO, left, fillPrompt, applyFill, mood, risks, riskMd, hooksPrompt, applyHook, TYPES, MODES, TONES, FIELDS, SCHEMA, planPrompt, sectionPrompt, checkPrompt, normalize, section, blank, imagePrompt, motionPrompt, audit, toMd, plain };
+  return { core, sell, AUTO, left, fillPrompt, applyFill, mood, risks, riskMd, hooksPrompt, applyHook, TYPES, MODES, TONES, FIELDS, SCHEMA, planPrompt, sectionPrompt, checkPrompt, normalize, section, blank, imagePrompt, motionPrompt, audit, toMd, plain };
 });

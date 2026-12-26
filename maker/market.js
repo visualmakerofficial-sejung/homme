@@ -6,7 +6,7 @@
    · 단락에는 마지막으로 자동으로 넣은 값(s.ma)을 남겨서, 사람이 고친 글은 덮어쓰지 않음
    ============================================================ */
 (function (root, make) { const node = typeof module === 'object' && module.exports, m = make(node ? require('./wadiz.js') : root.Wadiz); if (node) module.exports = m; else root.Market = m; })(typeof self !== 'undefined' ? self : this, W => {
-  const N = t => `[자료 필요: ${t}]`, NEED = /\[자료 필요/, S = v => String(v == null ? '' : v).trim(), L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [], plain = t => S(t).replace(/\*\*/g, '');
+  const N = t => `[자료 필요: ${t}]`, NEED = /\[(?:자료|확인) 필요/, S = v => String(v == null ? '' : v).trim(), L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [], plain = t => S(t).replace(/\*\*/g, '');
   const TYPE = { cert: 'proof', parts: 'package', rev: 'review', price: 'price', care: 'notice', why: 'why', rwset: 'rwset', reward: 'reward', ship: 'ship', maker: 'maker', caution: 'faq', cta: 'cta' };
   const KEYS = { shop: ['cert', 'parts', 'rev', 'price', 'care', 'cta'], wadiz: ['why', 'rwset', 'reward', 'ship', 'maker', 'caution', 'cta'] };
   const NAME = { cert: '근거·인증', parts: '구성품', rev: '실제 후기', price: '가격·혜택', care: '배송·교환·AS', why: '펀딩 이유', rwset: '리워드 구성표', reward: '가격·얼리버드', ship: '배송 일정', maker: '메이커 소개', caution: '주의사항·FAQ', cta: '마무리' };
@@ -16,13 +16,23 @@
   /* ---------- 값 다루기 ---------- */
   const amount = v => { const m = S(v).match(/^(?:₩\s*)?(\d[\d,]*)\s*원?$/); return m ? +m[1].replace(/,/g, '') : 0; }, money = v => amount(v) ? amount(v).toLocaleString('ko-KR') + '원' : S(v);
   const rate = (a, b) => { const x = amount(a), y = amount(b); return x && y && y < x ? Math.floor((x - y) * 100 / x) : 0; };
-  const names = v => S(v).split(/[,\n·/]+/).map(S).filter(Boolean), eunneun = t => { const c = t.charCodeAt(t.length - 1) - 0xAC00; return t + (c >= 0 && c < 11172 && c % 28 ? '은' : '는'); };
-  const propLine = b => { const P = names(b.props); return P.length ? `${eunneun(P.join('·'))} 연출 소품이며 구성품에 포함되지 않습니다.` : ''; };
+  // 쉼표·가운뎃점으로 나누되 괄호 안과 숫자 사이(1,000)는 나누지 않음
+  const split = (v, re) => { const out = []; let d = 0, q = ''; const t = S(v); for (let i = 0; i < t.length; i++) { const c = t[i]; if (/[(\[]/.test(c)) d++; if (/[)\]]/.test(c) && d) d--; if (c === '\n' || !d && re.test(c) && !(/\d/.test(t[i - 1] || '') && /\d/.test(t[i + 1] || ''))) { out.push(q); q = ''; if (c === '\n') d = 0; } else q += c; } return [...out, q].map(S).filter(Boolean); };
+  // 문장으로 적은 칸: "휴대폰·워치·이어폰은 연출 소품이며 구성품이 아닙니다." 를 낱말로 쪼개지 않고, 이름만 읽어냄. 못 읽으면 문장 그대로 (N 이름, P 그중 연출 소품, T 문장)
+  const SENT = /(?:니다|[가-힣](?:어|아|해|돼|세|예|에|네|여|워|와|려|져|개|래)요|[이한된없는았었]다|(?:은|는|이|가)\s.*(?:않음|아님|없음|미포함|제외|별도|별매))[.!?]*$/, isSent = t => { t = S(t); return /\s/.test(t) && (SENT.test(t) || /[가-힣][.!?]$/.test(t)); };
+  function read(v) {
+    const N = [], P = [], T = []; S(v).split(/\n|(?<=[가-힣][.!?])\s+/).map(S).filter(Boolean).forEach(l => {
+      if (!isSent(l)) return N.push(...split(l, /[,·、/]/)); const m = l.replace(/^(?:(?:제품\s*)?(?:사진|화면|이미지)\s*(?:속|안|에)?(?:의|에)?\s*(?:나오는|나온|보이는|있는|함께\s*나온)?\s+|함께\s*(?:찍은|촬영한|나온)\s+)/, '').match(/^(.+?)(은|는)\s+(.+)$/), z = m && m[1].charCodeAt(m[1].length - 1) - 0xAC00, fit = m && (z < 0 || z >= 11172 || (z % 28 ? '은' : '는') === m[2]), not = m && /소품|구성품|포함|제외|별도|별매|따로/.test(m[3]) && /않|아닙|아니|아님|안\s|없|미포함|제외|별도|별매|따로|소품/.test(m[3]);
+      const L = fit && not ? split(m[1], /[,·、/]/) : []; if (!L.length || L.some(x => x.length > 24 || /[을를]\s/.test(x))) return T.push(l); N.push(...L); if (/소품/.test(m[3])) P.push(...L);
+    }); const u = a => [...new Set(a)]; return { N: u(N), P: u(P), T: u(T) };
+  }
+  const names = v => read(v).N, propsOf = b => [...new Set([...names(b.props), ...read(b.excl).P])], eunneun = t => { const c = t.charCodeAt(t.length - 1) - 0xAC00; return t + (c >= 0 && c < 11172 && c % 28 ? '은' : '는'); };
+  const propLine = b => { const P = propsOf(b); return [P.length && `${eunneun(P.join('·'))} 연출 소품이며 구성품에 포함되지 않습니다.`, ...read(b.props).T].filter(Boolean).join('\n'); };
 
   /* ---------- 1단계 입력칸 ----------  f: [칸, 이름, 예시, 줄 수] · list: 여러 개 넣는 칸 · na: 해당 없을 때 */
   const GROUP = {
     cert: { d: '받은 인증과 시험만. 번호와 기관이 있어야 손님이 확인할 수 있어요', na: [['cert', '보여줄 인증·시험이 없어요 (단락 빼기)']], list: { k: 'certs', add: '인증·시험 추가', ko: '인증·시험', cols: [['kind', '인증·시험 종류', '예: KC 전기용품 안전확인'], ['no', '인증 번호', '서류에 적힌 그대로'], ['org', '인증·시험 기관', '서류에 적힌 이름'], ['res', '결과와 조건', '시험 결과, 시험 조건'], ['link', '자료 링크', 'https://']] }, f: [['proof', '그 밖의 근거 자료', '시험 조건, 수상, 판매 실적. 가진 것만', 2]] },
-    parts: { d: '상자에 실제로 든 것만. 사진 소품은 아래 칸에 따로 적어요', na: [['excl', '따로 알릴 미포함 품목이 없어요']], list: { k: 'parts', add: '구성품 추가', ko: '구성품', cols: [['name', '구성품', '예: 본체'], ['qty', '수량', '예: 1개'], ['spec', '규격', '길이, 용량, 색'], ['model', '모델명', '']] }, f: [['excl', '포함되지 않는 것', '따로 사야 하는 것. 쉼표로 나눠요', 1], ['props', '사진에만 나오는 연출 소품', '예: 휴대폰, 워치, 이어폰', 1]] },
+    parts: { d: '상자에 실제로 든 것만. 사진 소품은 아래 칸에 따로 적어요', na: [['excl', '따로 알릴 미포함 품목이 없어요']], list: { k: 'parts', add: '구성품 추가', ko: '구성품', cols: [['name', '구성품', '예: 본체'], ['qty', '수량', '예: 1개'], ['spec', '규격', '길이, 용량, 색'], ['model', '모델명', '']] }, f: [['excl', '포함되지 않는 것', '따로 사야 하는 것. 쉼표로 나누거나 문장 그대로', 1], ['props', '사진에만 나오는 연출 소품', '예: 휴대폰, 워치, 이어폰', 1]] },
     rev: { d: '받은 후기를 고치지 말고 그대로. 지어낸 후기는 쓸 수 없어요', na: [['rev', '아직 받은 후기가 없어요 (단락 빼기)']], list: { k: 'revs', add: '후기 추가', ko: '후기', cols: [['text', '후기 원문', '받은 글을 그대로 붙여넣기', 2], ['by', '작성자', '예: 김O영'], ['src', '출처', '어디에 남긴 후기인지'], ['date', '날짜', ''], ['used', '사용 기간', '']] }, f: [] },
     price: { d: '할인율은 판매가와 할인가를 둘 다 적으면 자동으로 계산해요', na: [['disc', '할인하지 않아요'], ['perk', '따로 드리는 혜택이 없어요']], f: [['sale', '판매가', '숫자만 적어도 돼요', 1], ['disc', '할인가', '', 1], ['shipfee', '배송비', '무료면 무료라고', 1], ['perk', '혜택', '실제로 드리는 것만', 1], ['perkdate', '할인·혜택 기간', '시작일과 끝나는 날', 1]] },
     care: { d: '사기 직전에 가장 많이 확인하는 자리예요', f: [['sh_time', '배송 기간', '주문 후 받기까지', 1], ['sh_way', '배송 방법', '택배사, 도서산간', 1], ['sh_ret', '교환·반품 조건', '기간, 비용, 안 되는 경우', 2], ['as_time', 'AS 기간', '', 1], ['as_way', 'AS 방법', '접수하는 곳과 순서', 1], ['ask', '문의처', '연락처와 상담 시간', 1]] },
@@ -42,8 +52,8 @@
     const o = (eyebrow, headline, body, items, layout) => ({ eyebrow, headline, body, items: items.filter(Boolean), layout, gaps });
     if (key === 'cert') { const C = L(b.certs).filter(ARR);
       return o('근거·인증', '확인 가능한 **근거부터** 보여드립니다', '', C.length ? C.map((c, i) => { const n = C.length > 1 ? ` (${i + 1}번째)` : ''; return row(v(c.kind, '인증·시험 종류' + n), sheet([(S(c.no) || !S(c.res)) && ['번호', v(c.no, '인증 번호나 시험 결과' + n)], ['기관', v(c.org, '인증·시험 기관' + n)], S(c.res) && ['결과', S(c.res)], S(c.link) && ['자료', S(c.link)]])); }) : [row(v('', '인증·시험 종류'), sheet([['번호', v('', '인증 번호')], ['기관', v('', '인증·시험 기관')], ['결과', v('', '시험 결과')], ['자료', v('', '자료 링크')]]))], 'sheet'); }
-    if (key === 'parts') { const P = L(b.parts).filter(ARR), X = names(b.excl), R = names(b.props).filter(t => !X.includes(t));
-      return o('구성품', '상자에 **든 것**과 들지 않은 것', propLine(b), [...(P.length ? P.map((p, i) => row(v(p.name, `구성품 이름 (${i + 1}번째)`), [v(p.qty, `${S(p.name) || i + 1 + '번째 구성품'} 수량`), S(p.spec), S(p.model) && `모델명 ${S(p.model)}`].filter(Boolean).join(' · '))) : [row(v('', '포함된 구성품'), v('', '구성품 수량·규격·모델명'))]), ...X.map(t => row('X ' + t, '포함되지 않아요')), ...R.map(t => row('X ' + t, '연출 소품이라 포함되지 않아요')), !X.length && !R.length && !na(b, 'excl') && row('X ' + v('', '포함되지 않는 것'), '')], 'check'); }
+    if (key === 'parts') { const P = L(b.parts).filter(ARR), E = read(b.excl), R = propsOf(b), X = E.N.filter(t => !R.includes(t));
+      return o('구성품', '상자에 **든 것**과 들지 않은 것', [propLine(b), ...E.T].filter(Boolean).join('\n'), [...(P.length ? P.map((p, i) => row(v(p.name, `구성품 이름 (${i + 1}번째)`), [v(p.qty, `${S(p.name) || i + 1 + '번째 구성품'} 수량`), S(p.spec), S(p.model) && `모델명 ${S(p.model)}`].filter(Boolean).join(' · '))) : [row(v('', '포함된 구성품'), v('', '구성품 수량·규격·모델명'))]), ...X.map(t => row('X ' + t, '포함되지 않아요')), ...R.map(t => row('X ' + t, '연출 소품이라 포함되지 않아요')), !X.length && !R.length && !E.T.length && !na(b, 'excl') && row('X ' + v('', '포함되지 않는 것'), '')], 'check'); }
     if (key === 'rev') { const R = L(b.revs).filter(ARR);
       return o('실제 후기', R.length ? '먼저 써 본 분들이 **적어 준 그대로**' : '실제 **후기**', '', R.length ? R.map((r, i) => row([v(r.by, `후기 작성자 (${i + 1}번째)`), S(r.used) && `${S(r.used)} 사용`, v(r.date, `후기 날짜 (${i + 1}번째)`), v(r.src, `후기 출처 (${i + 1}번째)`)].filter(Boolean).join(' · '), v(r.text, `후기 원문 (${i + 1}번째)`))) : [row(v('', '작성자·출처·날짜·사용 기간'), v('', '실제 후기 원문'))], 'quotes'); }
     if (key === 'price') { const r = na(b, 'disc') ? 0 : rate(b.sale, b.disc);
@@ -77,6 +87,16 @@
     s.ma = { eyebrow: m.eyebrow, headline: m.headline, body: m.body, layout: m.layout, items: m.items.map(x => ({ ...x })) }; s.lu = true; delete s.sm; delete s.nofit; return s;
   }
   function sync(plan, b, rw) { if (plan) plan.sections.forEach(s => { if (s.mk && TYPE[s.mk] === s.type) put(s, build(s.mk, plan.mode, b, rw)); }); return plan; }
+  // 예전에 문장을 낱말로 쪼개 넣어 깨진 글("…아닙니다.는 연출 소품이며…")을 바로잡음. 고친 단락 수를 돌려줌
+  const BROKEN = /^.*(?:다|요)[.!?]*(?:은|는) 연출 소품이며 구성품에 포함되지 않습니다\.$/m;
+  function heal(plan, b, rw) {
+    if (!plan) return 0; const was = J(plan.sections), bad = plan.sections.filter(s => BROKEN.test(s.body) || s.mk === 'parts' && s.items.some(i => /^X /.test(i.t) && isSent(i.t.slice(2)))); if (!bad.length) return 0;
+    bad.forEach(s => { if (BROKEN.test(s.body)) { const auto = s.ma && s.ma.body === s.body; s.body = s.body.replace(BROKEN, propLine(b)).trim(); if (auto) s.ma.body = s.body; } if (s.mk && TYPE[s.mk] === s.type) put(s, build(s.mk, plan.mode, b, rw)); }); return J(plan.sections) === was ? 0 : bad.length;
+  }
+  // 확인된 수치: 시험 결과·근거 자료·이전 기록에 숫자가 있을 때만
+  const proved = b => [...L(b.certs).map(c => na(b, 'cert') ? '' : c.res), b.proof, b.record].some(t => /\d/.test(S(t)) && !NEED.test(t));
+  // 특징 칸 → 장점 하나씩 (문장은 통째로)
+  const feats = b => S(b && b.features).split('\n').map(S).filter(Boolean).flatMap(l => isSent(l) ? [l] : split(l, /[,、]/)).filter(t => t.length > 1);
   const has = plan => plan.sections.some(s => s.mk);
   const missing = (plan, b) => KEYS[plan.mode].filter(k => !off(k, b) && !plan.sections.some(s => s.mk === k));
   // 빠진 단락을 넣고 구매 결정 순서로 맨 뒤에 모음. section: Story.section · o.fresh: 예시로 새로 시작
@@ -101,7 +121,7 @@
     T.forEach((s, i) => { const n = i + 1, t = txt(s);
       if (s.mk && TYPE[s.mk] === s.type) { const g = build(s.mk, mode, b, rw).gaps; if (g.length && !NEED.test(t)) add(n, 'high', `1단계 입력칸이 비어 있어요: ${g.slice(0, 4).join(', ')}`, '단락에서 지우거나 직접 적지 말고, 1단계에 실제 값을 넣으세요'); }
       if (s.type === 'review') { const R = L(b.revs).map(r => S(r.text).replace(/\s/g, '')).filter(Boolean), x = s.items.filter(q => S(q.d) && !NEED.test(q.d) && !R.some(r => r.includes(S(q.d).replace(/\s/g, '')))); if (x.length) add(n, 'high', `1단계 실제 후기에 없는 글이에요: "${plain(x[0].d).slice(0, 24)}"`, '받은 후기를 1단계에 그대로 넣거나 지우세요'); }
-      if (s.type === 'package') { const P = names(b.props), x = s.items.filter(q => !/^[Xx×]\s/.test(q.t) && P.some(p => plain(q.t).includes(p))); if (x.length) add(n, 'high', `연출 소품이 구성품에 들어 있어요: ${plain(x[0].t)}`, '포함된 물건이 아니면 빼세요'); }
+      if (s.type === 'package') { const P = propsOf(b), x = s.items.filter(q => !/^[Xx×]\s/.test(q.t) && P.some(p => plain(q.t).includes(p))); if (x.length) add(n, 'high', `연출 소품이 구성품에 들어 있어요: ${plain(x[0].t)}`, '포함된 물건이 아니면 빼세요'); }
       if (['price', 'reward', 'cta'].includes(s.type) && /할인|특가|세일|얼리버드\s*(가|\d)|\d\s*%/.test(plain(s.headline) + plain(s.body)) && !(rw && L(rw.list).length) && !rate(b.sale, b.disc) && !rate(b.eb_list, b.eb_price) && !(s.ma && s.headline === s.ma.headline && s.body === s.ma.body)) add(n, 'high', '두 가격이 없는데 할인이라고 썼어요', '1단계에 원래 가격과 할인된 가격을 둘 다 넣거나 할인 문구를 빼세요');
       if (s.type === 'cta') { if (mode === 'shop' && /펀딩|서포터|리워드/.test(t)) add(n, 'high', '일반몰 마무리에 펀딩 말이 있어요', '"지금 구매하기"처럼 구매로 끝내세요'); if (mode === 'wadiz' && /구매|주문하/.test(t)) add(n, 'mid', '와디즈 마무리에 구매 말이 있어요', '"펀딩에 참여하기"로 바꾸세요'); if (!(mode === 'wadiz' ? /펀딩|참여|서포터/ : /구매|주문|담기|골라|고르/).test(t)) add(n, 'mid', '마무리에 무엇을 하라는 말이 없어요', mode === 'wadiz' ? '"펀딩에 참여하기"를 넣으세요' : '"지금 구매하기"를 넣으세요'); } });
     const z = T[T.length - 1]; if (z && z.type !== 'cta' && T.some(s => s.type === 'cta')) add(T.length, 'mid', '마지막 단락이 마무리(CTA)가 아니에요', '마무리 단락을 맨 아래로 옮기세요');
@@ -122,5 +142,5 @@
     if (S(b.price) && !S(b.sale)) { const m = S(b.price).match(/\d[\d,]*\s*원/g); if (m && m.length === 1) b.sale = m[0]; else memo('가격', b.price); }
     if (S(b.reviews) && !L(b.revs).length) b.revs = S(b.reviews).split('\n').map(S).filter(Boolean).slice(0, 12).map(text => ({ text })); if (S(b.ship) && !S(b.sh_time)) memo('배송·교환·AS', b.ship); if (S(b.maker) && !S(b.mk_exp)) b.mk_exp = S(b.maker); if (S(b.schedule) && !S(b.sc_date)) b.sc_date = S(b.schedule); return derive(b);
   }
-  return { KEYS, TYPE, NAME, GROUP, LISTS, groups, build, sync, ensure, missing, has, off, off2, gaps, audit, derive, lines, migrate, amount, money, rate, names, keyOf, NEED };
+  return { read, heal, proved, feats, KEYS, TYPE, NAME, GROUP, LISTS, groups, build, sync, ensure, missing, has, off, off2, gaps, audit, derive, lines, migrate, amount, money, rate, names, keyOf, NEED };
 });
