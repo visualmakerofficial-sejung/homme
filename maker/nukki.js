@@ -248,7 +248,7 @@
 
   /* ---------------- 공통 안전 규칙 (guard.js) ---------------- */
   const gText = () => [v('bName'), v('bType'), v('bBenefit'), v('bFacts')].join(' '), partsNow = () => S.gd.parts || Guard.guessParts(gText());
-  const G = () => Guard.detect({ text: gText(), photos: S.cutouts, screen: S.gd.screen, carrier: S.gd.carrier, parts: partsNow() }), logAll = () => Guard.merge(S.seedLog, S.log);
+  const G = () => Guard.detect({ text: gText(), photos: S.cutouts, screen: S.gd.screen, carrier: S.gd.carrier, parts: partsNow(), kind: kindId(), sure: !!(v('bType') || el('bKind').dataset.touched) }), logAll = () => Guard.merge(S.seedLog, S.log);
   const house = (g, plate) => '\n' + Guard.house(g, { kind: kindId(), plate, log: logAll() });
   // 탈락 사유: 자동(무료 화면 감지) + AI 채점 + 사람. 사람이 "아니에요"를 누르면 빠짐
   const flagsOf = j => { const m = new Map(); (j.auto || []).forEach(e => m.set(e.type, { ...e, src: 'auto' })); ((j.review && j.review.errors) || []).forEach(e => m.has(e.type) || m.set(e.type, { ...e, src: 'ai' })); (j.off || []).forEach(t => m.delete(t)); j.kills.forEach(t => m.set(t, { ...(m.get(t) || {}), type: t, src: m.has(t) ? m.get(t).src : 'human' })); if (j.usd > 0 && !j.paid) m.set('cost', { type: 'cost', src: 'auto' }); return [...m.values()]; };
@@ -307,10 +307,12 @@
     ].join('\n');
   }
   // purpose: 8컷 목적 { id, en, message }
+  // 금지 소품·효과는 컷마다 본문 둘째 줄에 직접 적음 (끝의 공통 규칙만으로는 전달 양식에서 빠져 보임)
+  const withBan = t => { const i = t.indexOf('\n'); return i < 0 ? `${t}\n${Guard.banText()}` : `${t.slice(0, i)}\n${Guard.banText()}${t.slice(i)}`; };
   function aiPrompt(c, b, extra, plan, purpose) {
     const own = purpose && S.prompt8 && S.prompt8[purpose.id];   // 양식으로 받은 최종 프롬프트는 고치지 않고 그대로 씀
-    if (own) return `${own.final}${extra ? `\nAlso: ${extra}.` : ''}${own.neg ? `\nAVOID: ${own.neg}.` : ''}${house(G())}`;
-    return buildPrompt(c, b, { plan, purpose, refs: refsFor(c), styles: S.styleRefs.length, aspect: S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra) + house(G());
+    if (own) return `${own.final}\n${Guard.banText()}${extra ? `\nAlso: ${extra}.` : ''}${own.neg ? `\nAVOID: ${own.neg}.` : ''}${house(G())}`;
+    return withBan(buildPrompt(c, b, { plan, purpose, refs: refsFor(c), styles: S.styleRefs.length, aspect: S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra)) + house(G());
   }
   // 라벨 보존: 설계표의 크기·위치를 실제 합성 자리로 옮김
   function planAnchor(c, p) {
@@ -323,7 +325,7 @@
     const where = c.top
       ? 'Leave a large, completely empty and flat area in the center of the frame'
       : `Leave the spot at ${Math.round(a.cx * 100)}% from the left, with its bottom edge about ${Math.round(a.by * 100)}% down from the top, completely empty: a clear flat surface where a product about ${Math.round(a.h * 100)}% of the frame height will be placed later in post-production`;
-    return [
+    return withBan([
       `Create ONLY the empty background scene for a commercial product photograph (a "background plate") for a Korean Wadiz product detail page. A real ${b.type} will be composited into it later, so the scene must contain no product at all.`,
       `SCENE: ${kindOf().big ? `An empty full-size set or location for a ${b.type}: ${fill(['life', 'mood', 'season', 'nature'].includes(c.id) ? '{place}' : 'a large seamless studio cyclorama', b)}, real floor or ground in the foreground, room-scale perspective` : fill(c.plate, b)}`,
       `${where}. Match the camera to a straight-on, front-facing packshot${c.top ? ' (top-down)' : ' (slightly above eye level)'} so the composited product looks natural.`,
@@ -333,7 +335,7 @@
       `PHOTOGRAPHY: ${FINISH}`,
       `AVOID: any product, bottle, box, packaging, device or object in the empty area, any text, logos or watermarks, clutter.`,
       `OUTPUT: photorealistic, aspect ratio ${S.aspect}.`,
-    ].join('\n') + house(G(), true);
+    ].join('\n')) + house(G(), true);
   }
   function customConcept() {
     const t = v('customConcept'); if (!t) return null;
@@ -371,14 +373,14 @@
   let planSig = '';
   function ensurePlans(force) {
     const list = cutList(), b = brief(), done = S.jobs.filter(j => j.status === 'done' && j.plan).map(j => j.plan).slice(0, 12);
-    const sig = JSON.stringify([list.map(x => x.key + x.mode), b.c1, b.c2, S.seed, done.length, kindId(), G().carrier, partsNow().length, viaHiggs(), S.season]);
+    const sig = JSON.stringify([list.map(x => x.key + x.mode), b.c1, b.c2, S.seed, done.length, kindId(), G().hold, partsNow().length, viaHiggs(), S.season]);
     if (!force && sig === planSig) return list;
     planSig = sig; S.plans = new Map();
     S.plates = new Map(); if (viaHiggs()) { const used = S.jobs.filter(j => j.plate).map(j => j.plate.id); list.forEach(x => { const id = Plates.pick(x.c.id, kindId(), S.season, used) || 'hero1'; used.push(id); S.plates.set(x.key, id); }); }
     if (list.length) CutPlan.make(list.map(x => ({ id: x.c.id, keep: x.mode === 'keep', ...lim() })), b, S.seed, done).forEach((p, i) => S.plans.set(list[i].key, p));
     return list;
   }
-  const lim = () => ({ ref: true, whole: G().carrier || partsNow().length > 1 });   // 각도는 원본 근처만, 구성품이 여러 개면 잘리지 않게
+  const lim = () => ({ ref: true, whole: G().carrier || G().hold || partsNow().length > 1 });   // 각도는 원본 근처만, 구성품이 여러 개면 잘리지 않게
   function makeJob(c, variant, mode, size, plan, purpose) {
     return { id: ++jobSeq, purpose, marks: {}, kills: [], c, variant, mode, size, plan, status: 'wait', result: '', err: '', prompt: '', qa: { shape: false, logo: false, color: false } };
   }
@@ -600,8 +602,8 @@
   // 전달 파일: 받은 원본은 그대로 두고 컷별 프롬프트·설계·검수만 더함. 이미지를 만들지 않아도 저장됨
   function handoffYaml() {
     const b = brief(), list = ensurePlans(), h = S.handoff, form = { product_name: v('bName'), category: v('bType'), main_benefit: v('bBenefit'), target_customer: v('bTarget'), size: v('bSize'), fixed_parts: v('bFacts'), avoid: v('bAvoid') }, U = Handoff.UNKNOWN;
-    const cuts = list.map((x, i) => { const p = S.plans.get(x.key), keep = x.mode === 'keep' && x.c.keep; return { n: i + 1, purpose: x.purpose ? x.purpose.id : 'free', purpose_ko: x.purpose ? x.purpose.ko : x.c.t, message: x.purpose && x.purpose.message || U, concept: x.c.t, layout: p ? CutPlan.ko(p) : {}, aspect: S.aspect, method: keep ? '배경만 AI, 제품은 실제 누끼 합성' : 'AI 생성', final_prompt: keep ? platePrompt(x.c, b, p, x.purpose) : aiPrompt(x.c, b, '', p, x.purpose), negative_prompt: !keep && x.purpose && S.prompt8 && S.prompt8[x.purpose.id] ? S.prompt8[x.purpose.id].neg : [avoidFor(x.c), b.avoid].filter(Boolean).join(', '), generated: S.jobs.some(j => j.status === 'done' && j.c.id === x.c.id && (j.purpose || {}).id === (x.purpose || {}).id) }; });
-    const add = { made: today(), note: '프롬프트와 설계. generated 가 true 인 컷만 실제로 만든 이미지가 있음', product_group: kindOf().ko, group_rules: Product.DIR[kindId()].ko, input_check: G().warn.map(w => w.m), blocked_cuts: S.set8 ? rows8().filter(r => r.block).map(r => `${r.ko}: ${r.shoot}`) : [], need_check: h ? h.ask : Handoff.FIELDS.filter(([k, , m]) => m && k in form && !form[k]).map(([, t]) => `${t.replace(/\s*\(.*$/, '')}: ${U}`), changed_in_form: h ? Object.keys(form).filter(k => h.ok[k] && form[k] !== h.ok[k].replace(/\n/g, k === 'fixed_parts' ? '\n' : ' ')).map(k => `${k}: ${form[k] || '비움'}`) : [], must_shoot: S.set8 ? rows8().filter(r => r.shoot).map(r => `${r.ko}: ${r.shoot}`) : [], cuts, reviews: S.jobs.filter(j => j.status === 'done').map(j => { const g = gradeOf(j); return { file: fileName(j), purpose: j.purpose ? j.purpose.ko : j.c.t, result: GS[g.state], total: g.total == null ? U : g.total, kills: g.kills, todo: g.todo }; }), estimated_cost_usd: +S.jobs.reduce((t, j) => t + (j.usd || 0), 0).toFixed(4) };
+    const cuts = list.map((x, i) => { const p = S.plans.get(x.key), keep = x.mode === 'keep' && x.c.keep; return { n: i + 1, purpose: x.purpose ? x.purpose.id : 'free', purpose_ko: x.purpose ? x.purpose.ko : x.c.t, message: x.purpose && x.purpose.message || U, concept: x.c.t, layout: p ? CutPlan.ko(p) : {}, aspect: S.aspect, method: keep ? '배경만 AI, 제품은 실제 누끼 합성' : 'AI 생성', final_prompt: keep ? platePrompt(x.c, b, p, x.purpose) : aiPrompt(x.c, b, '', p, x.purpose), negative_prompt: [!keep && x.purpose && S.prompt8 && S.prompt8[x.purpose.id] ? S.prompt8[x.purpose.id].neg : [avoidFor(x.c), b.avoid].filter(Boolean).join(', '), Guard.banNeg()].filter(Boolean).join(', '), generated: S.jobs.some(j => j.status === 'done' && j.c.id === x.c.id && (j.purpose || {}).id === (x.purpose || {}).id) }; });
+    const add = { made: today(), note: '프롬프트와 설계. generated 가 true 인 컷만 실제로 만든 이미지가 있음', product_group: kindOf().ko, group_rules: Product.DIR[kindId()].ko, banned_props: Guard.BAN_KO.prop, banned_effects: Guard.BAN_KO.fx, device_on_product: (g => g.carrier ? `있음 (${g.why.carrier})` : g.ask ? '확인 필요' : `없음 (${g.why.carrier})`)(G()), input_check: G().warn.map(w => w.m), blocked_cuts: S.set8 ? rows8().filter(r => r.block).map(r => `${r.ko}: ${r.shoot}`) : [], need_check: h ? h.ask : Handoff.FIELDS.filter(([k, , m]) => m && k in form && !form[k]).map(([, t]) => `${t.replace(/\s*\(.*$/, '')}: ${U}`), changed_in_form: h ? Object.keys(form).filter(k => h.ok[k] && form[k] !== h.ok[k].replace(/\n/g, k === 'fixed_parts' ? '\n' : ' ')).map(k => `${k}: ${form[k] || '비움'}`) : [], must_shoot: S.set8 ? rows8().filter(r => r.shoot).map(r => `${r.ko}: ${r.shoot}`) : [], cuts, reviews: S.jobs.filter(j => j.status === 'done').map(j => { const g = gradeOf(j); return { file: fileName(j), purpose: j.purpose ? j.purpose.ko : j.c.t, result: GS[g.state], total: g.total == null ? U : g.total, kills: g.kills, todo: g.todo }; }), estimated_cost_usd: +S.jobs.reduce((t, j) => t + (j.usd || 0), 0).toFixed(4) };
     return Handoff.attach(h ? h.raw : '', add);
   }
   function applyHandoff(h) {
@@ -740,9 +742,9 @@
   /* ---------------- 입력 점검 상자 ---------------- */
   let gSig = '';
   function renderGuard(force) {
-    const g = G(), P = partsNow(), sig = JSON.stringify([g.screen, g.carrier, g.warn, P, S.gd.screen, S.gd.carrier, g.n]); if (sig === gSig && !force) return; const first = gSig !== ''; gSig = sig;
-    const sel = (k, t, on, why) => `<label class="nk-f">${t}<select data-g="${k}"><option value="auto" ${S.gd[k] === 'auto' ? 'selected' : ''}>자동: ${on ? '있음' : '없음'}${S.gd[k] === 'auto' && why ? ` (${escapeHtml(why)})` : ''}</option><option value="yes" ${S.gd[k] === 'yes' ? 'selected' : ''}>있음</option><option value="no" ${S.gd[k] === 'no' ? 'selected' : ''}>없음</option></select></label>`;
-    el('guardBox').innerHTML = `<b>만들기 전 점검</b><div class="nk-g2">${sel('screen', '화면이 있나요', g.screen, g.why.screen)}${sel('carrier', '기기를 올려 쓰나요', g.carrier, g.why.carrier)}</div>
+    const g = G(), P = partsNow(), sig = JSON.stringify([g.screen, g.carrier, g.ask, g.warn, P, S.gd.screen, S.gd.carrier, g.n]); if (sig === gSig && !force) return; const first = gSig !== ''; gSig = sig;
+    const sel = (k, t, on, why, ask) => `<label class="nk-f${ask ? ' nk-ask' : ''}">${t}<select data-g="${k}"><option value="auto" ${S.gd[k] === 'auto' ? 'selected' : ''}>${ask ? '확인 필요 · 골라 주세요' : `자동: ${on ? '있음' : '없음'}`}${S.gd[k] === 'auto' && why ? ` (${escapeHtml(why)})` : ''}</option><option value="yes" ${S.gd[k] === 'yes' ? 'selected' : ''}>있음</option><option value="no" ${S.gd[k] === 'no' ? 'selected' : ''}>없음</option></select></label>`;
+    el('guardBox').innerHTML = `<b>만들기 전 점검</b><div class="nk-g2">${sel('screen', '화면이 있나요', g.screen, g.why.screen)}${sel('carrier', '기기를 올려 쓰나요', g.carrier, g.why.carrier, g.ask)}</div>
       <div class="nk-gp"><span>꼭 보여야 하는 구성품</span>${P.map((p, i) => `<label>${escapeHtml(p.t)} <select data-p="${i}" aria-label="${escapeHtml(p.t)} 보이는 정도"><option value="ok" ${p.s === 'ok' ? 'selected' : ''}>사진에 잘 보임</option><option value="part" ${p.s === 'part' ? 'selected' : ''}>일부 가려짐</option><option value="none" ${p.s === 'none' ? 'selected' : ''}>안 보임</option></select><button type="button" data-px="${i}" aria-label="${escapeHtml(p.t)} 빼기">×</button></label>`).join('')}<input id="gAdd" maxlength="16" placeholder="구성품 추가 후 Enter" aria-label="구성품 추가"></div>
       ${g.warn.length ? `<ul>${g.warn.map(w => `<li>${escapeHtml(w.m)}</li>`).join('')}</ul>` : ''}`;
     const done = () => { renderGuard(true); render8(); updateGenInfo(); }, own = () => (S.gd.parts = partsNow().map(p => ({ ...p })));
