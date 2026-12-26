@@ -97,6 +97,15 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     ok('지시문: 미리 막는 말 없음', !/표현을 쓰지 않는다/.test(S2.planPrompt(b, 'wadiz', 'short', [], { cat: 'home', hook: n3[0] }))); ok('사례 3개: 모든 카테고리', Object.keys(W2.CATS).every(c => W2.cases({ price: 39000, cost: 9000, fee: 12 }, c).length === 3 && W2.cases({ price: 39000, cost: 9000, fee: 12, adds: '리필 5000/800' }, c).length === 3));
     ok('촬영: 시연·메이커는 실제 촬영', ['demo', 'maker'].every(t => K.way(S2.section({ type: t }), null, {}).k === 'shoot')); ok('촬영: 모든 섹션 그림', Object.keys(S2.TYPES).every(t => /^<svg[\s\S]*<\/svg>$/.test(K.sketch(S2.section({ type: t }), { cat: 'home' })) && !/NaN|undefined/.test(K.sketch(S2.section({ type: t }), { cat: 'home' }))));
   }
+  { // 실제로 한 편 만들어 보며 고친 것
+    const W4 = require('../wadiz.js'), S4 = require('../story.js'), i4 = { price: 129000, cost: 47000, ship: 3000, fee: 12, qty: 300, keep: 20 };
+    ok('카테고리: 백팩·우산·책장·만년필', ['자전거 출퇴근 백팩:fashion', '우산:home', '책장:home', '만년필:kids', '노트북 가방:fashion', '캠핑 랜턴:sports', '무선 청소기:tech', '드립백 커피:food'].every(x => W4.guess(x.split(':')[0]) === x.split(':')[1]));
+    const d4 = W4.design({ ...i4, item: '롤탑 백팩' }, 'fashion'), P4 = d4.list.map(r => r.price); ok('리워드: 비싼 단품은 4개 묶음을 안 만들고 단계 값이 다 다름', d4.list.every(r => r.n <= 2) && new Set(P4).size === P4.length && /롤탑 백팩/.test(d4.list[0].name), d4.list);
+    ok('리워드: 어느 단계도 남길 비율 아래로 안 감', d4.list.every(r => W4.calc(r, i4).rate >= .195));
+    const sec = x => ({ visual: { kind: 'none' }, ...x }), p4 = S4.normalize({ strategy: { spine: { turn: '지퍼를 아예 뺐어요' } }, sections: [sec({ type: 'hero', headline: 'a' }), sec({ type: 'detail', headline: '지퍼를 **아예 뺐어요**' }), sec({ type: 'point', headline: '늘어나는 8L', items: [{ t: '18L', d: '' }, { t: '26L', d: '' }] }), sec({ type: 'maker', headline: 'b' })] }, 'wadiz', 0);
+    ok('디자인: 뒤집는 한 줄은 크게 한마디, 같은 단위 숫자는 막대', p4.sections[1].layout === 'turn' && p4.sections[2].layout === 'bars', p4.sections.map(x => x.layout));
+    const A4 = b => S4.audit(p4, b, () => null, { cat: 'fashion' }).filter(a => /없는 숫자/.test(a.what)); ok('검수: 26L-18L=8L 은 지어낸 숫자가 아님', !A4({ size: '18~26L' }).length, A4({ size: '18~26L' })); ok('검수: 근거 없는 8L 은 잡음', A4({ size: '18L, 30L' }).length > 0);
+  }
   { // 디자인 시안 · 글자 움직임
     const T = require('../textfx.js'), S3 = require('../story.js'); const th = Object.keys(S3.THEMES || {});
     ok('시안: 늘 서로 다른 3개', [[], T.pick('clean', [])].every(sk => new Set(T.pick('clean', sk)).size === 3)); ok('시안: 다른 3안은 안 겹침', !T.pick('clean', T.pick('clean', [])).some(k => T.pick('clean', []).includes(k)));

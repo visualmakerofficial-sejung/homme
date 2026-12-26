@@ -72,12 +72,13 @@
 - desc: 이 섹션의 말을 증명하는 장면을 구체적으로 한 문장. 장소, 제품 상태, 사람 유무, 구도까지. 이미지 안에 글자를 넣으라고 쓰지 않는다.
 - how: 실제로 찍을 사람에게 주는 시안 한 문장(70자 이내). 카메라 거리와 높이, 손이나 모델의 동작, 배경과 소품, 빛의 방향을 적는다.
 - 섹션마다 장면·배경·거리가 달라야 한다. 확대 컷, 사용 장면, 전체 컷을 섞는다.
+- focus: photo 를 쓸 때 그 사진에서 보여줄 곳. x, y 는 왼쪽 위가 0, 오른쪽 아래가 100 인 가운데 점, zoom 은 1(전체)~3(바짝). 문장이 말하는 부분(버클, 안감, 버튼)이 가운데 오게 고른다. 같은 사진을 두 번 쓰면 보여줄 곳과 zoom 을 반드시 다르게 한다. 사진에 없는 것을 보인다고 쓰지 않는다.
 - 메이커 소개는 반드시 실제 인물 사진이어야 하므로 kind 는 photo, 해당 사진이 없으면 photo 는 0 으로 두고 need 에 "메이커 실물 사진"을 적는다.
 - 인증서·시험성적서처럼 실제 자료여야 하는 것은 gen 으로 만들지 않는다.${w ? `
 - 실험·시연은 결과를 증명하는 장면이라 실제로 찍어야 한다. demo 의 kind 는 gif 로 두고, desc 에 휴대폰으로 3초 안에 찍을 수 있게 손동작·거리·배경을 적고, need 에 "직접 촬영: 무엇을" 을 적는다.` : ''}`;
 
   // Claude로 만들 때는 응답 틀(SCHEMA)을 따로 못 보내서 모양을 글로 알려줌
-  const SHAPE_S = '{"type":"","goal":"","eyebrow":"","headline":"","body":"","items":[{"t":"","d":""}],"visual":{"kind":"gen","desc":"","how":"","photo":0},"need":[""],"link":""}';
+  const SHAPE_S = '{"type":"","goal":"","eyebrow":"","headline":"","body":"","items":[{"t":"","d":""}],"visual":{"kind":"gen","desc":"","how":"","photo":0,"focus":{"x":50,"y":50,"zoom":1}},"need":[""],"link":""}';
   const SHAPE_P = wz => `{"strategy":{"situation":"","message":"",${wz ? '"arc":"","arcWhy":"","spine":{"key":"","problem":"","reason":"","turn":"","second":"","end":""},"hooks":[""],' : ''}"titles":[""],${wz ? '"thumbs":[{"small":"","big":"","photo":""}],"launch":[{"when":"","text":""}],' : ''}"usps":[{"t":"","why":"","proof":""}],"objections":[{"q":"","a":""}],"missing":[""]},"sections":[${SHAPE_S}]}`;
   function planPrompt(b, mode, len, photos, o = {}) {   // o: { cat, round, rewards, arc, hook }
     const M = MODES[mode], wz = mode === 'wadiz', flow = wz ? W.flow(o.cat, o.round, len, o.arc) : M.flow[len] || M.flow.short;
@@ -163,7 +164,7 @@ ${data(b)}
   }
 
   const STR = { type: 'STRING' }, ARR = i => ({ type: 'ARRAY', items: i }), OBJ = (p, r) => ({ type: 'OBJECT', properties: p, required: r || Object.keys(p) });
-  const SEC = OBJ({ type: STR, goal: STR, eyebrow: STR, headline: STR, body: STR, items: ARR(OBJ({ t: STR, d: STR })), visual: OBJ({ kind: STR, desc: STR, how: STR, photo: { type: 'INTEGER' } }, ['kind', 'desc', 'photo']), need: ARR(STR), link: STR });
+  const SEC = OBJ({ type: STR, goal: STR, eyebrow: STR, headline: STR, body: STR, items: ARR(OBJ({ t: STR, d: STR })), visual: OBJ({ kind: STR, desc: STR, how: STR, photo: { type: 'INTEGER' }, focus: OBJ({ x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, zoom: { type: 'NUMBER' } }) }, ['kind', 'desc', 'photo']), need: ARR(STR), link: STR });
   const SCHEMA = {
     hooks: OBJ({ hooks: ARR(OBJ({ type: STR, small: STR, big: STR, sub: STR, next: ARR(STR), thumbSmall: STR, thumbBig: STR, scene: STR, why: STR, need: STR })) }),
     plan: OBJ({ strategy: OBJ({ situation: STR, message: STR, arc: STR, arcWhy: STR, spine: OBJ({ key: STR, problem: STR, reason: STR, turn: STR, second: STR, end: STR }), hooks: ARR(STR), titles: ARR(STR), thumbs: ARR(OBJ({ small: STR, big: STR, photo: STR })), launch: ARR(OBJ({ when: STR, text: STR })), usps: ARR(OBJ({ t: STR, why: STR, proof: STR })), objections: ARR(OBJ({ q: STR, a: STR })), missing: ARR(STR) }, ['situation', 'message', 'titles', 'usps', 'objections', 'missing']), sections: ARR(SEC) }),
@@ -176,17 +177,18 @@ ${data(b)}
   const list = (v, n) => (Array.isArray(v) ? v : []).slice(0, n);
   const plain = t => String(t || '').replace(/\*\*/g, '');
   let uid = 0; const id = () => 's' + Date.now().toString(36) + (++uid).toString(36);
+  const atOf = f => { if (!f || typeof f !== 'object') return null; const c = (v, a, b, d) => Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d, o = { x: c(f.x, 0, 100, 50) / 100, y: c(f.y, 0, 100, 50) / 100, z: c(f.zoom, 1, 3, 1) }; return o.z > 1.05 || o.x !== .5 || o.y !== .5 ? o : null; };
   function section(x, photoN = 0) {
     x = x || {}; const type = TYPES[x.type] ? x.type : 'point', T = TYPES[type], v = x.visual || {}; let kind = ['photo', 'gen', 'gif', 'none'].includes(v.kind) ? v.kind : 'gen', ph = Math.round(+v.photo) || 0;
     if (T.real && kind !== 'none') kind = 'photo';
     if (['table', 'compare', 'faq', 'quotes', 'notice', 'price', 'myth', 'record'].includes(T.lay[0])) kind = 'none';
     if (ph < 1 || ph > photoN) ph = 0; if (kind === 'photo' && !ph && !T.real) kind = 'gen';
-    return { id: id(), type, goal: str(x.goal, 200) || T.goal, eyebrow: str(x.eyebrow, 40), headline: str(x.headline, 120), body: str(x.body, 900), items: list(x.items, 12).map(i => ({ t: str(i && i.t, 120), d: str(i && i.d, 300) })).filter(i => i.t || i.d), visual: { kind, desc: str(v.desc, 400), how: str(v.how, 200), photo: ph }, need: list(x.need, 5).map(n => str(n, 80)).filter(Boolean), link: W.TEXT.includes(type) ? '' : str(x.link, 60), layout: T.lay[0], tone: '', img: null, out: '' };
+    return { id: id(), type, goal: str(x.goal, 200) || T.goal, eyebrow: str(x.eyebrow, 40), headline: str(x.headline, 120), body: str(x.body, 900), items: list(x.items, 12).map(i => ({ t: str(i && i.t, 120), d: str(i && i.d, 300) })).filter(i => i.t || i.d), visual: { kind, desc: str(v.desc, 400), how: str(v.how, 200), photo: ph, at: atOf(v.focus) }, need: list(x.need, 5).map(n => str(n, 80)).filter(Boolean), link: W.TEXT.includes(type) ? '' : str(x.link, 60), layout: T.lay[0], tone: '', img: null, out: '' };
   }
   const spineOf = x => Object.fromEntries(A.SPINE.map(([k]) => [k, str(x && x[k], k === 'key' ? 24 : 160)]));
   function normalize(d, mode, photoN) {
     d = d || {}; const s = d.strategy || {}, secs = list(d.sections, 28).map(x => section(x, photoN)); if (secs.length) secs[secs.length - 1].link = ''; if (!secs.length) throw new Error('기획을 읽지 못했어요. 다시 눌러주세요');
-    return { mode, strategy: { situation: str(s.situation, 300), message: str(s.message, 200), arc: A.ARCS[s.arc] ? s.arc : '', arcWhy: str(s.arcWhy, 200), spine: spineOf(s.spine), hooks: list(s.hooks, 8).map(t => str(t, 24)).filter(Boolean), thumbs: list(s.thumbs, 6).map(t => ({ small: str(t && t.small, 60), big: str(t && t.big, 40), photo: str(t && t.photo, 200) })).filter(t => t.small || t.big), launch: list(s.launch, 8).map(t => ({ when: str(t && t.when, 20), text: str(t && t.text, 200) })).filter(t => t.text), titles: list(s.titles, 6).map(t => str(t, 120)).filter(Boolean), usps: list(s.usps, 4).map(u => ({ t: str(u && u.t, 80), why: str(u && u.why, 200), proof: str(u && u.proof, 200) })), objections: list(s.objections, 5).map(o => ({ q: str(o && o.q, 120), a: str(o && o.a, 250) })), missing: list(s.missing, 8).map(m => str(m, 100)).filter(Boolean) }, sections: vary(secs), approved: false };
+    return { mode, strategy: { situation: str(s.situation, 300), message: str(s.message, 200), arc: A.ARCS[s.arc] ? s.arc : '', arcWhy: str(s.arcWhy, 200), spine: spineOf(s.spine), hooks: list(s.hooks, 8).map(t => str(t, 24)).filter(Boolean), thumbs: list(s.thumbs, 6).map(t => ({ small: str(t && t.small, 60), big: str(t && t.big, 40), photo: str(t && t.photo, 200) })).filter(t => t.small || t.big), launch: list(s.launch, 8).map(t => ({ when: str(t && t.when, 20), text: str(t && t.text, 200) })).filter(t => t.text), titles: list(s.titles, 6).map(t => str(t, 120)).filter(Boolean), usps: list(s.usps, 4).map(u => ({ t: str(u && u.t, 80), why: str(u && u.why, 200), proof: str(u && u.proof, 200) })), objections: list(s.objections, 5).map(o => ({ q: str(o && o.q, 120), a: str(o && o.a, 250) })), missing: list(s.missing, 8).map(m => str(m, 100)).filter(Boolean) }, sections: rhythm(vary(secs), str(s.spine && s.spine.turn, 160)), approved: false };
   }
   // AI 없이 직접 쓰는 빈 틀
   function blank(mode, len, o = {}) {
@@ -194,6 +196,14 @@ ${data(b)}
     return normalize({ strategy: { arc, arcWhy: '', thumbs: [], launch: [] }, sections: fl.map((type, i) => ({ type, goal: G[i - off] ? `${G[i - off][1]}. 끝은 "${G[i - off][2]}" 같은 느낌으로 넘기세요` : '', visual: { kind: type === 'demo' ? 'gif' : 'gen' } })) }, mode, 0);
   }
   // 같은 디자인이 이어지지 않게 번갈아 배치
+  // 분위기가 바뀌는 한 줄은 화면 하나를 통째로, 같은 단위 숫자는 막대로 (사람이 배치를 고르면 그쪽이 이김)
+  const flat = t => plain(t).replace(/[\s.,!?"'“”]/g, '');
+  const unitNum = t => { const m = plain(t).trim().match(/^[^\d]{0,4}([\d,]+(?:\.\d+)?)\s*([^\d\s(]{1,6})/); return m ? [+m[1].replace(/,/g, ''), m[2]] : null; };
+  function rhythm(secs, turn) {
+    const k = flat(turn); let t = k.length > 3 && secs.find((s, i) => i && !s.items.length && flat(s.headline) && (flat(s.headline).includes(k) || k.includes(flat(s.headline)) && flat(s.headline).length > 4));
+    if (t && t.body.length < 40) { t.layout = 'turn'; t.lu = true; }
+    secs.forEach(s => { if (s.layout === 'statement' && s.visual.kind !== 'none') s.layout = 'under'; const V = s.items.map(i => unitNum(i.t)); if (['point', 'points', 'proof', 'solution', 'detail', 'demo'].includes(s.type) && V.length > 1 && V.length < 5 && V.every(v => v && v[0] > 0 && v[1] === V[0][1])) { s.layout = 'bars'; s.lu = true; } }); return secs;
+  }
   function vary(secs) { let prev = ''; const used = {}; secs.forEach(s => { const L = TYPES[s.type].lay; if (['reward', 'myth', 'record', 'moment'].includes(s.type)) { s.layout = L[0]; prev = L[0]; return; } used[s.type] = used[s.type] || 0; let i = used[s.type]++ % L.length; if (s.visual.kind === 'none' && ['cover', 'top', 'under', 'split', 'moment'].includes(L[i])) { s.layout = s.items.length > 1 ? 'cards' : 'statement'; } else { if (L[i] === prev && L.length > 1) i = (i + 1) % L.length; s.layout = L[i]; } prev = s.layout; }); return secs; }
 
   /* ---------- 연출컷·GIF 지시 ---------- */
@@ -229,19 +239,21 @@ ${data(b)}
   }
   const secText = s => [s.eyebrow, s.headline, s.body, ...s.items.flatMap(i => [i.t, i.d]), s.link].map(plain).join('\n');
   function audit(plan, b, imgOf, o = {}) {   // o: { round, cat, rw }
-    const out = [], add = (n, level, what, fix) => out.push({ n, level, what, fix }), known = data(b).replace(/,/g, ''), nums = new Set((known.match(/\d+(?:\.\d+)?/g) || [])), T = plan.sections, has = t => T.some(s => s.type === t), wadiz = plan.mode === 'wadiz', heads = {};
+    const out = [], add = (n, level, what, fix) => out.push({ n, level, what, fix }), known = data(b).replace(/,/g, ''), nums = new Set((known.match(/\d+(?:\.\d+)?/g) || [])), pairs = [...known.matchAll(/(\d+(?:\.\d+)?)\s*(?:[~∼-]\s*(\d+(?:\.\d+)?)\s*)?([가-힣A-Za-z%℃]{1,3})/g)].flatMap(m => [m[1], m[2]].filter(Boolean).map(v => [+v, m[3]])),
+      // 입력한 두 숫자의 차이·합·배는 지어낸 숫자가 아님 (26L - 18L = 8L)
+      made = (v, u) => pairs.some(([a, p], i) => pairs.some(([c, q], j) => i !== j && p.slice(0, 1) === q.slice(0, 1) && (u && (p.startsWith(u.slice(0, 1)) && [Math.abs(a - c), a + c].some(z => Math.abs(z - v) < .001) || /^배/.test(u) && a > c && c && Math.abs(a / c - v) < .06)))), T = plan.sections, has = t => T.some(s => s.type === t), wadiz = plan.mode === 'wadiz', heads = {};
     const law = lawFor(b, o, wadiz), many = {}, soft = new Set(WEAK.map(x => x[0]));
     // 섹션·제목·썸네일 문장에 똑같이 적용하는 검사
     const scan = (n, t, where = '') => {
       const need = t.match(/\[자료 필요[^\]]*\]/g), hit = [], w0 = where ? where + ' ' : ''; if (need) add(n, 'high', `${w0}빈 자료가 남아 있어요: ${[...new Set(need)].join(', ')}`, '자료를 넣거나 문장을 빼세요');
       for (const [re, lv, w, f] of [...law, ...BAD, ...WEAK]) { const m = re.exec(t); if (!m) continue; const k = m[0].trim(); if (hit.some(x => x.includes(k) || k.includes(x))) continue; hit.push(k); const key = where ? '' : k + w; if (key && many[key]) { if (many[key].ns.length < 8 && !many[key].ns.includes(n)) many[key].ns.push(n); continue; } const it = { n, level: lv === 'low' ? 'low' : 'ad', k: soft.has(re) ? '' : k, what: `${w0}"${k}" ${w}`, fix: f, ns: [n] }; if (key) many[key] = it; out.push(it); }
-      const odd = (t.replace(/\[자료 필요[^\]]*\]/g, '').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?\s*[가-힣A-Za-z%℃]*/g) || []).filter(x => { const v = parseFloat(x); return !nums.has(String(/\d+(?:\.\d+)?/.exec(x)[0])) && !/^\d+\s*(가지|단계|번|번째|초\s*안|개의?\s*이유|시(?!간|험))/.test(x) && !(v <= 3 && /^\d$/.test(x.trim())); });
+      const odd = (t.replace(/\[자료 필요[^\]]*\]/g, '').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?\s*[가-힣A-Za-z%℃]*/g) || []).filter(x => { const v = parseFloat(x); return !made(v, (/[가-힣A-Za-z%℃]+/.exec(x) || [''])[0]) && !nums.has(String(/\d+(?:\.\d+)?/.exec(x)[0])) && !(where && /^(24|48|72)\s*시간/.test(x.trim())) && !/^\d+\s*(가지|단계|번|번째|초\s*안|개의?\s*이유|시(?!간|험))/.test(x) && !(v <= 3 && /^\d$/.test(x.trim())); });
       if (odd.length) add(n, 'high', `${w0}입력한 자료에 없는 숫자예요: ${[...new Set(odd.map(x => x.trim()))].slice(0, 4).join(', ')}`, '근거를 1단계 "근거 자료"에 넣거나 숫자를 빼세요');
     };
     T.forEach((s, i) => {
       const n = i + 1, t = secText(s), im = imgOf(s); scan(n, s.type === 'reward' ? t.replace(/\(1개 [\d,]+원\)|\d+\s*(주|개월|일|년)분/g, '') : t);
       if (!plain(s.headline)) add(n, 'mid', '제목이 비어 있어요', '한 문장으로 채우세요'); else { const k = plain(s.headline).replace(/\s/g, ''); if (heads[k]) add(n, 'mid', `${heads[k]}번 섹션과 제목이 같아요`, '하나는 바꾸세요'); heads[k] = n; if (k.length > 34) add(n, 'low', `제목이 길어요 (${k.length}자)`, '휴대폰에서 두 줄 안에 들어오게 줄이세요'); }
-      if (s.visual.kind !== 'none' && !im) add(n, TYPES[s.type].real ? 'high' : 'mid', '이미지가 아직 없어요', '3단계에서 넣거나 이미지 없음으로 바꾸세요');
+      if (s.visual.kind !== 'none' && !im) add(n, TYPES[s.type].real || wadiz ? 'high' : 'mid', '이미지가 아직 없어요', '3단계에서 넣거나 "이미지 없음"으로 바꾸세요. 그냥 저장하면 촬영 시안 그림이 그대로 들어가요');
       if (TYPES[s.type].real && im && im.src === 'gen') add(n, 'high', '메이커 사진에 AI 이미지를 쓰면 안 돼요', '실제 인물 사진으로 바꾸세요');
       if (['record', 'review', 'again', 'hero'].includes(s.type) && /누적|평점|별점|만족도|\d위\b|앵콜|앙코르/.test(t) && /\d/.test(t) && !/기준|\d{4}\s*[.년-]/.test(t)) add(n, 'mid', '누적·평점·순위에 기준일이 없어요', '"2026년 12월 기준"처럼 언제 숫자인지 붙이세요');
       if (['record', 'again'].includes(s.type) && s.headline && !b.record) add(n, 'high', '이전 펀딩 자료가 없는데 기록 섹션이 있어요', '1단계에 기록을 넣거나 섹션을 빼세요');

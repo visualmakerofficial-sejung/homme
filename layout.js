@@ -28,7 +28,7 @@ const Layout = (() => {
   function wrap(text, o, w) {
     mc.font = font(o); const out = [];
     for (const para of String(text || '').split('\n')) {
-      let line = [], lw = 0; const push = () => { while (line.length && !line[line.length - 1].t.trim()) line.pop(); out.push(line); line = []; lw = 0; };
+      let line = [], lw = 0; const push = () => { while (line.length && !line[line.length - 1].t.trim()) line.pop(); if (line.length) line[line.length - 1].t = line[line.length - 1].t.replace(/\s+$/, ''); out.push(line); line = []; lw = 0; };
       const put = (t, hl) => { const l = line[line.length - 1]; if (l && !!l.hl === !!hl) l.t += t; else line.push({ t, hl }); lw += mc.measureText(t).width; };
       const words = []; for (const r of runs(para)) for (const p of r.t.split(/(\s+)/)) if (p) { const l = words[words.length - 1]; if (/^\s+$/.test(p)) words.push({ sp: true, parts: [{ t: ' ', hl: r.hl }] }); else if (l && !l.sp) l.parts.push({ t: p, hl: r.hl }); else words.push({ parts: [{ t: p, hl: r.hl }] }); }
       for (const wd of words) {
@@ -43,12 +43,15 @@ const Layout = (() => {
     const last = out[out.length - 1]; if (!o.tight && out.length > 1 && last && last.reduce((s, r) => s + r.t.length, 0) <= 3 && w > 300) return wrap(text, { ...o, tight: true }, w * .88);
     return out;
   }
+  // 제목은 줄 길이가 비슷하게: 줄 수가 늘지 않는 가장 좁은 폭으로 다시 나눔
+  function balance(text, o, w) { let L = wrap(text, o, w); if (L.length > 1 && !/\n/.test(text || '') && L.some((l, i) => i && l.length && l[0].hl && L[i - 1].length && L[i - 1][L[i - 1].length - 1].hl)) { const N = wrap(String(text).replace(/\s+\*\*(?!\s)/, '\n**'), { ...o, tight: true }, w); if (N.length <= L.length) L = N; }   // 강조한 말은 되도록 한 줄에
+    if (L.length < 2 || L.length > 3 || /\n/.test(text || '')) return L; const cutHl = Q => Q.some((l, i) => i && l.length && l[0].hl && Q[i - 1].length && Q[i - 1][Q[i - 1].length - 1].hl), n = L.length; let ok = cutHl(L) ? null : L; const widest = Math.max(...L.map(l => lineW(l, o))); for (let q = widest - 12; q > w * .42; q -= 14) { const N = wrap(text, { ...o, tight: true }, q); if (N.length !== n || N.some(l => lineW(l, o) > q + 1)) break; L = N; if (!cutHl(N)) ok = N; } return ok || L; }
   const lineW = (l, o) => { mc.font = font(o); return l.reduce((s, r) => s + mc.measureText(r.t).width, 0); };
 
   const plainT = t => String(t || '').replace(/\*\*/g, ''), num = t => Wadiz.num(t);
 
   // 제품 색을 바탕에 아주 옅게 번지게 (글자 대비는 build 에서 다시 맞춤)
-  const tinted = (T, c) => !c ? T : lum(T.bg) < .3 ? { ...T, bg: mix(T.bg, c, .1), dark: mix(T.dark, c, .1), alt: lum(T.alt) < .3 ? mix(T.alt, c, .12) : mix(T.alt, c, .07) } : { ...T, alt: mix(T.alt, c, .09), dark: mix(T.dark, c, .16) };
+  const tinted = (T, c) => !c ? T : lum(T.bg) < .3 ? { ...T, bg: mix(T.bg, c, .1), dark: mix(T.dark, c, .1), alt: lum(T.alt) < .3 ? mix(T.alt, c, .12) : mix(T.alt, c, .07) } : { ...T, alt: mix(T.alt, c, .045), dark: mix(T.dark, c, .16) };
   // 보라색 표시: 글자 요소에서 찾은 말의 자리를 줄마다 사각형으로. 화면에만 쓰고 저장 파일에는 안 들어감
   function marks(L, find) {
     const out = []; L.els.forEach(e => { if (e.k !== 't') return; const ch = []; e.lines.forEach((l, i) => { let x = e.x + (e.align === 'center' ? (e.w - lineW(l, e)) / 2 : 0); mc.font = font(e); const s = l.map(r => r.t).join(''); for (let k = 0; k < s.length; k++) if (/\S/.test(s[k])) ch.push([s[k], i, x + mc.measureText(s.slice(0, k)).width, mc.measureText(s[k]).width]); });
@@ -62,18 +65,23 @@ const Layout = (() => {
     const st = s.st || {}, TH = THEMES[C.theme] || THEMES.clean, lk = C.look || {}, hf = st.f || lk.f, BF = C.bf ? TextFX.fam(C.bf) : SANS, T = tinted(hf ? { ...TH, head: TextFX.fam(hf), hw: TextFX.weight(hf, TH.hw), big: (TH.big || 1) * TextFX.FONTS[hf].z } : TH, C.tint), E = [], tone = s.tone || C.tone || 'base', bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg, darkTone = lum(bg) < .3;
     const flip = darkTone !== lum(T.ink) > .5, ink = tone === 'dark' || tone === 'accent' ? '#ffffff' : flip ? (darkTone ? '#ffffff' : '#0d0e10') : T.ink, sub = tone === 'dark' || tone === 'accent' ? mix('#ffffff', bg, .22) : flip ? mix(ink, bg, .3) : T.sub, acc = tone === 'accent' ? '#ffffff' : legible(C.accent, bg, 4.5), card = darkTone ? mix(bg, '#ffffff', .08) : tone === 'alt' ? (lum(T.bg) < .3 ? '#ffffff' : T.bg) : T.alt, rule = mix(bg, ink, .14);
     let y = 0; const rect = (x, yy, w, h, fill, r = 0) => E.push({ k: 'r', x, y: yy, w, h, fill, r }), pic = (x, yy, w, h, r = 0) => E.push({ k: 'i', x, y: yy, w, h, r });
-    const text = (t, o) => { o = { x: P, w: IW, font: BF, weight: T.bw, size: 30, lh: 1.6, color: ink, align: T.align, ...o }; if (!t && !o.ref) return 0; const lines = wrap(t || '', o, o.w), h = lines.length * o.size * o.lh; if (t || o.hint) E.push({ k: 't', ...o, y: o.y, h, lines, hl: o.hl || acc }); return t || o.hint ? h : 0; };
+    const text = (t, o) => { o = { x: P, w: IW, font: BF, weight: T.bw, size: 30, lh: 1.6, color: ink, align: T.align, ...o }; if (!t && !o.ref) return 0; const lines = (o.ref === 'headline' ? balance : wrap)(t || '', o, o.w), h = lines.length * o.size * o.lh; if (t || o.hint) E.push({ k: 't', ...o, y: o.y, h, lines, hl: o.hl || acc }); return t || o.hint ? h : 0; };
     const H = (size, extra) => ({ font: T.head, weight: T.hw, size: Math.round(size * (T.big || 1)), lh: 1.28, ...extra });
     const head = (o = {}) => { // 작은 제목 → 제목 → 본문
       const c = o.color || ink, cs = o.sub || sub, x = o.x ?? P, w = o.w ?? IW, a = o.align || T.align;
       if (C.label) y += text(C.label, { y, x, w, align: a, size: 25, weight: 900, color: o.eye || acc, lh: 1.4 }) + 18;
       // 얇은 윗줄 + 굵은 아랫줄이 한 문장으로 이어지는 제목
       if (C.pair && s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: Math.round((o.size || 58) * .7), weight: 400, color: c, lh: 1.35, ref: 'eyebrow' }) + 4; else if (s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: 26, weight: 700, color: o.eye || acc, lh: 1.4, ref: 'eyebrow' }) + 16;
-      if (s.headline) { const h0 = H((o.size || 58) * (+st.z || 1), { y, x, w, align: st.al || a, color: st.c || c, hl: st.hc || o.hl || acc, hs: st.hs || lk.hs || 'color', ref: 'headline', fullW: W }); if (h0.hs === 'mark' || h0.hs === 'under' || h0.hs === 'box') h0.lh = 1.38; y += text(s.headline, h0) + 26; }
+      if (s.headline) { const h0 = H((o.size || 58) * (+st.z || 1), { y, x, w, align: st.al || a, color: st.c || c, hl: st.hc || o.hl || acc, hs: st.hs || lk.hs || 'color', ref: 'headline', fullW: W }); if (h0.hs === 'box' && !st.hc) { const bx = legible(C.accent, '#ffffff', 4.2), on = tone === 'dark' || c === '#ffffff' ? '#101114' : bg; if (tone !== 'accent' && contrast(bx, on) >= 1.7) h0.hl = bx; } if (h0.hs === 'mark' || h0.hs === 'under' || h0.hs === 'box') h0.lh = 1.38; y += text(s.headline, h0) + 26; }
       if (s.body) y += text(s.body, { y, x, w, align: a, color: cs, hl: c, lh: 1.65, size: o.body || 30, ref: 'body' }) + 8;
     };
-    const im = C.img, ratio = im ? im.height / im.width : 1.1, has = s.visual.kind !== 'none';
+    const im = C.img, zoomed = im && C.at && C.at.z > 1.12, ratio = im ? zoomed ? Math.min(im.height / im.width, 1.02) : im.height / im.width : C.sk ? Math.min(1.1, C.sk.height / C.sk.width + .2) : 1.1, has = s.visual.kind !== 'none';
     const lay = C.gif ? 'top' : s.layout, pad = 108, strip = !C.gif && lay === 'top' && s.items.length > 1 && s.items.length < 5 && s.items.every(i => i.t.length <= 9 && i.d.length <= 16);
+    // 크게 한마디: 분위기가 바뀌는 자리. 사진이 있으면 어둡게 깔고, 없으면 진한 면
+    if (lay === 'turn') {
+      const dk = darkTone && !im ? sub : 'rgba(255,255,255,.86)', on = im && has; const m = E.length; y = 0; head({ size: 88, align: 'center', ...(on ? { color: '#ffffff', sub: dk, eye: '#ffffff', hl: legible(C.accent, '#1a1a1a', 4) } : {}) }); const th = y, h = Math.max(on ? 920 : 700, th + 340), y0 = Math.round((h - th) / 2); E.slice(m).forEach(e => { e.y += y0; });
+      if (on) { E.splice(m, 0, { k: 'i', x: 0, y: 0, w: W, h, r: 0 }, { k: 'g', x: 0, y: 0, w: W, h: h + 1, from: .6, to: .78 }); return done(h, '#0a0b0d'); } return done(h);
+    }
     if (lay === 'cover' && has) {
       const ih = Math.round(Math.max(900, Math.min(1200, W * ratio))); let h = ih; const save = E.length; pic(0, 0, W, ih);
       const mark = E.length; y = 0; const top = tone === 'alt';   // alt: 글자를 위로
@@ -115,7 +123,9 @@ const Layout = (() => {
     else if (lay === 'myth') L.forEach((it, i) => { const m = E.length, y0 = y; rect(P, y, IW, 10, card, T.r); let yy = y + 36; const o = { x: P + 38, w: IW - 76, y: yy, size: 28, weight: 500, color: sub, align: 'left', lh: 1.5 }; const h = item(it, i, 't', o), ln = E[E.length - 1].lines; ln.forEach((l, k) => rect(P + 38, yy + k * 42 + 23, lineW(l, { ...o, font: SANS }), 2, sub)); yy += h + 14; yy += item(it, i, 'd', { x: P + 38, w: IW - 76, y: yy, size: 37, weight: 700, align: 'left', lh: 1.4 }); E[m].h = yy + 36 - y0; y = yy + 36 + 18; });
     // 상황(얇게) → 결과(굵게) → 사진
     else if (lay === 'moment') { L.forEach((it, i) => { y += item(it, i, 't', { y, size: 31, color: sub, lh: 1.45 }) + 2; y += item(it, i, 'd', { y, size: 38, weight: 700, lh: 1.35 }) + 30; }); if (has) { const h = Math.round(Math.max(460, Math.min(860, IW * ratio))); y += 6; pic(P, y, IW, h, T.r); y += h; } }
-    if (['cards', 'steps', 'stats'].includes(lay) && has && im) { y += 16; const h = Math.round(Math.max(420, Math.min(900, IW * ratio))); pic(P, y, IW, h, T.r); y += h; }
+    // 숫자 막대: 같은 단위의 숫자를 0에서 시작하는 막대로. 높이는 값에 정확히 비례
+    else if (lay === 'bars') { const V = L.map(it => numOf(it.t)), mx = Math.max(...V.map(v => v ? v.n : 0)) || 1, gap = 28, cw = Math.min(300, (IW - gap * (L.length - 1)) / L.length), x0 = P + (IW - cw * L.length - gap * (L.length - 1)) / 2, bh = 380, base = y + 96 + bh, hot = V.findIndex(v => v && v.n === mx); let mh = 0; L.forEach((it, i) => { const h = V[i] ? Math.max(6, bh * V[i].n / mx) : 6, x = x0 + i * (cw + gap); rect(x, base - h, cw, h, i === hot ? acc : mix(bg, ink, .16), Math.min(14, T.r)); let sz = 66; while (sz > 30 && lineW([{ t: plainT(it.t) }], { weight: 900, size: sz, font: T.head }) > cw + gap - 6) sz -= 4; item(it, i, 't', { ...H(sz / (T.big || 1)), x: x - gap / 2, w: cw + gap, y: base - h - sz * 1.36, color: i === hot ? acc : ink, align: 'center', lh: 1.2 }); mh = Math.max(mh, item(it, i, 'd', { x: x - gap / 2 + 4, w: cw + gap - 8, y: base + 22, size: 26, color: sub, align: 'center', lh: 1.45 })); }); rect(P, base, IW, 2, rule); y = base + 22 + mh + 10; }
+    if (['cards', 'steps', 'stats', 'bars'].includes(lay) && has && im) { y += 16; const h = Math.round(Math.max(420, Math.min(900, IW * ratio))); pic(P, y, IW, h, T.r); y += h; }
     if (lay === 'top') {
       if (L.length && !strip) L.forEach((it, i) => { y += item(it, i, 't', { y, size: 29, weight: 700, lh: 1.5 }) + 2; y += item(it, i, 'd', { y, size: 27, color: sub, lh: 1.55 }) + 20; });
       if (has) { const full = C.gif || T.r < 10, w = full ? W : IW, h = C.gif ? Math.round(W * ratio) : Math.round(Math.max(520, Math.min(1080, w * ratio))); if (L.length) y += 14; pic(full ? 0 : P, y, w, h, full ? 0 : T.r); y += h; if (full && !strip) return done(y); }
@@ -124,22 +134,41 @@ const Layout = (() => {
     return done(y + pad - 10);
     // 섹션 끝의 넘기는 말: 가는 세로선이 다음 제목으로 시선을 내려보냄
     function done(h, b) {
-      if (s.link && !C.last) { const g = b || bg, c = lum(g) < .3 ? '#ffffff' : '#15171a', full = E.some(e => e.k === 'i' && e.y + e.h > h - 30); let yy = h + (full || b ? 34 : -34); yy += text(s.link, { y: yy, size: 34, weight: 700, color: c, align: 'center', lh: 1.4, ref: 'link' }) + 26; rect(W / 2 - 1, yy, 2, 76, mix(g, c, .5)); h = yy + 76; }
-      return { w: W, h: Math.round(h), bg: b || bg, els: E };
+      // 말의 모양에 따라 셋으로: 물음은 말풍선, 끊긴 말은 점 셋, 나머지는 가는 선
+      if (s.link && !C.last) { const g = b || bg, c = lum(g) < .3 ? '#ffffff' : '#15171a', full = E.some(e => e.k === 'i' && e.y + e.h > h - 30); let yy = h + (full || b ? 34 : -34); const o = { size: 34, weight: 700, color: c, align: 'center', lh: 1.4, ref: 'link' }, t = plainT(s.link).trim();
+        if (/[?？]$/.test(t) && lineW([{ t }], { ...o, font: BF }) < IW - 90) { const w = lineW([{ t }], { ...o, font: BF }) + 76, x = (W - w) / 2; rect(x, yy - 6, w, 78, c, 39); E.push({ k: 'p', pts: [[W / 2 - 16, yy + 68], [W / 2 + 16, yy + 68], [W / 2, yy + 92]], fill: c }); text(s.link, { ...o, y: yy + 9, color: c === '#ffffff' ? '#15171a' : '#ffffff' }); h = yy + 128; }
+        else if (/(면|데|니|고|서|만|까지|도|은|는)$|…$|\.\.\.$/.test(t)) { yy += text(s.link, { ...o, y: yy }) + 20; [0, 1, 2].forEach(k => rect(W / 2 - 4 - k * .5, yy + k * 24, 8 + k, 8 + k, mix(g, c, .35 + k * .3), 5)); h = yy + 100; }
+        else { yy += text(s.link, { ...o, y: yy }) + 26; rect(W / 2 - 1, yy, 2, 76, mix(g, c, .5)); h = yy + 76; } }
+      return { w: W, h: Math.round(h), bg: b || bg, els: E, at: C.at, im: im ? { w: im.width, h: im.height } : null };
     }
   }
 
   /* ---------- 목록 → 캔버스 ---------- */
   function round(x, e) { x.beginPath(); const r = Math.min(e.r || 0, e.w / 2, e.h / 2); if (r) x.roundRect(e.x, e.y, e.w, e.h, r); else x.rect(e.x, e.y, e.w, e.h); }
-  const crop = (im, w, h) => { const k = Math.max(w / im.width, h / im.height), sw = w / k, sh = h / k; return [(im.width - sw) / 2, (im.height - sh) * .42, sw, sh]; };
+  // at: { x, y, z } 사진에서 보여줄 곳(0~1)과 확대. 없으면 가운데보다 조금 위
+  const crop = (im, w, h, at) => { const k = Math.max(w / im.width, h / im.height) * (at ? Math.max(1, at.z || 1) : 1), sw = w / k, sh = h / k, cl = (v, m) => Math.max(0, Math.min(m, v)); return at ? [cl(at.x * im.width - sw / 2, im.width - sw), cl(at.y * im.height - sh / 2, im.height - sh), sw, sh] : [(im.width - sw) / 2, (im.height - sh) * .42, sw, sh]; };
+  // 사진에서 제품이 있는 자리 짐작: 테두리 색과 많이 다르고 색이 진한 곳. { x0, y0, x1, y1 } (0~1)
+  const seen = new WeakMap();
+  function focus(im) {
+    if (!im) return null; if (seen.has(im)) return seen.get(im); const n = 48, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, n, n); let d; try { d = x.getImageData(0, 0, n, n).data; } catch (e) { return null; }
+    const px = (i, j) => { const p = (j * n + i) * 4; return [d[p], d[p + 1], d[p + 2]]; }, B = []; for (let i = 0; i < n; i++) B.push(px(i, 0), px(0, i), px(n - 1, i)); const mean = [0, 1, 2].map(k => B.reduce((a, b) => a + b[k], 0) / B.length), V = []; let sum = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = px(i, j), sat = Math.max(...q) - Math.min(...q), df = Math.hypot(q[0] - mean[0], q[1] - mean[1], q[2] - mean[2]), e = 1 - .45 * Math.hypot((i - n / 2) / n, (j - n / 2) / n); V.push((sat * 1.5 + df * .5) * e); }
+    const top = [...V].sort((a, b) => b - a)[Math.floor(V.length * .12)], M = V.map(v => v > top * .55 ? v : 0), X = Array(n).fill(0), Y = Array(n).fill(0); M.forEach((v, k) => { X[k % n] += v; Y[k / n | 0] += v; sum += v; }); const q = (A, t) => { let a = 0; for (let i = 0; i < n; i++) { a += A[i]; if (a >= sum * t) return (i + .5) / n; } return 1; };
+    const r = sum ? { x0: q(X, .06), x1: q(X, .94), y0: q(Y, .06), y1: q(Y, .94) } : null; seen.set(im, r); return r;
+  }
+  // 같은 사진을 다시 쓸 때 n번째마다 다른 곳을 다른 크기로
+  function cut(im, n) { const f = focus(im) || { x0: .2, x1: .8, y0: .2, y1: .8 }, fw = f.x1 - f.x0, fh = f.y1 - f.y0, cx = (f.x0 + f.x1) / 2, V = [[cx, (f.y0 + f.y1) / 2, 0], [cx, f.y0 + fh * .24, .62], [cx, f.y0 + fh * .7, .58], [f.x0 + fw * .72, f.y0 + fh * .3, .44], [f.x0 + fw * .34, f.y0 + fh * .62, .46]], v = V[n ? (n - 1) % 4 + 1 : 0]; if (!v[2]) return { x: v[0], y: v[1], z: 1 }; const base = Math.min(im.width, im.height), z = base / Math.max(fw * im.width, fh * im.height) / v[2]; return { x: v[0], y: v[1], z: Math.max(1.25, Math.min(3, z, base / 420)) }; }
+  const numOf = t => { const m = plainT(t).trim().match(/^[^\d]{0,4}([\d,]+(?:\.\d+)?)\s*([^\d\s(]{1,6})/); return m ? { n: +m[1].replace(/,/g, ''), u: m[2] } : null; }, canBars = s => { const V = s.items.map(i => numOf(i.t)); return V.length > 1 && V.length < 5 && V.every(v => v && v.n > 0 && v.u === V[0].u) && Math.max(...V.map(v => v.n)) / Math.min(...V.map(v => v.n)) < 40; };
   function draw(L, C, scale, o = {}) {
-    const y0 = o.y0 || 0, y1 = o.y1 || L.h, cv = o.canvas || document.createElement('canvas'); cv.width = Math.round(L.w * scale); cv.height = Math.round((y1 - y0) * scale); const x = cv.getContext('2d'); x.scale(scale, scale); x.translate(0, -y0); x.fillStyle = L.bg; x.fillRect(0, y0, L.w, y1 - y0); x.imageSmoothingQuality = 'high';
+    const y0 = o.y0 || 0, y1 = o.y1 || L.h, cv = o.canvas || document.createElement('canvas'); cv.width = Math.round(L.w * scale); cv.height = Math.round((y1 - y0) * scale); const x = cv.getContext('2d'); x.scale(scale, scale); x.translate(0, -y0); x.fillStyle = L.bg; x.fillRect(-2, y0 - 2, L.w + 4, y1 - y0 + 6); x.imageSmoothingQuality = 'high';
     for (const e of L.els) {
       if (e.k === 'r') { x.fillStyle = e.fill; round(x, e); x.fill(); }
+      else if (e.k === 'p') { x.fillStyle = e.fill; x.beginPath(); e.pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](...p)); x.closePath(); x.fill(); }
       else if (e.k === 'g') { const g = x.createLinearGradient(0, e.y, 0, e.y + e.h); g.addColorStop(0, `rgba(10,11,13,${e.from})`); g.addColorStop(1, `rgba(10,11,13,${e.to})`); x.fillStyle = g; x.fillRect(e.x, e.y, e.w, e.h); }
       else if (e.k === 'i') {
         x.save(); round(x, e); x.clip();
-        if (C.img) x.drawImage(C.img, ...crop(C.img, e.w, e.h), e.x, e.y, e.w, e.h);
+        if (C.img) x.drawImage(C.img, ...crop(C.img, e.w, e.h, C.at), e.x, e.y, e.w, e.h);
+        else if (C.sk) { x.fillStyle = '#ffffff'; x.fillRect(e.x, e.y, e.w, e.h); x.strokeStyle = '#c9cdd2'; x.lineWidth = 3; x.setLineDash([12, 10]); x.strokeRect(e.x + 2, e.y + 2, e.w - 4, e.h - 4); x.setLineDash([]); const k = Math.min((e.w - 60) / C.sk.width, (e.h - 130) / C.sk.height), w = C.sk.width * k, h = C.sk.height * k; x.drawImage(C.sk, e.x + (e.w - w) / 2, e.y + Math.max(78, (e.h - h) / 2 + 22), w, h); x.fillStyle = '#4c535b'; x.font = `700 25px ${SANS}`; x.textAlign = 'center'; x.fillText('촬영할 장면 (찍으면 이 자리에 들어가요)', e.x + e.w / 2, e.y + 50); }
         else { x.fillStyle = '#c9cdd2'; x.fillRect(e.x, e.y, e.w, e.h); x.fillStyle = '#4c535b'; x.font = `500 26px ${SANS}`; x.textAlign = 'center'; const ls = wrap(`이미지 자리 · ${C.hint || ''}`, { size: 26, weight: 500, font: SANS }, Math.min(e.w - 60, 560)).slice(0, 5); ls.forEach((l, i) => x.fillText(l.map(r => r.t).join(''), e.x + e.w / 2, e.y + Math.min(e.h / 2, 420) + (i - ls.length / 2) * 38)); }
         x.restore();
       } else { if (o.fx && e.ref === 'headline') { if (o.fx.t !== null) TextFX.draw(x, e, o.fx.k, o.fx.t, o.fx.D); continue; } if (e.hs) TextFX.still(x, e); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = font(e); e.lines.forEach((l, i) => { const lw = lineW(l, e); x.font = font(e); let px = e.x + (e.align === 'center' ? (e.w - lw) / 2 : 0); const py = e.y + i * e.size * e.lh + e.size * (e.lh / 2 + .36); for (const r of l) { x.fillStyle = e.hs ? TextFX.tone(e, r) : r.hl ? e.hl : e.color; x.fillText(r.t, px, py); px += x.measureText(r.t).width; } }); }
@@ -152,7 +181,9 @@ const Layout = (() => {
     let y = 0, n = 0; const g = parts.map(({ L, src, name }) => {
       const b = L.els.map(e => { n++;
         if (e.k === 'r') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${Math.min(e.r || 0, e.h / 2)}" fill="${e.fill}"/>`;
+        if (e.k === 'p') return `<polygon points="${e.pts.map(p => p.join(',')).join(' ')}" fill="${e.fill}"/>`;
         if (e.k === 'g') return `<linearGradient id="g${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0b0d" stop-opacity="${e.from}"/><stop offset="1" stop-color="#0a0b0d" stop-opacity="${e.to}"/></linearGradient><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="url(#g${n})"/>`;
+        if (e.k === 'i' && src && L.im && L.at) { const [sx, sy, sw] = crop({ width: L.im.w, height: L.im.h }, e.w, e.h, L.at), k = e.w / sw; return `<clipPath id="c${n}"><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r || 0}"/></clipPath><image x="${e.x - sx * k}" y="${e.y - sy * k}" width="${L.im.w * k}" height="${L.im.h * k}" preserveAspectRatio="none" clip-path="url(#c${n})" href="${src}"/>`; }
         if (e.k === 'i') return src ? `<clipPath id="c${n}"><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r || 0}"/></clipPath><image x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#c${n})" href="${src}"/>` : `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="#c9cdd2"/>`;
         const op = /^rgba/.test(e.color) ? ` fill="#ffffff" fill-opacity="${e.color.split(',')[3].replace(')', '')}"` : ` fill="${e.color}"`;
         const fm = (/'([^']+)'/.exec(e.font) || [, 'Noto Sans KR'])[1], back = !e.hs || e.hs === 'color' ? '' : TextFX.chars(mc, e).lines.flatMap(l => { const o = []; l.C.forEach(c => { const p = o[o.length - 1]; if (c.hl) p && p.g === c.gi ? (p.b = c.x + c.w, p.g++) : o.push({ a: c.x, b: c.x + c.w, g: c.gi + 1 }); }); return o.map(q => e.hs === 'under' ? `<rect x="${q.a}" y="${l.y + e.size * .11}" width="${q.b - q.a}" height="${Math.max(4, e.size * .09)}" fill="${e.hl}"/>` : e.hs === 'mark' ? `<rect x="${q.a - e.size * .05}" y="${l.mid - e.size * .06}" width="${q.b - q.a + e.size * .1}" height="${e.size * .52}" fill="${e.hl}" fill-opacity=".38"/>` : `<rect x="${q.a - e.size * .1}" y="${l.mid - e.size * .58}" width="${q.b - q.a + e.size * .2}" height="${e.size * 1.16}" rx="${e.size * .1}" fill="${e.hl}"/>`); }).join('');
@@ -161,8 +192,8 @@ const Layout = (() => {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${y}" viewBox="0 0 ${W} ${y}"><title>${esc(title)}</title>\n${g}\n</svg>`;
   }
   // 섹션 바탕을 자동으로 번갈아
-  function toneOf(s, i, all) { if (s.tone) return s.tone; if (s.layout === 'cover' && s.visual.kind !== 'none') return 'base'; if (s.type === 'cta') return 'accent'; if (s.type === 'record' || s.type === 'empathy' && (s.layout === 'statement' || all.filter(x => x.type === 'empathy').length < 2)) return 'dark'; if (s.type === 'notice') return 'alt'; const k = all.slice(0, i).filter(x => !(x.layout === 'cover' && x.visual.kind !== 'none')).length; return k % 2 ? 'alt' : 'base'; }
-  const LAY = { cover: '사진 위 글자', top: '글자 → 사진', under: '사진 → 글자', split: '사진 옆 글자', cards: '카드', steps: '순서', stats: '큰 숫자', quotes: '후기 카드', table: '표', compare: '비교표', faq: '질문·답', statement: '한마디', notice: '안내', price: '가격 카드', record: '큰 숫자 2칸', grid: '크고 작은 카드', versus: '크기로 비교', myth: '오해 → 실제', moment: '상황 → 결과' };
+  function toneOf(s, i, all) { if (s.tone) return s.tone; if (s.layout === 'cover' && s.visual.kind !== 'none') return 'base'; if (s.layout === 'turn') return 'dark'; if (s.type === 'cta') return 'accent'; if (s.type === 'proof' && !(all[i - 1] && (all[i - 1].layout === 'turn' || all[i - 1].type === 'empathy'))) return 'dark'; if (s.type === 'record' || s.type === 'empathy' && (s.layout === 'statement' || all.filter(x => x.type === 'empathy').length < 2)) return 'dark'; if (s.type === 'notice') return 'alt'; const k = all.slice(0, i).filter(x => !(x.layout === 'cover' && x.visual.kind !== 'none')).length; return k % 2 ? 'alt' : 'base'; }
+  const LAY = { cover: '사진 위 글자', top: '글자 → 사진', under: '사진 → 글자', split: '사진 옆 글자', cards: '카드', steps: '순서', stats: '큰 숫자', quotes: '후기 카드', table: '표', compare: '비교표', faq: '질문·답', statement: '한마디', notice: '안내', price: '가격 카드', record: '큰 숫자 2칸', grid: '크고 작은 카드', versus: '크기로 비교', myth: '오해 → 실제', moment: '상황 → 결과', turn: '크게 한마디', bars: '숫자 막대' };
   const TONE = { '': '자동', base: '기본', alt: '연한 면', dark: '어두운 면', accent: '브랜드색' };
   // 글꼴이 다 온 뒤에 그려야 줄바꿈이 맞음
   async function fonts(text, theme, extra = []) { const T = THEMES[theme]; await TextFX.need(extra); await Promise.all([[300, SANS], [400, SANS], [500, SANS], [700, SANS], [900, SANS], [T.hw, T.head], ...extra.filter(k => TextFX.FONTS[k]).map(k => [TextFX.weight(k, T.hw), TextFX.fam(k)])].map(([w, f]) => document.fonts.load(`${w} 30px ${f}`, text || '가').catch(() => {}))); }
@@ -172,15 +203,15 @@ const Layout = (() => {
   function mover(L, C, scale, b) { const base = draw(L, C, scale, { y0: b.y0, y1: b.y1, fx: { t: null } }), cv = document.createElement('canvas'); cv.width = base.width; cv.height = base.height; const x = cv.getContext('2d', { willReadFrequently: true }); return { cv, x, frame(k, t, D) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(base, 0, 0); x.setTransform(scale, 0, 0, scale, 0, 0); x.translate(0, -b.y0); TextFX.draw(x, b.e, k, t, D); } }; }
   /* ---------- 썸네일·광고 이미지 ----------  t: { small, big } · 글자가 없으면 사진만 */
   function thumb(t, img, o) {   // o: { w, h, accent, side: 'left'|'bottom' }
-    const cv = document.createElement('canvas'), w = cv.width = o.w, h = cv.height = o.h, x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#1b1d21'; x.fillRect(0, 0, w, h); const big = plainT(t.big), small = plainT(t.small), left = o.side === 'left'; if (!big && !small) { if (img) x.drawImage(img, ...crop(img, w, h), 0, 0, w, h); return cv; }
+    const cv = document.createElement('canvas'), w = cv.width = o.w, h = cv.height = o.h, x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#1b1d21'; x.fillRect(0, 0, w, h); const big = plainT(t.big), small = plainT(t.small), left = o.side === 'left'; if (!big && !small) { if (img) x.drawImage(img, ...crop(img, w, h, cut(img, 0)), 0, 0, w, h); return cv; }
     // 가로형은 사진을 오른쪽에 두어 글자가 제품을 덮지 않게
-    const ix = left ? Math.round(w * .44) : 0; if (img) x.drawImage(img, ...crop(img, w - ix, h), ix, 0, w - ix, h);
+    const ix = left ? Math.round(w * .44) : 0; if (img) { const c0 = cut(img, 0); if (!left) c0.y += .1; x.drawImage(img, ...crop(img, w - ix, h, c0), ix, 0, w - ix, h); }
     const pad = Math.round(Math.min(w, h) * .075), bw = left ? w * .53 - pad : w - pad * 2;
     const g = left ? x.createLinearGradient(ix, 0, w * .66, 0) : x.createLinearGradient(0, h, 0, h * .34), rgbv = left ? '27,29,33' : '8,9,11'; g.addColorStop(0, `rgba(${rgbv},${left ? 1 : .88})`); g.addColorStop(left ? .4 : .55, `rgba(${rgbv},${left ? .55 : .68})`); g.addColorStop(1, `rgba(${rgbv},0)`); x.fillStyle = g; x.fillRect(ix, 0, w - ix, h);
-    const fit = (txt, size, weight, max) => { if (max > 1) { const one = fit(txt, size, weight, 1); if (one.f.size >= size * .66) return one; } for (let z = size; ; z -= 2) { const f = { size: z, weight, font: SANS, tight: true }, L = wrap(txt, f, bw); if (L.length <= max && L.every(l => lineW(l, f) <= bw + 1) || z < 22) return { f, L }; } };
-    const B = big && fit(big, Math.round(Math.min(w, h) * .15), 900, 2), s1 = small && fit(small, Math.round(Math.min(w, h) * .068), 500, 2), bh = B ? B.L.length * B.f.size * 1.18 : 0, sh = s1 ? s1.L.length * s1.f.size * 1.4 : 0, gap = B && s1 ? h * .02 : 0; let y = left ? (h - bh - sh - gap) / 2 : h - pad - bh - sh - gap;
-    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; [[s1, 1.4, '#ffffff'], [B, 1.18, legible(o.accent, '#1b1d21', 6)]].forEach(([q, lh, c], i) => { if (!q) return; x.font = font(q.f); x.fillStyle = i ? (lum(c) > .2 ? c : '#ffffff') : c; q.L.forEach(l => { x.fillText(l.map(r => r.t).join(''), pad, y + q.f.size * (lh * .5 + .36)); y += q.f.size * lh; }); y += i ? 0 : gap; });
+    const fit = (txt, size, weight, max, ff = SANS) => { if (max > 1) { const one = fit(txt, size, weight, 1, ff); if (one.f.size >= size * .66) return one; } for (let z = size; ; z -= 2) { const f = { size: z, weight, font: ff, tight: true }, L = wrap(txt, f, bw); if (L.length <= max && L.every(l => lineW(l, f) <= bw + 1) || z < 22) return { f, L }; } };
+    const BF = o.font || SANS, B = big && fit(big, Math.round(Math.min(w, h) * .15), o.weight || 900, 2, BF), s1 = small && fit(small, Math.round(Math.min(w, h) * .068), 500, 2), bh = B ? B.L.length * B.f.size * 1.34 : 0, sh = s1 ? s1.L.length * s1.f.size * 1.4 : 0, gap = B && s1 ? h * .02 : 0; let y = left ? (h - bh - sh - gap) / 2 : h - pad - bh - sh - gap;
+    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; [[s1, 1.4, '#ffffff'], [B, 1.34, '#ffffff']].forEach(([q, lh, c], i) => { if (!q) return; x.font = font(q.f); q.L.forEach(l => { if (i) { const t = l.map(r => r.t).join(''), pw = x.measureText(t).width, bx = legible(o.accent, '#ffffff', 4.2), z = q.f.size; x.fillStyle = bx; x.beginPath(); x.roundRect(pad - z * .12, y + z * .05, pw + z * .24, z * 1.24, z * .1); x.fill(); } x.fillStyle = c; x.fillText(l.map(r => r.t).join(''), pad, y + q.f.size * (lh * .5 + .36)); y += q.f.size * lh; }); y += i ? 0 : gap; });
     return cv;
   }
-  return { band, mover, marks, purple, thumb, W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
+  return { focus, cut, crop, canBars, band, mover, marks, purple, thumb, W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
 })();
