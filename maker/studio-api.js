@@ -37,7 +37,7 @@ const StudioAPI = (() => {
       if (r.ok && /json/.test(r.headers.get('content-type') || '')) {
         const j = await r.json();
         // auth 정보가 없는 서버 = 비밀번호 보호가 없는 옛 버전 → 쓰지 않음
-        server = j.auth ? { available: true, version: j.version, gemini: !!j.gemini, auth: j.auth, usage: j.usage || null, video2: j.video2 || NO_SERVER.video2 } : { ...NO_SERVER, old: true };
+        server = j.auth ? { available: true, version: j.version, gemini: !!j.gemini, auth: j.auth, usage: j.usage || null, video2: j.video2 || NO_SERVER.video2, share: j.share || null } : { ...NO_SERVER, old: true };
       }
     } catch (e) { /* 서버 없음 */ }
     changed(); return server;
