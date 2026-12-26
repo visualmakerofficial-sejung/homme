@@ -92,9 +92,9 @@ const StudioAPI = (() => {
     return await dialog(`<h3>새 배경 ${n}장을 만들까요?</h3><table><tr><td>${esc(Higgs.NAME)} · 2K<br><span style="color:#8a7b74">${one}크레딧 × ${n}</span></td><td>${+(one * n).toFixed(2)}크레딧</td></tr></table><p>힉스필드 월 구독 크레딧에서 빠져요. 제품 사진은 밖으로 보내지 않고, 만든 배경에 여기서 합성해요.</p><div class="b"><button type="button" data-no autofocus>취소</button><button type="button" class="ok">${+(one * n).toFixed(2)}크레딧으로 만들기</button></div>`, (d, end) => { d.querySelector('.ok').onclick = () => end(true); }) ? one : null;
   }
   let loginOpen = null;
-  function login() {
+  function login(say) {   // say: 화면마다 다른 안내 문장 (없으면 기본)
     if (loginOpen) return loginOpen;
-    return (loginOpen = dialog(`<h3>비밀번호</h3><p>이 서버의 Gemini 키를 쓰려면 비밀번호가 필요해요.</p><form><input type="password" autocomplete="current-password" aria-label="비밀번호"><p class="e" role="alert"></p><div class="b"><button type="button" data-no>취소</button><button class="ok">들어가기</button></div></form>`, (d, end) => {
+    return (loginOpen = dialog(`<h3>비밀번호</h3><p>${esc(say || '이 서버의 Gemini 키를 쓰려면 비밀번호가 필요해요.')}</p><form><input type="password" autocomplete="current-password" aria-label="비밀번호"><p class="e" role="alert"></p><div class="b"><button type="button" data-no>취소</button><button class="ok">들어가기</button></div></form>`, (d, end) => {
       const i = d.querySelector('input'), e = d.querySelector('.e'); i.focus();
       d.querySelector('form').onsubmit = async ev => { ev.preventDefault(); e.textContent = ''; try { await postJson('/api/login', { password: i.value }); end(true); } catch (x) { e.textContent = x.message; i.select(); } };
     }).finally(() => { loginOpen = null; }).then(async ok => { if (ok) await init(); return !!ok; }));
