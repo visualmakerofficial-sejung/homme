@@ -127,6 +127,7 @@
     const z = T[T.length - 1]; if (z && z.type !== 'cta' && T.some(s => s.type === 'cta')) add(T.length, 'mid', '마지막 단락이 마무리(CTA)가 아니에요', '마무리 단락을 맨 아래로 옮기세요');
     const bad = (p, d, w) => { if (S(p) && S(d)) { if (!amount(p) || !amount(d)) add(0, 'mid', `${w}을 숫자로 읽지 못해서 할인율을 계산하지 않았어요`, '39000이나 39,000원처럼 숫자로 적으세요'); else if (amount(d) >= amount(p)) add(0, 'high', `${w}이 맞지 않아요: 할인된 값이 원래 값보다 작아야 해요`, '1단계의 두 가격을 확인하세요'); } };
     if (mode === 'shop' && !na(b, 'disc')) bad(b.sale, b.disc, '판매가와 할인가'); if (mode === 'wadiz' && !na(b, 'eb') && !(rw && L(rw.list).length)) bad(b.eb_list, b.eb_price, '정상가와 얼리버드 가격');
+    S(b.ban).split(/[,\n]/).map(x => S(x).replace(/^["“'‘]|["”'’]$/g, '')).filter(x => x.length > 1 && x.length < 30).forEach(w => T.forEach((s, i) => { if (txt(s).replace(/\s/g, '').includes(w.replace(/\s/g, ''))) add(i + 1, 'high', `고객이 쓰지 말라고 한 말이 있어요: "${w}"`, '다른 말로 바꾸거나 지우세요'); }));
     if (na(b, 'cert') && mode === 'shop') add(0, 'mid', '근거·인증 단락을 뺐어요', '전기·어린이·생활용품은 법으로 정한 인증이 필요할 수 있어요. 해당하는지 확인하세요'); if (L(b.certs).some(c => ARR(c) && !S(c.link))) add(0, 'low', '인증 자료 링크가 없는 항목이 있어요', '손님이 확인할 수 있는 주소가 있으면 넣으세요');
   }
   /* ---------- 다른 곳에서 읽는 글로 ---------- */

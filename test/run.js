@@ -178,5 +178,15 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
   });
   for (const m of ['402', 'nsfw']) await boot({ ...X, MOCK_HF: m }, async c => { await c('POST', '/api/login', { password: E.APP_PASSWORD }); const r = await run(c, vid('kling_hf', '720p', 3)); ok(`힉스필드 ${m === '402' ? '잔액 부족' : '안전 필터'} → 이유 표시 + 사용액 되돌림`, r.status === 'error' && (await c('GET', '/api/config')).j.usage.spent === 0, r); });
   await boot(E, async c => { let all = true; for (const p of ['/server.js', '/.env', '/.git/config', '/render.yaml', '/test/mock.js', '/package.json']) { const s = (await c('GET', p)).s; all = all && s === 403; } ok('서버 코드·설정 파일은 403', all); ok('화면 파일은 열림', (await c('GET', '/nukki.html')).s === 200 && (await c('GET', '/pricing.js')).s === 200); });
+  { // 인터뷰지 → 1차 → 2차 (가상 제품)
+    const I = require('../interview.js'), P = require('../planner.js'), rd = t => { const b = {}; I.apply(b, I.read(t).got); return b; }, same = (a, b) => Object.keys(I.A).every(k => I.show(a, k) === I.show(b, k));
+    ok('인터뷰지: 빈 양식은 답변 0개', !I.read(I.toText()).got.length); const b = rd(I.sample()); ok('인터뷰지: 채운 양식을 다시 읽어도 같음', same(b, rd(I.toText({ b }))) && same(b, rd(I.docxText(I.docx({ b }).find(x => x.name === 'word/document.xml').text))) && !I.read(I.sample()).un.length);
+    ok('인터뷰지: 모름은 부족, 없음은 해당 없음', (() => { const q = rd('판매가: 모름\n인증: 없음\n구성품: 미정'); return I.missing(q, 'shop').some(m => m.k === 'sale') && !I.missing(q, 'shop').some(m => m.k === 'certs') && I.missing(q, 'shop').some(m => m.k === 'parts'); })());
+    const o = I.read('1. 제품명이 무엇인가요?\n둥근 컵\n2. 주요 고객은 누구인가요?\n학생\nQ3. 경쟁사 대비 차별점은?\nA. 손잡이가 넓다\n할인가: 3만2천원\n대표님 취미는?\n등산'); ok('인터뷰지: 다른 양식', ['name', 'target', 'diff', 'disc'].every(k => o.got.some(g => g.k === k)) && o.un.some(t => t.includes('등산')) && I.won('3만2천원') === '32,000원');
+    for (const m of ['shop', 'wadiz']) { const e = { name: '둥근 컵' }, p = P.first(e, m, { list: [] }), t = JSON.stringify(p.sections); ok(`1차 기획 ${m}: 이름만 있으면 숫자·후기를 안 지음`, /자료 필요/.test(t) && !/\d+\s*(?:원|%|만|명|년)/.test(JSON.stringify(p.sections.map(s => [s.headline, s.body, s.items])))); }
+    { const w = rd('제품명: 둥근 컵'), q = P.first(w, 'wadiz', { list: [] }); I.put(w, 'certs', 'KC 안전확인 / AB12345-1 / 시험원'); P.next(q, w, { list: [] }); const f = q.sections.filter(s => s.type === 'proof'); ok('2차: 와디즈도 인증을 받으면 근거 단락이 생김', f.length === 1 && JSON.stringify(f).includes('AB12345-1')); }
+    const p = P.first(b, 'shop', { list: [] }); p.sections[1].headline = '고친 제목'; p.sections = p.sections.filter(s => s.pk !== 'scene'); const c = JSON.parse(JSON.stringify(b)); I.put(c, 'pain', '새 불편'); I.put(c, 'sale', '41000원'); I.put(c, 'as_time', '1년'); P.next(p, c, { list: [] }); const d = P.diff(p.vers[0], p.vers[1]);
+    ok('2차: 고친 제목 유지, 뺀 단락은 안 돌아옴', p.rev === 2 && p.sections[1].headline === '고친 제목' && !p.sections.some(s => s.pk === 'scene') && p.vers[1].keep.length === 1); ok('2차: 바뀐 단락과 새 정보 표시', d.some(x => x.f.some(f => /41,000원/.test(f.b))) && P.info(p.vers[0], p.vers[1]).length === 3);
+  }
   console.log(bad ? `\n${bad}개 실패` : '\n전부 통과'); process.exit(bad ? 1 : 0);
 })();
