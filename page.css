@@ -14,6 +14,8 @@ button { cursor: pointer; } button:disabled { cursor: not-allowed; opacity: .5; 
 .link { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .steps { display: flex; background: var(--paper); border-bottom: 1px solid var(--line); overflow-x: auto; position: sticky; top: 0; z-index: 20; padding: 0 16px; }
 .steps button { border: 0; background: none; padding: 13px 14px 11px; font-weight: 500; font-size: 14px; color: var(--sub); white-space: nowrap; border-bottom: 3px solid transparent; }
+@media (max-width: 620px) { .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 4px; overflow: visible; } .steps button { padding: 8px 1px 7px; font-size: clamp(11px, 3.3vw, 13px); line-height: 1.25; letter-spacing: -.04em; min-height: 46px; } .steps button i { display: block; margin: 0 0 1px; font-size: 12px; } }
+@media (max-width: 345px) { .steps button { font-size: 10px; letter-spacing: -.07em; } }
 .steps button[aria-current] { color: var(--ink); font-weight: 700; border-color: var(--accent); } .steps button i { font-style: normal; font-variant-numeric: tabular-nums; margin-right: 5px; color: var(--accent); }
 .conn { max-width: 1120px; margin: 14px auto 0; padding: 0 20px; font-size: 13px; color: var(--sub); } .conn b { color: var(--ink); } .conn.lock b { color: var(--warn); }
 main { max-width: 1120px; margin: 0 auto; padding: 18px 20px 90px; }

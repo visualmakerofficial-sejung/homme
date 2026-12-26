@@ -116,7 +116,9 @@ const TextFX = (() => {
   };
   // 첫 안은 제품 무드에 맞는 것, 나머지 둘은 일부러 다른 결. skip: 이미 본 것
   const FAR = { shout: ['essay', 'talk'], proof: ['plain', 'shout'], essay: ['shout', 'plain'], talk: ['shout', 'essay'], night: ['proof', 'essay'], plain: ['shout', 'essay'], jolly: ['plain', 'essay'] };
-  function pick(theme, skip = []) { const K = Object.keys(LOOKS), first = K.find(k => LOOKS[k].theme === theme) || 'plain', L = [first, ...FAR[first], ...K].filter((k, i, a) => a.indexOf(k) === i), left = L.filter(k => !skip.includes(k)); return [...left, ...L.filter(k => skip.includes(k))].slice(0, 3); }
-  return { HOLD, FONTS, MARKS, ANIMS, LOOKS, fam, weight, need, draw, still, tone, onText, chars, secs, at, frames, pick };
+  // num: 확인된 수치가 있는지. 없으면 '숫자로 증명'은 권하지 않음
+  const able = num => Object.keys(LOOKS).filter(k => num || k !== 'proof');
+  function pick(theme, skip = [], num = true) { const K = able(num), first = K.find(k => LOOKS[k].theme === theme) || 'plain', L = [first, ...FAR[first], ...K].filter((k, i, a) => a.indexOf(k) === i && K.includes(k)), left = L.filter(k => !skip.includes(k)); return [...left, ...L.filter(k => skip.includes(k))].slice(0, 3); }
+  return { HOLD, FONTS, MARKS, ANIMS, LOOKS, fam, weight, need, draw, still, tone, onText, chars, secs, at, frames, pick, able };
 })();
 if (typeof module !== 'undefined') module.exports = TextFX;
