@@ -6,28 +6,28 @@
 (function (root, make) { const node = typeof module === 'object' && module.exports, m = make(node ? require('./arcs.js') : root.Arcs); if (node) module.exports = m; else root.Wadiz = m; })(typeof self !== 'undefined' ? self : this, Arcs => {
   // band: 와디즈가 안내한 리워드 가격대(저가·주력·고가, 만원) · max: 처음 제안할 가장 큰 할인율
   const CATS = {
-    home: { ko: '홈리빙·주방', re: /팬|냄비|주방|이불|침구|베개|매트리스|수납|컵|텀블러|식기|도마|칼|가위|샤워|수건|조명|청소|욕실|커튼|의자|가구/, basis: '팬·이불·가위칼·샤워필터·가습기 5개를 봤어요',
+    home: { ko: '홈리빙·주방', re: /팬|냄비|주방|이불|침구|베개|매트리스|수납|컵|텀블러|식기|도마|칼|가위|샤워|수건|조명|청소|욕실|커튼|의자|가구|우산|양산|책상|테이블|선반|행거|옷걸이|빨래|세탁|세제|걸레|행주|쓰레기|도어|방석|러그|카펫|토퍼|담요|블랭킷|타월|칫솔|비누|디퓨저|캔들|화분|액자|벽\s*시계|탁상\s*시계|책장|프라이|그릇|접시|커트러리|수저|젓가락|머그|잔\b|보온병|물병|도시락|밀폐|주전자|드리퍼|그라인더|에어프라이|정리함|바구니|생활용품|반려|강아지|고양이|펫|차량|자동차/, basis: '팬·이불·가위칼·샤워필터·가습기 5개를 봤어요',
       flow: ['hero', 'empathy', 'demo', 'compare', 'solution', 'lineup', 'point', 'point', 'point', 'proof', 'usecase', 'reward', 'choose', 'care', 'spec'], cut: ['solution', 'point', 'care', 'choose'],
       open: '써 본 사람이 늘 아쉬워하던 한 가지를 콕 집고, 바로 실험이나 시연으로 넘어간다', gifs: ['험하게 다루는 실험(붓기·긁기·누르기)', '촉감·성능을 익숙한 것에 빗댄 비유 컷', '손이 나오는 사용 순서'], proof: '눈으로 보이는 실험과 소재 이름, 크기별 실측', shots: '구조 단면, 소재 확대, 크기·색 나란히, 실제 집에 놓인 모습', theme: 'impact', reward: { pat: 'set', max: 50, band: [3, 7, 11], names: ['자취 시작 구성', '우리 집 구성', '우리 집·부모님 댁 구성'], why: '큰 구성일수록 할인율을 높이고 목록 맨 위에 둬요' } },
-    tech: { ko: '테크·가전', re: /PC|노트북|태블릿|모니터|키보드|마우스|이어폰|스피커|카메라|충전|가전|청소기|로봇|드론|프로젝터|스마트|워치|전동|마사지기|가습|공기|선풍기/i, basis: '테크·가전 6개, 건강기기 2개를 봤어요',
+    tech: { ko: '테크·가전', re: /PC|노트북|태블릿|모니터|키보드|마우스|이어폰|스피커|카메라|충전|가전|청소기|로봇|드론|프로젝터|스마트|워치|전동|마사지기|가습|공기|선풍기|케이블|거치대|보조배터리|배터리|허브|마이크|헤드폰|헤드셋|이어버드|게이밍|프린터|3D|번역기|리모컨|센서|블루투스|USB|와이파이|공유기|에어컨|제습|냉풍|히터|온풍|안마|면도기|커피\s*머신|에스프레소\s*머신|믹서기|블렌더|전기|스캐너|HUD|블랙박스|태양광|SSD|외장/i, basis: '테크·가전 6개, 건강기기 2개를 봤어요',
       flow: ['hero', 'moment', 'moment', 'solution', 'demo', 'points', 'point', 'point', 'point', 'compare', 'proof', 'usecase', 'reward', 'choose', 'spec', 'package'], cut: ['moment', 'point', 'choose', 'package'],
       open: '기능 이름을 먼저 말하지 않는다. "이럴 때 이렇게 된다"는 생활 장면을 두세 개 보여준 뒤 기능 이름을 밝힌다', gifs: ['버튼 한 번에 결과가 나오는 순간', '화면이 실제로 움직이는 모습', '크기를 익숙한 물건과 나란히'], proof: '측정값과 측정 조건, 치수·무게, 포트 위치 표시', shots: '어두운 배경의 제품 단독 컷, 단자·버튼 확대, 책상 위 전체 모습, 크기 비교', theme: 'duo', reward: { pat: 'early', max: 28, band: [7, 10, 12], names: [], why: '비싼 단품은 종류를 줄이고 수량과 발송 순서로 나눠요' } },
     beauty: { ko: '뷰티', re: /(?<!생|버터|아이스|휘핑)크림(?!빵|치즈|파스타|\s*떡)|세럼|앰플|에센스|화장|로션|토너|향수|립스틱|립밤|틴트|쿠션\s*팩트|파운데|샴푸|트리트먼트|두피|스킨|마스크\s*팩|시트\s*팩|모델링\s*팩|미용|뷰티|괄사|피부|선케어|자외선|셀룰|이너뷰티|다이어트|콜라겐|푸룬|고데기|고주파|LED\s*마스크|EMS|패치/i, basis: '뷰티 프로젝트 22개를 봤어요',
       flow: ['hero', 'empathy', 'proof', 'myth', 'guide', 'point', 'point', 'demo', 'howto', 'reward', 'choose', 'review', 'spec'], cut: ['guide', 'point', 'choose', 'review'],
       open: '고민을 부위나 상황 이름으로 부른다. 효과 주장보다 측정 자료와 조건을 먼저 보여준다', gifs: ['바르고 흡수되는 손등 클로즈업', '기기를 대고 움직이는 순서', '제형이 늘어나는 모습'], proof: '시험 기관·대상·기간·조건을 함께 적은 수치', shots: '제형 확대, 사용 순서, 단독 컷, 구성품 정렬', theme: 'warm', reward: { pat: 'bundle', max: 45, band: [3, 9, 17], names: ['한 달 써보기', '두 달 구성', '넉 달 구성', '둘이 함께 구성'], why: '고민이나 쓰는 기간을 이름으로 붙인 묶음이 고르기 쉬워요' } },
-    food: { ko: '푸드', re: /사탕|초콜|과자|쿠키|떡|빵|견과|간식|커피|음료|주스|소스|꿀|식품|밀키트|김치|오일|고기|과일|농장|쌀|차\b|술|와인/, basis: '올리브오일 1개를 봤어요',
+    food: { ko: '푸드', re: /사탕|초콜|과자|쿠키|떡|빵|견과|간식|커피|음료|주스|소스|꿀|식품|밀키트|김치|오일|고기|과일|농장|쌀|차\b|술|와인|맥주|막걸리|위스키|전통주|젤리|잼|버터|치즈|요거트|라면|국수|파스타|만두|떡볶이|찌개|국밥|반찬|젓갈|김\b|굴비|전복|새우|한우|삼겹|닭가슴|시리얼|그래놀라|원두|드립백|콤부차|프로틴|단백질|홍삼|배즙|사과|귤|딸기|고구마|감자|디저트|케이크|아이스크림|빙수/, basis: '올리브오일 1개를 봤어요',
       flow: ['hero', 'detail', 'myth', 'point', 'proof', 'point', 'guide', 'usecase', 'usecase', 'howto', 'reward', 'choose', 'spec'], cut: ['point', 'usecase', 'howto', 'choose'],
       open: '원산지나 만드는 장면으로 시작한다. 맛은 혀·코·목에서 느껴지는 순서대로 쓴다', gifs: ['따르기·자르기·녹기처럼 식감이 보이는 순간', '원료를 거두거나 만드는 현장', '음식에 올려 먹는 여러 가지 방법'], proof: '원산지·원재료·제조일·보관 온도, 가진 시험 수치', shots: '원료와 산지, 단면·질감 확대, 음식과 함께, 선물 포장', theme: 'warm', reward: { pat: 'bundle', max: 50, band: [3, 9, 17], names: ['처음 맛보기', '매일 먹는 구성', '쟁여두기 구성', '나눠 먹는 대용량'], why: '먹는 기간을 알려주고 양이 늘수록 할인율을 올려요' } },
-    fashion: { ko: '패션·잡화', re: /코트|자켓|재킷|셔츠|바지|원피스|니트|가방|지갑|신발|구두|운동화|모자|양말|속옷|주얼리|반지|목걸이|안경|시계|의류|옷/, basis: '코트·다운·패딩·안경 4개를 봤어요',
+    fashion: { ko: '패션·잡화', re: /코트|자켓|재킷|점퍼|패딩|다운|바람막이|셔츠|티셔츠|맨투맨|후드|바지|팬츠|데님|청바지|레깅스|슬랙스|스커트|치마|원피스|니트|가디건|조끼|파자마|잠옷|한복|정장|수트|가방|백팩|배낭|에코백|토트|크로스백|숄더백|메신저백|파우치|캐리어|지갑|카드\s*케이스|(?<!러닝\s*)벨트|신발|구두|로퍼|부츠|샌들|슬리퍼|스니커즈|운동화|장갑|머플러|스카프|목도리|넥타이|선글라스|귀걸이|팔찌|브로치|모자|양말|속옷|주얼리|반지|목걸이|안경|(?<!벽\s*|탁상\s*)시계|의류|옷/, basis: '코트·다운·패딩·안경 4개를 봤어요',
       flow: ['hero', 'making', 'detail', 'myth', 'compare', 'demo', 'detail', 'usecase', 'lineup', 'choose', 'reward', 'care', 'spec'], cut: ['detail', 'compare', 'care', 'lineup'],
       open: '만든 사람 이야기로 시작한다. 가격은 소재와 손이 간 과정을 다 보여준 뒤에 꺼낸다', gifs: ['걸을 때 움직이는 모습', '안감·주머니·지퍼를 여닫는 손', '구김이나 털 빠짐 관리 시연'], proof: '소재 이름과 뜻, 공정 횟수·시간, 실제 착용자의 키·몸무게·사이즈', shots: '전신 착용 앞·옆·뒤, 봉제 확대, 색상 나란히, 작업실', theme: 'clean', reward: { pat: 'choice', max: 42, band: [5, 12, 15], names: ['하나 더 구성'], why: '색·길이마다 리워드를 나누고 수량을 적게 잡아요' } },
-    kids: { ko: '키즈·디자인·문구', re: /스티커|문구|다이어리|굿즈|키링|캐릭터|유아|아기|어린이|장난감|키즈|노트|펜|이름표/, basis: '이름 스티커 2개, 캐릭터 문구 1개를 봤어요',
+    kids: { ko: '키즈·디자인·문구', re: /스티커|문구|다이어리|굿즈|키링|캐릭터|유아|아기|어린이|장난감|키즈|노트(?!북)|펜(?!던트|션)|이름표|연필|만년필|볼펜|필통|퍼즐|인형|피규어|엽서|달력|캘린더|플래너|보드게임|블록|젖병|기저귀|유모차|턱받이|메모지|마스킹\s*테이프|일러스트|포스터/, basis: '이름 스티커 2개, 캐릭터 문구 1개를 봤어요',
       flow: ['hero', 'empathy', 'empathy', 'empathy', 'solution', 'demo', 'point', 'point', 'usecase', 'lineup', 'reward', 'choose', 'spec'], cut: ['empathy', 'point', 'choose'],
       open: '짜증 나는 순간 세 개를 속마음 한마디와 함께 연달아 보여주고, 끊어주는 제품으로 등장시킨다', gifs: ['불편한 순간을 손으로 재연', '붙이고·떼고·씻는 시연', '여러 물건에 써 보는 모습'], proof: '물·마찰·반복 시연, 크기와 매수', shots: '단색 배경에 손과 제품만, 디자인 전 종류, 아이 물건에 쓴 모습', theme: 'soft', reward: { pat: 'choice', max: 37, band: [2, 3, 7], names: ['세 가지 골라 담기'], why: '디자인마다 같은 값의 리워드로 나눠서 고르는 재미를 줘요' } },
-    book: { ko: '도서·전집', re: /책|도서|전집|만화|소설|아트북|잡지|그림책|교재/, basis: '전집 1개(리워드만), 아트북 1개를 봤어요',
+    book: { ko: '도서·전집', re: /(?<!산)책(?!상|장|가방)|도서|전집|만화|소설|아트북|잡지|그림책|교재/, basis: '전집 1개(리워드만), 아트북 1개를 봤어요',
       flow: ['hero', 'making', 'points', 'detail', 'usecase', 'package', 'lineup', 'reward', 'choose', 'spec'], cut: ['lineup', 'choose', 'detail'],
       open: '왜 지금 다시, 또는 처음 나오는지로 시작한다. 한정 수량과 여기서만 받는 구성을 앞에 둔다', gifs: ['책장을 넘기는 손', '상자를 열어 꺼내는 순간'], proof: '저자 이력, 분량·판형·종이, 추천인의 실명', shots: '표지, 펼친 면, 책장에 꽂힌 모습, 부록', theme: 'warm', reward: { pat: 'early', max: 10, band: [2, 8, 15], names: [], why: '도서는 할인 폭이 작아서 한정 부록 유무로 나눠요' } },
-    sports: { ko: '스포츠·아웃도어', re: /운동|러닝|골프|등산|캠핑|텐트|자전거|요가|헬스|낚시|수영|아웃도어|보호대/, basis: '5,000%를 넘긴 프로젝트가 없어서 와디즈 안내 자료와 다른 카테고리를 참고했어요',
+    sports: { ko: '스포츠·아웃도어', re: /운동(?!화)|러닝(?!셔츠)|골프|등산|캠핑|텐트|자전거|요가|헬스|낚시|수영|아웃도어|보호대|등산화|스틱\b|침낭|타프|랜턴|버너|덤벨|폼롤러|테니스|배드민턴|축구|농구|야구|볼링|스키|스노보드|서핑|다이빙|필라테스|클라이밍|헬멧|고글|트레킹|백패킹/, basis: '5,000%를 넘긴 프로젝트가 없어서 와디즈 안내 자료와 다른 카테고리를 참고했어요',
       flow: ['hero', 'moment', 'demo', 'compare', 'point', 'point', 'proof', 'usecase', 'howto', 'lineup', 'reward', 'choose', 'spec'], cut: ['point', 'howto', 'lineup', 'choose'],
       open: '실제로 쓰는 현장의 가장 힘든 순간에서 시작한다', gifs: ['펴고 접는 데 걸리는 실제 시간', '흔들고 잡아당기는 버티기 시연', '몸에 맞게 조절하는 손'], proof: '무게·접은 크기·하중과 시험 조건', shots: '현장 전체 모습, 결합부 확대, 접은 크기 비교, 착용', theme: 'impact', reward: { pat: 'set', max: 42, band: [4, 10, 12], names: ['혼자 쓰는 구성', '둘이 쓰는 구성', '가족 구성'], why: '인원수로 나누면 고르기 쉬워요' } },
     etc: { ko: '그 밖의 제품', re: /$^/, basis: '와디즈 안내 자료 기준이에요',
@@ -35,7 +35,8 @@
       open: '고객이 겪는 장면 하나로 시작해 결과를 먼저 보여준다', gifs: ['쓰기 전과 쓴 뒤', '손이 나오는 사용 순서'], proof: '시연과 측정값', shots: '전체, 확대, 사용 장면, 구성품', theme: 'clean', reward: { pat: 'set', max: 42, band: [3, 8, 15], names: ['혼자 쓰는 구성', '둘이 쓰는 구성', '가족 구성'], why: '묶음이 커질수록 할인율을 조금씩 올려요' } },
   };
   const ORDER = ['beauty', 'kids', 'book', 'sports', 'tech', 'fashion', 'home', 'food'];
-  const guess = t => ORDER.find(k => CATS[k].re.test(t || '')) || 'etc';
+  // 제품 종류 말은 보통 맨 끝에 온다 ("자전거 백팩" = 가방). 끝에서 가장 가까운 낱말의 카테고리를 고르고, 같으면 ORDER 순서
+  const guess = t => { let best = 'etc', at = -1; for (const k of ORDER) { const g = new RegExp(CATS[k].re.source, CATS[k].re.flags.replace('g', '') + 'g'); let m, e = -1; while ((m = g.exec(t || ''))) { e = Math.max(e, m.index + m[0].length); if (!m[0]) g.lastIndex++; } if (e > at) { at = e; best = k; } } return best; };
 
   /* ---------- 뷰티 세부 ----------  law: cos 화장품 / dev 기기 / food 먹는 것 */
   const SUBS = {
@@ -152,7 +153,8 @@
   // 같이 팔 것: "리필 패드 9000/2000, 파우치 12,000/3,500"
   const adds = i => String(i.adds || '').split(/[,\n](?!\d{3})/).map(s => s.trim().match(/^(.*?)\s+(\d[\d,]{2,})원?(?:\s*\/\s*(\d[\d,]*)원?)?$/)).filter(Boolean).slice(0, 5).map(m => ({ t: m[1], p: num(m[2]), c: num(m[3]) }));
   function design(i, cat) {   // i: { price, cost, ship, fee, qty, max, keep, opts, pat }
-    const C = get(cat), R = C.reward, pat = PATS[i.pat] ? i.pat : R.pat, P = num(i.price), max = Math.min(80, num(i.max) || R.max), Q = num(i.qty) || 300, keep = (i.keep === '' || i.keep == null ? 20 : num(i.keep)) / 100, out = [],
+    const C = get(cat), R = C.reward, used = /^(beauty|food)/.test(String(cat || '')), auto = R.pat === 'choice' && !String(i.opts || '').trim() ? 'early' : /^(set|bundle)$/.test(R.pat) && !used && num(i.price) >= 80000 ? 'early' : R.pat,   // 고를 옵션이 없거나, 여러 개 살 일이 드문 비싼 물건은 단품 위주로
+      pat = PATS[i.pat] ? i.pat : auto, P = num(i.price), max = Math.min(80, num(i.max) || R.max), Q = num(i.qty) || 300, keep = (i.keep === '' || i.keep == null ? 20 : num(i.keep)) / 100, out = [], ONE = String(i.item || '').trim().slice(0, 14) || '단품',
       // 옵션마다 값이 다르면 "32GB 2190000/1450000" 처럼 정가/원가를 붙임
       opts = String(i.opts || '').split(/[,\n](?!\d{3})/).map(s => s.trim()).filter(Boolean).slice(0, 12).map(s => { const m = s.match(/^(.*?)\s+(\d[\d,]{3,})원?(?:\s*\/\s*(\d[\d,]*)원?)?$/); return m ? { t: m[1], unit: num(m[2]), uc: num(m[3]) } : { t: s }; });
     if (P < 100) throw new Error('정가를 먼저 적어주세요'); let lowered = false;
@@ -164,8 +166,10 @@
     };
     const D = num(i.days), per = n => { const d = D * n; return !D ? '' : d < 14 ? `${d}일분` : d < 60 ? `${Math.round(d / 7)}주분` : d < 350 ? `${Math.round(d / 30)}개월분` : '1년분'; }, nm = (k, n) => R.names[k] || `${n}개 구성`;
     if (pat === 'early') {
+      // 남길 돈 때문에 할인에 한계가 있으면 그 한계에서부터 단계를 나눔 (안 그러면 세 단계가 같은 값이 됨)
+      const lim = num(i.cost) ? Math.floor((1 - (num(i.cost) + num(i.ship)) / Math.max(.05, 1 - num(i.fee) / 100 - keep) / P) * 100) : 99; if (lim < max) lowered = true; const max0 = max, top = Math.max(0, Math.min(max0, lim));
       const L = opts.length ? opts.slice(0, 3) : max <= 15 ? [{ t: '기본' }, { t: '한정 부록 포함' }] : [{ t: '' }]; const st = max <= 15 ? [['', 0, 1]] : [['울트라 얼리버드', 0, .15], ['슈퍼 얼리버드', 3, .3], ['얼리버드', 6, .55]];
-      L.forEach(o => (L.length > 2 ? st.slice(0, 2) : st).forEach(([b, m, s]) => put(b, `${o.t ? o.t + ' ' : ''}단품`, 1, max - m, s / L.length, o))); if (max > 15) put('', '함께 받는 2개 구성', 2, max, .1);
+      L.forEach(o => (L.length > 2 ? st.slice(0, 2) : st).forEach(([b, m, s]) => put(b, `${o.t ? o.t + ' ' : ''}${ONE}`, 1, Math.max(max0 <= 15 ? 0 : 3, top - m), s / L.length, o))); if (max > 15) put('', '함께 받는 2개 구성', 2, top + 2, .1);
     } else if (pat === 'choice') {
       const L = opts.length ? opts : ['A안', 'B안', 'C안'].map(t => ({ t })); L.forEach(o => put('얼리버드', o.t, 1, max - 5, .8 / L.length, o)); put('', nm(0, L.length > 2 || cat === 'kids' ? 3 : 2), cat === 'kids' ? 3 : 2, max, .2);
     } else if (pat === 'ladder') {
@@ -180,7 +184,7 @@
       put(low ? '' : '울트라 얼리버드', A.length > 1 ? '전부 담은 풀세트' : `본체 + ${A[0].t}`, 1, m, low ? .1 : .2, sum(A)); if (A.length > 1) A.slice(0, low ? 5 : 2).forEach((x, k) => put('', `본체 + ${x.t}`, 1, low ? m - 1 - k % 2 : m - 5, low ? .45 / A.length : .12, sum([x]))); put('슈퍼 얼리버드', '본체만', 1, low ? Math.max(3, m - 3) : m - 7, .2); put('', '본체 2개', 2, low ? m - 2 : m - 6, .12);
     } else {
       const N = pat === 'bundle' ? [8, 4, 2, 1] : [4, 3, 2, 1], base = pat === 'bundle' ? [0, 5, 10, 15] : [0, 5, 10, 18], names = R.names.length ? R.names : ['1개 구성', '2개 구성', '3개 구성', '4개 구성'];
-      put('', names[3] && N[0] > 3 ? names[3] : '선물까지 한 번에', N[0], max - base[0], .1); put('', names[2] || `${N[1]}개 구성`, N[1], max - base[1], .15); put('슈퍼 얼리버드', names[1] || '2개 구성', 2, max - base[2] + 2, .15); put('얼리버드', names[1] || '2개 구성', 2, max - base[2], .2); put('슈퍼 얼리버드', pat === 'bundle' && names[0] ? names[0] : '단품', 1, max - base[3] + 3, .15); put('얼리버드', pat === 'bundle' && names[0] ? names[0] : '단품', 1, max - base[3], .25);
+      put('', names[3] && N[0] > 3 ? names[3] : '선물까지 한 번에', N[0], max - base[0], .1); put('', names[2] || `${N[1]}개 구성`, N[1], max - base[1], .15); put('슈퍼 얼리버드', names[1] || '2개 구성', 2, max - base[2] + 2, .15); put('얼리버드', names[1] || '2개 구성', 2, max - base[2], .2); put('슈퍼 얼리버드', pat === 'bundle' && names[0] ? names[0] : ONE, 1, max - base[3] + 3, .15); put('얼리버드', pat === 'bundle' && names[0] ? names[0] : ONE, 1, max - base[3], .25);
     }
     // 다 팔려도 준비한 제품 수를 넘지 않게
     if (D) out.forEach(r => { r.name = `${r.name} · ${per(r.n)}`; });

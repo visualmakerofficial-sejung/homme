@@ -23,13 +23,15 @@ const Giffy = (() => {
   }
   // frames: [{ data: RGBA, ms }]
   async function encode(frames, w, h, onStep) {
-    const pal = palette(frames.filter((_, i) => i % Math.max(1, Math.floor(frames.length / 6)) === 0).map(f => f.data), 255); while (pal.length < 256) pal.push([0, 0, 0]);
+    // 넓게 칠한 바탕색은 1도 안 틀리게 그대로 씀. 위아래 이미지와 이어 붙일 때 띠가 보이지 않게
+    const EX = new Map(), f0 = frames[0].data; let nE = 0; for (let i = 0; i < f0.length; i += 4 * 5) { const k = f0[i] << 16 | f0[i + 1] << 8 | f0[i + 2]; EX.set(k, (EX.get(k) || 0) + 1); nE++; } const exact = [...EX].filter(([, n]) => n > nE * .02).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k), at = new Map(exact.map((k, i) => [k, i]));
+    const pal = [...exact.map(k => [k >> 16, k >> 8 & 255, k & 255]), ...palette(frames.filter((_, i) => i % Math.max(1, Math.floor(frames.length / 6)) === 0).map(f => f.data), 255 - exact.length)]; while (pal.length < 256) pal.push([0, 0, 0]);
     const LUT = new Int16Array(32768).fill(-1), near = (r, g, b) => { const k = r >> 3 << 10 | g >> 3 << 5 | b >> 3; if (LUT[k] >= 0) return LUT[k]; let m = 1e9, n = 0; for (let i = 0; i < 255; i++) { const p = pal[i], d = (p[0] - r) ** 2 * 3 + (p[1] - g) ** 2 * 4 + (p[2] - b) ** 2 * 2; if (d < m) { m = d; n = i; } } return LUT[k] = n; };
     const u16 = v => [v & 255, v >> 8], out = [Uint8Array.from([71, 73, 70, 56, 57, 97, ...u16(w), ...u16(h), 0xf7, 0, 0, ...pal.flat(), 33, 255, 11, ...[...'NETSCAPE2.0'].map(c => c.charCodeAt(0)), 3, 1, 0, 0, 0])]; let prev = null;
     const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
     for (let n = 0; n < frames.length; n++) {
       const d = frames[n].data, px = new Uint8Array(w * h);   // 255 = 앞 장면 그대로(투명) → 용량이 크게 줄어듦
-      for (let i = 0, p = 0; i < px.length; i++, p += 4) { if (prev && Math.abs(d[p] - prev[p]) + Math.abs(d[p + 1] - prev[p + 1]) + Math.abs(d[p + 2] - prev[p + 2]) < 14) { px[i] = 255; continue; } const t = (BAY[(i / w | 0) % 4 * 4 + i % w % 4] - 7.5) * .9; px[i] = near(Math.max(0, Math.min(255, d[p] + t)), Math.max(0, Math.min(255, d[p + 1] + t)), Math.max(0, Math.min(255, d[p + 2] + t))); if (prev) { prev[p] = d[p]; prev[p + 1] = d[p + 1]; prev[p + 2] = d[p + 2]; } }
+      for (let i = 0, p = 0; i < px.length; i++, p += 4) { if (prev && Math.abs(d[p] - prev[p]) + Math.abs(d[p + 1] - prev[p + 1]) + Math.abs(d[p + 2] - prev[p + 2]) < 14) { px[i] = 255; continue; } const ek = at.size ? at.get(d[p] << 16 | d[p + 1] << 8 | d[p + 2]) : undefined; if (ek !== undefined) { px[i] = ek; if (prev) { prev[p] = d[p]; prev[p + 1] = d[p + 1]; prev[p + 2] = d[p + 2]; } continue; } const t = (BAY[(i / w | 0) % 4 * 4 + i % w % 4] - 7.5) * .9; px[i] = near(Math.max(0, Math.min(255, d[p] + t)), Math.max(0, Math.min(255, d[p + 1] + t)), Math.max(0, Math.min(255, d[p + 2] + t))); if (prev) { prev[p] = d[p]; prev[p + 1] = d[p + 1]; prev[p + 2] = d[p + 2]; } }
       if (!prev) prev = new Uint8ClampedArray(d);
       out.push(Uint8Array.from([33, 249, 4, 5, ...u16(Math.round(frames[n].ms / 10)), 255, 0, 44, 0, 0, 0, 0, ...u16(w), ...u16(h), 0])); lzw(px, out); if (onStep) onStep((n + 1) / frames.length); if (n % 2) await new Promise(r => setTimeout(r));
     }
@@ -45,6 +47,8 @@ const Giffy = (() => {
   const fromVideo = (v, o, onStep) => fit(async (w, fps) => { const r = o.ratio || v.videoHeight / v.videoWidth, h = Math.round(w * r), [, x] = canvas(w, h), k = Math.max(w / v.videoWidth, h / v.videoHeight), sw = w / k, sh = h / k, sp = o.speed || 1, n = Math.max(2, Math.round(Math.min(o.sec, v.duration - o.start) / sp * fps)), frames = []; for (let i = 0; i < n; i++) { await seek(v, o.start + i * sp / fps); x.drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, 0, 0, w, h); frames.push({ data: x.getImageData(0, 0, w, h).data, ms: 1000 / fps }); } return { frames, w, h }; }, onStep);
   // 사진을 부드럽게 넘김 (쓰기 전→후, 색상 바꿔 보기)
   const fromPhotos = (imgs, o, onStep) => fit(async w => { const h = Math.round(w * (o.ratio || 1)), [, x] = canvas(w, h), frames = [], put = (im, a) => { const k = Math.max(w / im.width, h / im.height), sw = w / k, sh = h / k; x.globalAlpha = a; x.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, 0, 0, w, h); x.globalAlpha = 1; }; imgs.forEach((im, i) => { put(im, 1); frames.push({ data: x.getImageData(0, 0, w, h).data, ms: o.hold || 900 }); const nx = imgs[(i + 1) % imgs.length]; for (let s = 1; s < 5; s++) { put(im, 1); put(nx, s / 5); frames.push({ data: x.getImageData(0, 0, w, h).data, ms: 60 }); } }); return { frames, w, h }; }, onStep);
+  // 사진 한 장에서 천천히 다가가기·물러나기.  a, b: Layout.crop 이 주는 [x, y, w, h]
+  const fromZoom = (im, cropAt, a, b, o, onStep) => fit(async (w, fps) => { const h = Math.round(w * (o.ratio || 1)), [, x] = canvas(w, h), frames = [], A = cropAt(w, h, a), B = cropAt(w, h, b), n = Math.round((o.sec || 2.2) * fps); x.imageSmoothingQuality = 'high'; for (let i = 0; i <= n; i++) { const t = i / n, e = t * t * (3 - 2 * t), r = A.map((v, k) => v + (B[k] - v) * e); x.drawImage(im, ...r, 0, 0, w, h); frames.push({ data: x.getImageData(0, 0, w, h).data, ms: i === n ? 1300 : i ? 1000 / fps : 500 }); } return { frames, w, h }; }, onStep);
   // 숫자가 올라가는 GIF.  text: "12,500회" → 앞뒤 글자는 그대로 두고 숫자만 올림
   const countUp = (text, sub, o, onStep) => fit(async w => {
     const m = String(text).match(/^(\D*)([\d,]+(?:\.\d+)?)(.*)$/); if (!m) throw new Error('숫자가 들어 있어야 해요'); const v = +m[2].replace(/,/g, ''), dec = (m[2].split('.')[1] || '').length, h = Math.round(w * .62), [, x] = canvas(w, h), F = "'Noto Sans KR', sans-serif", frames = []; let sz = w * .2; x.font = `900 ${sz}px ${F}`; while (x.measureText(text).width > w * .86 && sz > 20) { sz -= 2; x.font = `900 ${sz}px ${F}`; }
@@ -52,5 +56,5 @@ const Giffy = (() => {
   }, onStep);
   // 움직이는 글자. make(폭) → { cv, x, frame(k, t, D) }
   const fromText = (make, fx, onStep) => fit(async (w, fps) => { const m = make(w), F = TextFX.frames(fx, fps), D = TextFX.secs(fx), frames = []; for (const f of F) { m.frame(fx.k, f.t, D); frames.push({ data: m.x.getImageData(0, 0, m.cv.width, m.cv.height).data, ms: f.ms }); } return { frames, w: m.cv.width, h: m.cv.height }; }, onStep, [[860, 12], [720, 12], [640, 10], [540, 10], [480, 8], [400, 8]]);
-  return { fromText, open, fromVideo, fromPhotos, countUp, encode };
+  return { fromZoom, fromText, open, fromVideo, fromPhotos, countUp, encode };
 })();
