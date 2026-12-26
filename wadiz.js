@@ -102,7 +102,10 @@
   const TAIL = ['faq', 'making', 'why', 'ship', 'maker'];
   // 첫 펀딩은 시연·근거로, 앙코르는 기록·후기로 믿음을 만든다
   // arc: 이야기 줄기를 고르면 첫 화면 다음을 그 순서로 바꾸고, 뒤에서 같은 섹션을 하나씩 뺀다
-  function flow(cat, round, len, arc) {
+  // 끝부분은 늘 같은 순서: 이유 → 리워드 구성표 → 가격 → (고르는 법) → 일정 → 메이커 → 주의사항 → 마무리. 메이커 소개로 끝나지 않게
+  const CLOSE = ['why', 'rwset', 'reward', 'choose', 'ship', 'maker', 'faq', 'cta'];
+  function flow(cat, round, len, arc) { const f = flow0(cat, round, len, arc); return [...f.filter(t => !CLOSE.includes(t)), ...CLOSE.filter(t => t !== 'choose' || f.includes('choose'))]; }
+  function flow0(cat, round, len, arc) {
     const C = get(cat), H = Arcs.head(arc); let f = [...C.flow, ...TAIL.filter(t => !C.flow.includes(t))]; if (H.length) { const r = f.slice(1); for (const t of H) { const i = r.indexOf(t); if (i >= 0) r.splice(i, 1); } if (!H.includes('empathy')) for (let i; (i = r.indexOf('empathy')) >= 0;) r.splice(i, 1); f = ['hero', ...H, ...r]; } if (round !== 'again') f = f.filter(t => t !== 'review' && t !== 'again');
     { const m = f.lastIndexOf('making'), r = f.indexOf('reward'); if (r > 0 && m > r) { f.splice(m, 1); f.splice(r, 0, 'making'); } }   // 만든 사람 이야기는 값보다 먼저
     { const p = f.map((t, i) => t === 'point' ? i : -1).filter(i => i > 0), at = p.length ? p[Math.min(1, p.length - 1)] : Math.max(H.length, f.indexOf('reward') - 2); f.splice(at + 1, 0, 'twist'); }   // 이야기 뒤쪽에 두 번째 궁금증
