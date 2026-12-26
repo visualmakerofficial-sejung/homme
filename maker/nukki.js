@@ -352,20 +352,29 @@
     return list;
   }
   // 상세페이지 8컷: 사진과 크기에 따라 '실제 촬영'으로 빠지는 컷이 생김
-  const rows8 = () => ((g, L) => Product.set8(kindId(), S.cutouts, v('bSize'), S.pick8, (c, p) => viaHiggs() && !(CONCEPTS.find(x => x.id === c) || {}).keep ? { ok: false, why: '제품을 새로 그려야 하는 컷이라 여기서는 못 만들어요. Render에서 만들거나 직접 찍어주세요' } : Guard.allow(c, g, p, L)))(G(), logAll()).map(r => ({ ...r, c: CONCEPTS.find(c => c.id === r.concept), message: S.msg8[r.id] || '' }));
+  const rows8 = () => ((g, L) => Product.set8(kindId(), S.cutouts, v('bSize'), S.pick8, (c, p) => viaHiggs() && !inApp(c).ok ? inApp(c) : Guard.allow(c, g, p, L)))(G(), logAll()).map(r => ({ ...r, c: CONCEPTS.find(c => c.id === r.concept), message: S.msg8[r.id] || '' }));
   const on8 = r => r.c && !r.block && !S.off8.has(r.id) && !(r.hold && !S.force8.has(r.id)) && !(r.id === 'size' && r.shoot);
-  const viaHiggs = () => StudioAPI.status('image').via === 'higgs', money = u => viaHiggs() ? '무료' : Pricing.usd(u);
+  // claude.ai 안: 준비된 배경 + 실제 누끼 합성 (plates.js). 새 배경은 고른 때만 힉스필드 크레딧으로
+  const viaHiggs = () => StudioAPI.status('image').via === 'higgs';
+  const topCut = () => S.cutouts.find(x => x.role === 'top' && x.transparent), cutFor = c => c.top ? topCut() : S.cutouts[0];
+  function inApp(id) {   // 이 화면에서 만들 수 있는 컨셉인지
+    const c = CONCEPTS.find(x => x.id === id) || {}, no = why => ({ ok: false, why });
+    if (!c.keep) return no('제품을 새로 그려야 하는 컷이라 이 화면에서는 못 만들어요. Render에서 만들거나 직접 찍어주세요');
+    if (c.top && !topCut()) return no('위에서 찍은 제품 사진이 있어야 해요. 사진을 넣고 역할을 \'위\'로, 배경을 지워주세요');
+    return Plates.options(id, kindId(), S.season).length ? { ok: true } : no('바닥에 두는 큰 제품은 이 장면을 테이블 배경으로 만들면 어색해요. 실제로 찍어주세요');
+  }
   const jobMode = c => (S.mode === 'keep' && !c.keep) ? 'ai' : S.mode;
   // 지금 고른 컷 목록 (시안 수 포함)
-  function cutList() { const L = cutAll(); return viaHiggs() ? L.filter(x => x.c.keep) : L; }   // claude.ai 안: 실제 누끼를 합성할 수 있는 컷만
+  function cutList() { const L = cutAll(); return viaHiggs() ? L.filter(x => x.c.id === 'custom' || inApp(x.c.id).ok) : L; }   // claude.ai 안: 실제 누끼를 합성할 수 있는 컷만
   function cutAll() { const out = []; if (S.set8) { rows8().filter(on8).forEach(r => { for (let i = 1; i <= S.variants; i++) out.push({ key: `${r.id}:${r.c.id}#${i}`, c: r.c, purpose: { id: r.id, ko: r.ko, en: r.en, message: r.message }, variant: i, mode: jobMode(r.c) }); }); return out; } selectedConcepts().forEach(c => { for (let i = 1; i <= S.variants; i++) out.push({ key: `${c.id}#${i}`, c, variant: i, mode: jobMode(c) }); }); return out; }
   // 컷 설계표: 이미 만든 컷과도 겹치지 않게 배정. 고른 컷·색·방식이 바뀌면 다시 짬
   let planSig = '';
   function ensurePlans(force) {
     const list = cutList(), b = brief(), done = S.jobs.filter(j => j.status === 'done' && j.plan).map(j => j.plan).slice(0, 12);
-    const sig = JSON.stringify([list.map(x => x.key + x.mode), b.c1, b.c2, S.seed, done.length, kindId(), G().carrier, partsNow().length]);
+    const sig = JSON.stringify([list.map(x => x.key + x.mode), b.c1, b.c2, S.seed, done.length, kindId(), G().carrier, partsNow().length, viaHiggs(), S.season]);
     if (!force && sig === planSig) return list;
     planSig = sig; S.plans = new Map();
+    S.plates = new Map(); if (viaHiggs()) { const used = S.jobs.filter(j => j.plate).map(j => j.plate.id); list.forEach(x => { const id = Plates.pick(x.c.id, kindId(), S.season, used) || 'hero1'; used.push(id); S.plates.set(x.key, id); }); }
     if (list.length) CutPlan.make(list.map(x => ({ id: x.c.id, keep: x.mode === 'keep', ...lim() })), b, S.seed, done).forEach((p, i) => S.plans.set(list[i].key, p));
     return list;
   }
@@ -377,13 +386,18 @@
   const costItem = j => ({ t: 'image', model: el('modelSel').value, size: j.size, refs: refCount(j.mode === 'keep' && j.c.keep ? 'keep' : 'ai', j.c) });
   // 자동 보정을 켠 경우: 채점 2번 + 재생성 1장까지 미리 견적에 넣음
   const fixItems = j => el('autoFix').checked && StudioAPI.canReview() && j.mode !== 'keep' ? [{ t: 'review' }, costItem(j), { t: 'review' }] : [];
+  const freshPrompt = c => Plates.prompt(fill(c.plate || c.scene, brief()));
+  async function paint(job) { const cut = cutFor(job.c) || S.cutouts[0]; if (!job.set) job.set = Plates.start(job.plate, job.plan && job.plan.size, job.plan && job.plan.pos, cut.w > cut.h * 1.5); const r = await Plates.compose(job.plate, cut.src, S.aspect, job.set, { color: el('bColor1').value }); job.zoom = r.scale; job.result = r.canvas.toDataURL('image/jpeg', .94); }
   async function runJob(job, autoFix) {
     const b = brief();
     job.status = 'run'; job.err = ''; job.review = null; job.near = null; job.m = null; job.phase = ''; renderCard(job);
     const t0 = Date.now(); job.meta = null; job.usd = 0; job.g = G(); job.auto = []; job.off = [];
     const opts = { aspect: S.aspect, size: job.size, model: el('modelSel').value, title: `${job.c.t} 1장을 만들까요?`, say: t => { job.phase = t; renderCard(job); }, onMeta: m => { job.meta = m; job.usd += m.usd || 0; } };
     try {
-      if (job.mode === 'keep' && job.c.keep) {
+      if (viaHiggs()) {
+        if (job.fresh != null && !job.plate.src) { job.prompt = freshPrompt(job.c); const r = await Higgs.image(job.prompt, job.fresh, opts.say); job.plate = Plates.fresh(r.image, '새로 만든 배경'); job.credits = r.credits; }
+        await paint(job); job.meta = { model: job.plate.ko };
+      } else if (job.mode === 'keep' && job.c.keep) {
         job.prompt = platePrompt(job.c, b, job.plan, job.purpose);
         job.result = await composite(await StudioAPI.geminiImage(job.prompt, S.styleRefs.slice(), opts), job.c, job.plan);
       } else {
@@ -443,7 +457,9 @@
     const jobs = list.map(x => makeJob(x.c, x.variant, x.mode, S.size, S.plans.get(x.key), x.purpose));
     el('btnGen').disabled = true;
     try {
-      const ok = await StudioAPI.confirmCost(jobs.flatMap(j => [costItem(j), ...fixItems(j)]), { title: `연출컷 ${jobs.length}장을 만들까요?`, note: fix ? '자동 보정을 켜서, 컷마다 채점 2번과 재생성 1장까지 최대로 잡은 금액이에요.' : '' });
+      let one = null; if (viaHiggs() && S.fresh) { one = await StudioAPI.confirmCredits(freshPrompt(jobs[0].c), jobs.length); if (one == null) { toast('만들지 않았어요'); return; } }
+      if (viaHiggs()) jobs.forEach((j, i) => { j.plate = Plates.get(S.plates.get(list[i].key)); j.fresh = one; });
+      const ok = viaHiggs() || await StudioAPI.confirmCost(jobs.flatMap(j => [costItem(j), ...fixItems(j)]), { title: `연출컷 ${jobs.length}장을 만들까요?`, note: fix ? '자동 보정을 켜서, 컷마다 채점 2번과 재생성 1장까지 최대로 잡은 금액이에요.' : '' });
       if (!ok) { toast('만들지 않았어요. 비용은 없어요'); return; } jobs.forEach(j => { j.paid = true; });
       S.jobs.unshift(...jobs);
       el('results').hidden = false;
@@ -480,7 +496,7 @@
   function updateResCount() {
     const done = S.jobs.filter(j => j.status === 'done').length;
     const near = S.jobs.filter(j => j.near).length, usd = S.jobs.reduce((t, j) => t + (j.usd || 0), 0);
-    el('resCount').textContent = `· ${done}장 완료 · 검수 통과 ${S.jobs.filter(passed).length}장${near ? ` · 비슷한 컷 ${near}장` : ''} · 예상 ${Pricing.usd(usd)}`;
+    el('resCount').textContent = `· ${done}장 완료 · 검수 통과 ${S.jobs.filter(passed).length}장${near ? ` · 비슷한 컷 ${near}장` : ''} ${viaHiggs() ? '' : ` · 예상 ${Pricing.usd(usd)}`}`;
   }
   function renderCard(j) {
     const box = el(`job${j.id}`); if (!box) return;
@@ -490,14 +506,15 @@
     if (j.status === 'done') img = `<img src="${j.result}" alt="${j.c.t}">`;
     else if (j.status === 'err' || j.status === 'cancel') img = `<div class="nk-ph" style="aspect-ratio:${S.aspect.replace(':', '/')}">${j.status === 'cancel' ? '만들지 않음' : '⚠️ 실패'}</div>`;
     else img = `<div class="nk-ph" style="aspect-ratio:${S.aspect.replace(':', '/')}"><div class="nk-spin"></div>${j.status === 'run' ? (j.phase || '만드는 중…') : '대기 중'}</div>`;
-    const plan = j.plan ? Object.values(CutPlan.ko(j.plan)).join(' · ') : '', tips = j.m ? Criteria.readMeasure(j.m) : [], one = viaHiggs() ? '· 무료' : U(Pricing.price(costItem(j)).usd);
+    const lab = !!j.plate, plan = lab ? '배경: ' + j.plate.ko : j.plan ? Object.values(CutPlan.ko(j.plan)).join(' · ') : '', tips = j.m ? Criteria.readMeasure(j.m) : [], one = lab ? '' : U(Pricing.price(costItem(j)).usd);
     box.innerHTML = `
       <div class="nk-card-img" data-act="view">${img}
-        ${j.status === 'done' ? `<span class="nk-card-badge">${modeTag}${j.meta && j.meta.url ? '' : ' · ' + j.size}</span>` : ''}</div>
+        ${j.status === 'done' ? `<span class="nk-card-badge">${lab ? '실제 사진 합성' : `${modeTag} · ${j.size}`}</span>` : ''}</div>
       <div class="nk-card-body">
         <div><div class="nk-card-t">${j.purpose ? `${j.purpose.ko} <small>${j.c.t}</small>` : `${j.c.ic} ${j.c.t}`}${S.variants > 1 || j.variant > 1 ? ` #${j.variant}` : ''}</div><div class="nk-card-u">${escapeHtml(j.purpose && j.purpose.message || j.c.u)}</div></div>
         ${plan ? `<div class="nk-card-plan">${plan}</div>` : ''}
-        ${j.status === 'done' ? `<div class="nk-card-meta" title="${j.meta && j.meta.usage ? escapeHtml(JSON.stringify(j.meta.usage)) : ''}"><b>실제 생성</b> · ${escapeHtml((j.meta && j.meta.model) || '')}<br>${j.sec.toFixed(1)}초 · ${j.meta && j.meta.url ? '0크레딧' : `예상 ${U(j.usd)}`} · ${j.px}${j.meta && j.meta.url && /^https:\/\//.test(j.meta.url) ? ` · <a href="${escapeHtml(j.meta.url)}" target="_blank" rel="noopener">배경 원본</a>` : ''}</div>` : ''}
+        ${j.status === 'done' ? `<div class="nk-card-meta" title="${j.meta && j.meta.usage ? escapeHtml(JSON.stringify(j.meta.usage)) : ''}">${lab ? `<b>실제 사진 합성</b> · ${j.credits ? j.credits + '크레딧' : '비용 없음'} · ${j.px}` : `<b>실제 생성</b> · ${escapeHtml((j.meta && j.meta.model) || '')}<br>${j.sec.toFixed(1)}초 · 예상 ${U(j.usd)} · ${j.px}`}</div>` : ''}
+        ${lab && j.zoom > 1.25 ? '<div class="nk-tip">제품 사진이 작아서 흐려 보일 수 있어요. 더 큰 사진을 쓰거나 크기를 줄여주세요</div>' : ''}
         ${j.near ? `<div class="nk-near">'${escapeHtml(j.near.k.c.t)}${j.near.k.variant > 1 ? ' #' + j.near.k.variant : ''}' 컷과 비슷해요 (${Math.round(j.near.s * 100)}%)</div>` : ''}
         ${tips.map(t => `<div class="nk-tip">${escapeHtml(t)}</div>`).join('')}
         ${j.status === 'done' ? reasons(j) : ''}${j.status === 'done' && j.g && j.g.screen && !j.fitted && !flagsOf(j).some(f => f.type === 'digits') ? '<div class="nk-tip">화면이 꺼진 상태예요. 실제 화면을 합성해 주세요</div>' : ''}
@@ -509,7 +526,7 @@
           <label><input type="checkbox" data-qa="color" ${j.qa.color ? 'checked' : ''}>색</label>${needParts(j) ? `<label><input type="checkbox" data-qa="parts" ${j.qa.parts ? 'checked' : ''}>다 보임: ${escapeHtml(j.g.parts.map(p => p.t).join('·'))}</label>` : ''}</div>${rubric(j)}` : ''}
         <div class="nk-card-acts">
           ${j.status === 'done' ? `<button class="nk-btn pri" data-act="dl">⬇ 저장</button>` : ''}
-          ${j.status !== 'run' && j.status !== 'wait' ? `<button class="nk-btn" data-act="diff" title="배경·빛·각도를 다른 컷과 겹치지 않게 새로 정해서 만들기">다르게 다시 ${one}</button><button class="nk-btn" data-act="redo" title="같은 설계로 다시">같은 설계로 ${one}</button>` : ''}
+          ${j.status !== 'run' && j.status !== 'wait' ? `<button class="nk-btn" data-act="diff" title="배경·빛·각도를 다른 컷과 겹치지 않게 새로 정해서 만들기">${lab ? '다른 배경으로 한 장 더' : '다르게 다시 ' + one}</button>${lab ? '' : `<button class="nk-btn" data-act="redo" title="같은 설계로 다시">같은 설계로 ${one}</button>`}` : ''}${lab && j.status === 'done' ? '<button class="nk-btn" data-act="edit">배치·배경 고치기</button>' : ''}
           ${j.status === 'done' && j.mode !== 'keep' && j.c.keep ? `<button class="nk-btn" data-act="keep">라벨 보존으로</button>` : ''}
           ${j.status === 'done' && j.size !== '4K' && !viaHiggs() ? `<button class="nk-btn" data-act="4k">4K로</button>` : ''}
           ${j.status === 'done' && StudioAPI.canReview() ? `<button class="nk-btn" data-act="review">AI 채점 ${U(Pricing.TEXT.review)}</button>` : ''}
@@ -524,8 +541,8 @@
     box.querySelectorAll('[data-no]').forEach(q => q.onclick = () => { const k = q.dataset.no; j.kills = j.kills.filter(x => x !== k); j.off = [...(j.off || []), k]; learn(j); renderCard(j); updateResCount(); });
     box.querySelectorAll('[data-act]').forEach(btn => btn.onclick = () => cardAction(j, btn.dataset.act));
   }
-  function fileName(j, ext = 'png') {
-    return `${today()}_${safeName(v('bName') || '제품')}_${safeName(j.c.t)}${j.variant > 1 ? '_' + j.variant : ''}_${j.size}.${ext}`;
+  function fileName(j, ext = j.plate ? 'jpg' : 'png') {
+    return `${today()}_${safeName(v('bName') || '제품')}_${safeName(j.c.t)}${j.variant > 1 ? '_' + j.variant : ''}${j.plate ? "" : "_" + j.size}.${ext}`;
   }
   async function cardAction(j, act) {
     if (act === 'view' && j.status === 'done') {
@@ -540,6 +557,8 @@
       try { const v = await StudioAPI.reviewImage(refOf(S.cutouts[0]), j.result, reviewInfo(j, brief())); j.review = v; j.usd += v.usd || 0; learn(j); renderCard(j); updateResCount(); } catch (e) { toast(e.message); }
       return;
     }
+    if (act === 'edit') return editJob(j);
+    if (act === 'diff' && viaHiggs()) { const L = Plates.options(j.c.id, kindId(), S.season), more = ['hero1', 'hero2', 'stone', 'mono'], all = j.c.top ? ['linen', 'check'] : [...new Set([...L, ...more])], used = S.jobs.filter(k => k.c.id === j.c.id).map(k => k.plate && k.plate.id), id = all.find(x => !used.includes(x)) || all[used.length % all.length], nj = makeJob(j.c, j.variant, 'keep', j.size, j.plan, j.purpose); nj.plate = Plates.get(id); return addJob(j, nj); }
     if (act === 'redo' || act === 'diff') {
       // 새 카드로 만들어서 원래 컷은 남겨 둠
       const others = S.jobs.filter(k => k.plan && k.status === 'done').map(k => k.plan);
@@ -554,10 +573,22 @@
 
   async function addJob(from, nj) {
     if (!S.cutouts.length) return toast('제품 사진을 먼저 올려주세요');
-    try { if (!await StudioAPI.confirmCost([costItem(nj)], { title: `${nj.c.t} 1장을 만들까요?` })) return toast('만들지 않았어요. 비용은 없어요'); nj.paid = true; } catch (e) { return toast(e.message); }
+    try { if (!viaHiggs() && !await StudioAPI.confirmCost([costItem(nj)], { title: `${nj.c.t} 1장을 만들까요?` })) return toast('만들지 않았어요. 비용은 없어요'); nj.paid = true; } catch (e) { return toast(e.message); }
     S.jobs.splice(S.jobs.indexOf(from), 0, nj); renderGallery(); await runJob(nj); StudioAPI.dropApprovals();
   }
 
+  // 배치·배경 고치기: 고치는 동안 미리보기가 위에 고정됨. 비용 없음
+  function editJob(j) {
+    const set = { ...j.set }; let p = j.plate, busy = false, again = false; const cut = cutFor(j.c) || S.cutouts[0], L = Plates.LIST.filter(x => !!x.top === !!j.c.top);
+    return StudioAPI.dialog(`<div class="nk-ed"><div class="nk-ed-v"><canvas></canvas></div><label>크기<input type="range" data-s="h" min=".2" max=".86" step=".01"></label><label>왼쪽 · 오른쪽<input type="range" data-s="x" min=".1" max=".9" step=".01"></label><label>${j.c.top ? '위 · 아래' : '뒤 · 앞'}<input type="range" data-s="y" min="-1" max="1" step=".02"></label><div class="nk-ed-t">${j.plate.src ? `<button type="button" data-p="new" aria-label="새로 만든 배경" style="background:url(${j.plate.src}) center/cover"></button>` : ''}${L.map(x => `<button type="button" data-p="${x.id}" title="${x.ko}" aria-label="${x.ko}" style="${Plates.thumb(x.id)}"></button>`).join('')}</div><p data-ko></p></div><div class="b"><button type="button" data-no>취소</button><button type="button" class="ok">이대로 저장</button></div>`, (d, end) => {
+      d.classList.add('nk-ed-dlg'); const box = d.querySelector('.nk-ed-v'), sl = [...d.querySelectorAll('[data-s]')], own = j.plate;
+      const draw = async () => { if (busy) { again = true; return; } busy = true; try { const r = await Plates.compose(p, cut.src, S.aspect, set, { color: el('bColor1').value, max: 760 }); box.replaceChildren(r.canvas); } catch (e) { toast(e.message); } busy = false; if (again) { again = false; draw(); } };
+      const mark = () => { d.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.p === 'new' ? own : Plates.get(b.dataset.p)) === p)); d.querySelector('[data-ko]').textContent = '배경: ' + p.ko; };
+      sl.forEach(q => { q.value = set[q.dataset.s]; q.oninput = () => { set[q.dataset.s] = +q.value; draw(); }; }); d.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { p = b.dataset.p === 'new' ? own : Plates.get(b.dataset.p); mark(); draw(); });
+      let at = null; box.onpointerdown = e => { at = [e.clientX, e.clientY, set.x, set.y]; box.setPointerCapture(e.pointerId); }; box.onpointermove = e => { if (!at) return; const r = box.getBoundingClientRect(); set.x = Math.max(.1, Math.min(.9, at[2] + (e.clientX - at[0]) / r.width)); set.y = Math.max(-1, Math.min(1, at[3] + (e.clientY - at[1]) / r.height * 4)); sl.forEach(q => { q.value = set[q.dataset.s]; }); draw(); }; box.onpointerup = box.onpointercancel = () => { at = null; };
+      d.querySelector('.ok').onclick = () => end(true); mark(); draw();
+    }).then(async ok => { if (!ok) return; j.set = set; j.plate = p; j.meta = { model: p.ko }; j.qa = { shape: false, logo: false, color: false }; j.marks = {}; j.kills = []; j.fitted = false; await paint(j); const im = await loadImg(j.result); j.px = `${im.width}×${im.height}px`; j.f = await CutCheck.features(im); j.m = await CutCheck.measure(im); await autoCheck(j); markNear(); renderCard(j); updateResCount(); toast('저장했어요'); });
+  }
   function projectJson(jobs) {
     return {
       tool: 'VISUAL MAKER STUDIO · 누끼 연출', created: new Date().toISOString(),
@@ -749,17 +780,18 @@
     renderPlan(list);
     const jobs = list.map(x => makeJobLite(x)), q = list.length ? Pricing.quote(jobs.flatMap(j => [costItem(j), ...fixItems(j)])) : null;
     btn.disabled = busy || (!st.ok && st.code !== 'LOGIN');
-    btn.textContent = !st.ok && st.code !== 'LOGIN' ? '생성 잠김' : `연출컷 만들기${q ? ` · ${viaHiggs() ? list.length + '장 무료' : '약 ' + Pricing.usd(q.total)}` : ''}`;
+    btn.textContent = !st.ok && st.code !== 'LOGIN' ? '생성 잠김' : `연출컷 만들기${q ? ` · ${viaHiggs() ? list.length + (S.fresh ? '장' : '장 무료') : '약 ' + Pricing.usd(q.total)}` : ''}`;
     el('genInfo').innerHTML = !st.ok ? `<b>${escapeHtml(st.reason)}</b>` : !S.cutouts.length ? '제품 사진을 올리면 시작할 수 있어요'
-      : `<b>${list.length}장</b> ${viaHiggs() ? '' : '· ' + S.size} · ${S.aspect} · ${S.mode === 'keep' ? '라벨 보존' : 'AI 연출'} · ${st.via === 'higgs' ? '힉스필드 무료, 0크레딧' + skipNote() : '누르면 금액을 먼저 확인해요'}`;
+      : `<b>${list.length}장</b> ${viaHiggs() ? '' : '· ' + S.size} · ${S.aspect} · ${S.mode === 'keep' ? '라벨 보존' : 'AI 연출'} · ${st.via === 'higgs' ? (S.fresh ? '새 배경, 누르면 크레딧을 먼저 확인해요' : '비용 없음, 몇 초면 끝나요') + skipNote() : '누르면 금액을 먼저 확인해요'}`;
     el('modeNote').innerHTML = S.mode === 'keep'
       ? '배경만 AI로 만들고 <b>실제 누끼를 그대로 합성</b>해요. 로고·글자가 안 바뀌어요. 대신 제품 각도는 올린 사진 그대로예요. 손에 든 컷·클로즈업은 AI 연출로 만들어요.'
       : 'AI가 제품까지 다시 그려서 빛·그림자가 가장 자연스러워요. 작은 라벨 글자가 바뀌면 그 컷만 <b>라벨 보존으로</b> 다시 뽑으세요.';
   }
-  const skipNote = () => { const n = cutAll().filter(x => !x.c.keep); return n.length ? `<br>제품을 새로 그려야 하는 ${n.length}컷은 여기서 빠져요: ${escapeHtml([...new Set(n.map(x => (x.purpose || {}).ko ? `${x.purpose.ko}(${x.c.t})` : x.c.t))].join(', '))}. 위 표에서 다른 컨셉으로 바꾸거나 Render에서 만드세요` : ''; };
+  const skipNote = () => { const n = cutAll().filter(x => x.c.id !== 'custom' && !inApp(x.c.id).ok); return n.length ? `<br>${n.length}컷은 이 화면에서 못 만들어서 빠져요: ${escapeHtml([...new Set(n.map(x => (x.purpose || {}).ko ? `${x.purpose.ko}(${x.c.t})` : x.c.t))].join(', '))}. 위에서 다른 컨셉으로 바꿔보세요` : ''; };
   const makeJobLite = x => ({ c: x.c, mode: x.mode, size: S.size });
   function renderPlan(list) {
     const box = el('planBox'); box.hidden = !list.length; if (!list.length) return;
+    if (viaHiggs()) { el('planSum').textContent = S.fresh ? '배경은 컨셉에 맞춰 새로 만들어요' : '만든 뒤에 배경·크기·위치를 바꿀 수 있어요'; el('btnReplan').hidden = true; el('planTable').innerHTML = '<tr><th></th><th>컷</th><th>배경</th></tr>' + list.map(x => { const p = Plates.get(S.plates.get(x.key)); return `<tr><td style="width:56px"><span class="nk-th" style="${S.fresh ? '' : Plates.thumb(p.id)}"></span></td><td><b>${x.purpose ? x.purpose.ko : x.c.t}</b></td><td>${S.fresh ? x.c.t : p.ko}</td></tr>`; }).join(''); return; }
     const ps = list.map(x => S.plans.get(x.key)), w = CutPlan.worst(ps);
     el('planSum').textContent = ps.length < 2 ? '' : w.score < 0.45 ? `${ps.length}컷 모두 다르게 배정됨` : `'${(list[w.pair[0]].purpose || {}).ko || list[w.pair[0]].c.t}'와 '${(list[w.pair[1]].purpose || {}).ko || list[w.pair[1]].c.t}'는 조금 겹쳐요`;
     el('planTable').innerHTML = `<tr><th></th><th>컷</th><th>배경</th><th>빛</th><th>카메라</th><th>제품 크기</th><th>위치</th></tr>` + list.map((x, i) => { const k = CutPlan.ko(ps[i]); return `<tr><td><i style="background:${ps[i].hex}"></i></td><td><b>${x.purpose ? x.purpose.ko : x.c.t}${S.variants > 1 ? ' #' + x.variant : ''}</b></td>${Object.values(k).map(t => `<td>${t}</td>`).join('')}</tr>`; }).join('');
@@ -804,9 +836,9 @@
     const srv = StudioAPI.getServer(), st = StudioAPI.status('image'), b = el('connBanner');
     b.className = 'conn-banner ' + (st.ok ? 'live' : 'lock');
     b.innerHTML = st.ok
-      ? st.via === 'higgs' ? '<div><b>실제 생성 가능</b> · 힉스필드 무료, 0크레딧<br>배경만 AI가 만들고, 올린 제품 사진을 그대로 합성해요. 제품 모양과 글자는 바뀌지 않아요.</div>' : `<b>실제 생성 가능</b> (${st.via === 'server' ? '서버 키' : '이 브라우저에 넣은 키'})${srv.usage ? ` · 오늘 ${Pricing.usd(srv.usage.spent)} / 한도 ${Pricing.usd(srv.usage.limit)}` : ''}`
+      ? st.via === 'higgs' ? '<div><b>바로 만들 수 있어요</b> · 비용 없음<br>준비된 배경 27장에 올린 제품 사진을 그대로 합성해요. 제품 모양과 글자는 바뀌지 않아요.</div>' : `<b>실제 생성 가능</b> (${st.via === 'server' ? '서버 키' : '이 브라우저에 넣은 키'})${srv.usage ? ` · 오늘 ${Pricing.usd(srv.usage.spent)} / 한도 ${Pricing.usd(srv.usage.limit)}` : ''}`
       : `<div><b>생성 잠김</b> · ${escapeHtml(st.reason)}${st.code === 'LOGIN' ? ' <button type="button" class="mini-link" id="btnLogin">비밀번호 입력</button>' : ''}<br>배경 제거는 비용 없이 여기서 바로 돼요.</div>`;
-    if (st.via === 'higgs' && S.mode !== 'keep') { S.mode = 'keep'; el('modeSeg').querySelectorAll('.seg-btn').forEach(x => { x.classList.toggle('on', x.dataset.mode === 'keep'); x.disabled = x.dataset.mode !== 'keep'; }); ['modelSel', 'autoFix', 'sizeSeg'].forEach(id => { const f = el(id).closest('.nk-opt'); if (f) f.style.display = 'none'; }); render8(); }
+    if (st.via === 'higgs' && S.mode !== 'keep') { S.mode = 'keep'; el('modeSeg').querySelectorAll('.seg-btn').forEach(x => { x.classList.toggle('on', x.dataset.mode === 'keep'); x.disabled = x.dataset.mode !== 'keep'; }); ['modelSel', 'autoFix', 'sizeSeg'].forEach(id => { const f = el(id).closest('.nk-opt'); if (f) f.style.display = 'none'; }); const w = document.createElement('div'); w.className = 'nk-opt'; w.innerHTML = '<div class="nk-opt-t">배경</div><div class="seg" id="freshSeg"><button type="button" class="seg-btn on" data-f="">준비된 배경 (무료 · 바로)</button><button type="button" class="seg-btn" data-f="1">새로 만들기 (힉스필드 크레딧)</button></div>'; el('modeSeg').closest('.nk-opt').after(w); bindSeg('freshSeg', 'f', f => { S.fresh = !!f; }); render8(); }
     const l = el('btnLogin'); if (l) l.onclick = () => StudioAPI.login();
     updateGenInfo();
   }
@@ -859,7 +891,7 @@
     el('btnAutoFill').onclick = autoFill;
     ['bColor1', 'bColor2'].forEach(id => el(id).addEventListener('input', () => { colorTouched = true; updateGenInfo(); }));
     el('bMood').onchange = () => { el('bMood').dataset.touched = '1'; };
-    if (StudioAPI.sandboxed()) { el('keyNote').innerHTML = '여기서는 키가 필요 없어요. claude.ai에 연결된 힉스필드로 무료 모델만 써요.'; el('btnSettings').hidden = true; }
+    if (StudioAPI.sandboxed()) { el('keyNote').innerHTML = '여기서는 키가 필요 없어요.'; el('btnSettings').hidden = true; }
     el('btnGen').onclick = generate;
     el('btnZip').onclick = exportZip;
     el('btnJson').onclick = exportJson;
