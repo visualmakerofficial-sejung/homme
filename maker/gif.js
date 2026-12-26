@@ -37,7 +37,7 @@ const Giffy = (() => {
   }
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
   // 용량을 넘으면 크기와 장면 수를 줄여 다시
-  async function fit(make, onStep) { for (const [w, fps] of [[720, 12], [640, 10], [540, 10], [480, 8], [400, 8]]) { const r = await make(w, fps), b = await encode(r.frames, r.w, r.h, onStep); if (b.size <= LIMIT) return { blob: b, w: r.w, h: r.h }; } throw new Error('10MB 아래로 줄이지 못했어요. 더 짧게 잘라 주세요'); }
+  async function fit(make, onStep, sizes = [[720, 12], [640, 10], [540, 10], [480, 8], [400, 8]]) { for (const [w, fps] of sizes) { const r = await make(w, fps), b = await encode(r.frames, r.w, r.h, onStep); if (b.size <= LIMIT) return { blob: b, w: r.w, h: r.h }; } throw new Error('10MB 아래로 줄이지 못했어요. 더 짧게 잘라 주세요'); }
   const wait = (v, ev, ms = 8000) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('영상을 읽지 못했어요')), ms); v.addEventListener(ev, () => { clearTimeout(t); ok(); }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); no(new Error('이 브라우저가 열 수 없는 영상이에요. MP4(H.264)로 바꿔 주세요')); }, { once: true }); });
   async function open(file) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; const u = URL.createObjectURL(file), p = wait(v, 'loadeddata', 15000); v.src = u; v.load(); try { await p; } catch (e) { URL.revokeObjectURL(u); throw e; } v.close = () => { URL.revokeObjectURL(u); v.removeAttribute('src'); v.load(); }; return v; }
   const seek = async (v, t) => { t = Math.min(t, Math.max(0, v.duration - .05)); if (Math.abs(v.currentTime - t) < .002) return; const p = wait(v, 'seeked'); v.currentTime = t; await p; };
@@ -50,5 +50,7 @@ const Giffy = (() => {
     const m = String(text).match(/^(\D*)([\d,]+(?:\.\d+)?)(.*)$/); if (!m) throw new Error('숫자가 들어 있어야 해요'); const v = +m[2].replace(/,/g, ''), dec = (m[2].split('.')[1] || '').length, h = Math.round(w * .62), [, x] = canvas(w, h), F = "'Noto Sans KR', sans-serif", frames = []; let sz = w * .2; x.font = `900 ${sz}px ${F}`; while (x.measureText(text).width > w * .86 && sz > 20) { sz -= 2; x.font = `900 ${sz}px ${F}`; }
     const N = 18; for (let i = 0; i <= N; i++) { const e = 1 - Math.pow(1 - i / N, 3), n = i === N ? m[2] : (v * e).toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: /,/.test(m[2]) }); x.fillStyle = o.bg; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.fillStyle = o.accent; x.font = `900 ${sz}px ${F}`; x.fillText(m[1] + n + m[3], w / 2, h * (sub ? .54 : .6)); if (sub) { x.fillStyle = o.ink; let q = w * .042; x.font = `500 ${q}px ${F}`; while (x.measureText(sub).width > w * .88 && q > 12) { q--; x.font = `500 ${q}px ${F}`; } x.fillText(sub, w / 2, h * .74); } frames.push({ data: x.getImageData(0, 0, w, h).data, ms: i === N ? 2200 : 70 }); } return { frames, w, h };
   }, onStep);
-  return { open, fromVideo, fromPhotos, countUp, encode };
+  // 움직이는 글자. make(폭) → { cv, x, frame(k, t, D) }
+  const fromText = (make, fx, onStep) => fit(async (w, fps) => { const m = make(w), F = TextFX.frames(fx, fps), D = TextFX.secs(fx), frames = []; for (const f of F) { m.frame(fx.k, f.t, D); frames.push({ data: m.x.getImageData(0, 0, m.cv.width, m.cv.height).data, ms: f.ms }); } return { frames, w: m.cv.width, h: m.cv.height }; }, onStep, [[860, 12], [720, 12], [640, 10], [540, 10], [480, 8], [400, 8]]);
+  return { fromText, open, fromVideo, fromPhotos, countUp, encode };
 })();

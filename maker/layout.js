@@ -57,18 +57,19 @@ const Layout = (() => {
   function purple(cv, L, scale, find) { const x = cv.getContext('2d'); x.save(); x.setTransform(scale, 0, 0, scale, 0, 0); marks(L, find).forEach(m => { x.fillStyle = 'rgba(139,69,255,.34)'; x.fillRect(m.x, m.y, m.w, m.h); x.fillStyle = '#7a2ff0'; x.fillRect(m.x, m.y + m.h - 4, m.w, 4); }); x.restore(); }
 
   /* ---------- 섹션 그리기 ---------- */
-  function build(s, C) {   // C: { theme, accent, img(이미지 요소|null), gif }
-    const T = tinted(THEMES[C.theme] || THEMES.clean, C.tint), E = [], tone = s.tone || C.tone || 'base', bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg, darkTone = lum(bg) < .3;
+  // C.look: 고른 시안 { f: 제목 글꼴, hs: 강조 모양 } · C.bf: 본문 글꼴 · s.st: 이 섹션만 { f, z(배율), c, hc, hs, al }
+  function build(s, C) {   // C: { theme, accent, img(이미지 요소|null), gif, look, bf }
+    const st = s.st || {}, TH = THEMES[C.theme] || THEMES.clean, lk = C.look || {}, hf = st.f || lk.f, BF = C.bf ? TextFX.fam(C.bf) : SANS, T = tinted(hf ? { ...TH, head: TextFX.fam(hf), hw: TextFX.weight(hf, TH.hw), big: (TH.big || 1) * TextFX.FONTS[hf].z } : TH, C.tint), E = [], tone = s.tone || C.tone || 'base', bg = tone === 'dark' ? T.dark : tone === 'accent' ? legible(C.accent, '#ffffff', 4.5) : tone === 'alt' ? T.alt : T.bg, darkTone = lum(bg) < .3;
     const flip = darkTone !== lum(T.ink) > .5, ink = tone === 'dark' || tone === 'accent' ? '#ffffff' : flip ? (darkTone ? '#ffffff' : '#0d0e10') : T.ink, sub = tone === 'dark' || tone === 'accent' ? mix('#ffffff', bg, .22) : flip ? mix(ink, bg, .3) : T.sub, acc = tone === 'accent' ? '#ffffff' : legible(C.accent, bg, 4.5), card = darkTone ? mix(bg, '#ffffff', .08) : tone === 'alt' ? (lum(T.bg) < .3 ? '#ffffff' : T.bg) : T.alt, rule = mix(bg, ink, .14);
     let y = 0; const rect = (x, yy, w, h, fill, r = 0) => E.push({ k: 'r', x, y: yy, w, h, fill, r }), pic = (x, yy, w, h, r = 0) => E.push({ k: 'i', x, y: yy, w, h, r });
-    const text = (t, o) => { o = { x: P, w: IW, font: SANS, weight: T.bw, size: 30, lh: 1.6, color: ink, align: T.align, ...o }; if (!t && !o.ref) return 0; const lines = wrap(t || '', o, o.w), h = lines.length * o.size * o.lh; if (t || o.hint) E.push({ k: 't', ...o, y: o.y, h, lines, hl: o.hl || acc }); return t || o.hint ? h : 0; };
+    const text = (t, o) => { o = { x: P, w: IW, font: BF, weight: T.bw, size: 30, lh: 1.6, color: ink, align: T.align, ...o }; if (!t && !o.ref) return 0; const lines = wrap(t || '', o, o.w), h = lines.length * o.size * o.lh; if (t || o.hint) E.push({ k: 't', ...o, y: o.y, h, lines, hl: o.hl || acc }); return t || o.hint ? h : 0; };
     const H = (size, extra) => ({ font: T.head, weight: T.hw, size: Math.round(size * (T.big || 1)), lh: 1.28, ...extra });
     const head = (o = {}) => { // 작은 제목 → 제목 → 본문
       const c = o.color || ink, cs = o.sub || sub, x = o.x ?? P, w = o.w ?? IW, a = o.align || T.align;
       if (C.label) y += text(C.label, { y, x, w, align: a, size: 25, weight: 900, color: o.eye || acc, lh: 1.4 }) + 18;
       // 얇은 윗줄 + 굵은 아랫줄이 한 문장으로 이어지는 제목
       if (C.pair && s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: Math.round((o.size || 58) * .7), weight: 400, color: c, lh: 1.35, ref: 'eyebrow' }) + 4; else if (s.eyebrow) y += text(s.eyebrow, { y, x, w, align: a, size: 26, weight: 700, color: o.eye || acc, lh: 1.4, ref: 'eyebrow' }) + 16;
-      if (s.headline) y += text(s.headline, H(o.size || 58, { y, x, w, align: a, color: c, hl: o.hl || acc, ref: 'headline' })) + 26;
+      if (s.headline) { const h0 = H((o.size || 58) * (+st.z || 1), { y, x, w, align: st.al || a, color: st.c || c, hl: st.hc || o.hl || acc, hs: st.hs || lk.hs || 'color', ref: 'headline', fullW: W }); if (h0.hs === 'mark' || h0.hs === 'under' || h0.hs === 'box') h0.lh = 1.38; y += text(s.headline, h0) + 26; }
       if (s.body) y += text(s.body, { y, x, w, align: a, color: cs, hl: c, lh: 1.65, size: o.body || 30, ref: 'body' }) + 8;
     };
     const im = C.img, ratio = im ? im.height / im.width : 1.1, has = s.visual.kind !== 'none';
@@ -141,7 +142,7 @@ const Layout = (() => {
         if (C.img) x.drawImage(C.img, ...crop(C.img, e.w, e.h), e.x, e.y, e.w, e.h);
         else { x.fillStyle = '#c9cdd2'; x.fillRect(e.x, e.y, e.w, e.h); x.fillStyle = '#4c535b'; x.font = `500 26px ${SANS}`; x.textAlign = 'center'; const ls = wrap(`이미지 자리 · ${C.hint || ''}`, { size: 26, weight: 500, font: SANS }, Math.min(e.w - 60, 560)).slice(0, 5); ls.forEach((l, i) => x.fillText(l.map(r => r.t).join(''), e.x + e.w / 2, e.y + Math.min(e.h / 2, 420) + (i - ls.length / 2) * 38)); }
         x.restore();
-      } else { x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = font(e); e.lines.forEach((l, i) => { const lw = lineW(l, e); x.font = font(e); let px = e.x + (e.align === 'center' ? (e.w - lw) / 2 : 0); const py = e.y + i * e.size * e.lh + e.size * (e.lh / 2 + .36); for (const r of l) { x.fillStyle = r.hl ? e.hl : e.color; x.fillText(r.t, px, py); px += x.measureText(r.t).width; } }); }
+      } else { if (o.fx && e.ref === 'headline') { if (o.fx.t !== null) TextFX.draw(x, e, o.fx.k, o.fx.t, o.fx.D); continue; } if (e.hs) TextFX.still(x, e); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = font(e); e.lines.forEach((l, i) => { const lw = lineW(l, e); x.font = font(e); let px = e.x + (e.align === 'center' ? (e.w - lw) / 2 : 0); const py = e.y + i * e.size * e.lh + e.size * (e.lh / 2 + .36); for (const r of l) { x.fillStyle = e.hs ? TextFX.tone(e, r) : r.hl ? e.hl : e.color; x.fillText(r.t, px, py); px += x.measureText(r.t).width; } }); }
     }
     return cv;
   }
@@ -154,7 +155,8 @@ const Layout = (() => {
         if (e.k === 'g') return `<linearGradient id="g${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0b0d" stop-opacity="${e.from}"/><stop offset="1" stop-color="#0a0b0d" stop-opacity="${e.to}"/></linearGradient><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="url(#g${n})"/>`;
         if (e.k === 'i') return src ? `<clipPath id="c${n}"><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r || 0}"/></clipPath><image x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#c${n})" href="${src}"/>` : `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="#c9cdd2"/>`;
         const op = /^rgba/.test(e.color) ? ` fill="#ffffff" fill-opacity="${e.color.split(',')[3].replace(')', '')}"` : ` fill="${e.color}"`;
-        return e.lines.map((l, i) => `<text x="${e.align === 'center' ? e.x + e.w / 2 : e.x}" y="${(e.y + i * e.size * e.lh + e.size * (e.lh / 2 + .36)).toFixed(1)}" font-family="${/Serif/.test(e.font) ? 'Noto Serif KR' : 'Noto Sans KR'}" font-size="${e.size}" font-weight="${e.weight}"${e.align === 'center' ? ' text-anchor="middle"' : ''}${op} xml:space="preserve">${l.map(r => r.hl ? `<tspan fill="${e.hl}">${esc(r.t)}</tspan>` : esc(r.t)).join('')}</text>`).join('');
+        const fm = (/'([^']+)'/.exec(e.font) || [, 'Noto Sans KR'])[1], back = !e.hs || e.hs === 'color' ? '' : TextFX.chars(mc, e).lines.flatMap(l => { const o = []; l.C.forEach(c => { const p = o[o.length - 1]; if (c.hl) p && p.g === c.gi ? (p.b = c.x + c.w, p.g++) : o.push({ a: c.x, b: c.x + c.w, g: c.gi + 1 }); }); return o.map(q => e.hs === 'under' ? `<rect x="${q.a}" y="${l.y + e.size * .11}" width="${q.b - q.a}" height="${Math.max(4, e.size * .09)}" fill="${e.hl}"/>` : e.hs === 'mark' ? `<rect x="${q.a - e.size * .05}" y="${l.mid - e.size * .06}" width="${q.b - q.a + e.size * .1}" height="${e.size * .52}" fill="${e.hl}" fill-opacity=".38"/>` : `<rect x="${q.a - e.size * .1}" y="${l.mid - e.size * .58}" width="${q.b - q.a + e.size * .2}" height="${e.size * 1.16}" rx="${e.size * .1}" fill="${e.hl}"/>`); }).join('');
+        return back + e.lines.map((l, i) => `<text x="${e.align === 'center' ? e.x + e.w / 2 : e.x}" y="${(e.y + i * e.size * e.lh + e.size * (e.lh / 2 + .36)).toFixed(1)}" font-family="${fm}" font-size="${e.size}" font-weight="${e.weight}"${e.align === 'center' ? ' text-anchor="middle"' : ''}${op} xml:space="preserve">${l.map(r => r.hl ? `<tspan fill="${e.hs ? TextFX.tone(e, r) : e.hl}">${esc(r.t)}</tspan>` : esc(r.t)).join('')}</text>`).join('');
       }).join('\n'); const o = `<g id="${esc(name)}" transform="translate(0 ${y})"><rect width="${L.w}" height="${L.h}" fill="${L.bg}"/>\n${b}\n</g>`; y += L.h; return o; }).join('\n');
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${y}" viewBox="0 0 ${W} ${y}"><title>${esc(title)}</title>\n${g}\n</svg>`;
   }
@@ -163,7 +165,11 @@ const Layout = (() => {
   const LAY = { cover: '사진 위 글자', top: '글자 → 사진', under: '사진 → 글자', split: '사진 옆 글자', cards: '카드', steps: '순서', stats: '큰 숫자', quotes: '후기 카드', table: '표', compare: '비교표', faq: '질문·답', statement: '한마디', notice: '안내', price: '가격 카드', record: '큰 숫자 2칸', grid: '크고 작은 카드', versus: '크기로 비교', myth: '오해 → 실제', moment: '상황 → 결과' };
   const TONE = { '': '자동', base: '기본', alt: '연한 면', dark: '어두운 면', accent: '브랜드색' };
   // 글꼴이 다 온 뒤에 그려야 줄바꿈이 맞음
-  async function fonts(text, theme) { const T = THEMES[theme]; await Promise.all([[300, SANS], [400, SANS], [500, SANS], [700, SANS], [900, SANS], [T.hw, T.head]].map(([w, f]) => document.fonts.load(`${w} 30px ${f}`, text || '가').catch(() => {}))); }
+  async function fonts(text, theme, extra = []) { const T = THEMES[theme]; await TextFX.need(extra); await Promise.all([[300, SANS], [400, SANS], [500, SANS], [700, SANS], [900, SANS], [T.hw, T.head], ...extra.filter(k => TextFX.FONTS[k]).map(k => [TextFX.weight(k, T.hw), TextFX.fam(k)])].map(([w, f]) => document.fonts.load(`${w} 30px ${f}`, text || '가').catch(() => {}))); }
+  /* ---------- 움직이는 제목 ----------  제목이 있는 가로 띠만 GIF 로 만들고 위아래는 그대로 이미지 */
+  function band(L, k = 1, stop) { const e = L.els.find(q => q.ref === 'headline'); if (!e) return null; const m = e.size * .55, lo = Math.max(0, e.y - m), hi = Math.min(stop || L.h, e.y + e.h + m); return { y0: Math.floor(lo * k) / k, y1: Math.ceil(Math.min(L.h, hi) * k) / k, e }; }
+  // 띠의 바탕을 한 번만 그려 두고 장면마다 글자만 얹음
+  function mover(L, C, scale, b) { const base = draw(L, C, scale, { y0: b.y0, y1: b.y1, fx: { t: null } }), cv = document.createElement('canvas'); cv.width = base.width; cv.height = base.height; const x = cv.getContext('2d', { willReadFrequently: true }); return { cv, x, frame(k, t, D) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(base, 0, 0); x.setTransform(scale, 0, 0, scale, 0, 0); x.translate(0, -b.y0); TextFX.draw(x, b.e, k, t, D); } }; }
   /* ---------- 썸네일·광고 이미지 ----------  t: { small, big } · 글자가 없으면 사진만 */
   function thumb(t, img, o) {   // o: { w, h, accent, side: 'left'|'bottom' }
     const cv = document.createElement('canvas'), w = cv.width = o.w, h = cv.height = o.h, x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#1b1d21'; x.fillRect(0, 0, w, h); const big = plainT(t.big), small = plainT(t.small), left = o.side === 'left'; if (!big && !small) { if (img) x.drawImage(img, ...crop(img, w, h), 0, 0, w, h); return cv; }
@@ -176,5 +182,5 @@ const Layout = (() => {
     x.textBaseline = 'alphabetic'; x.textAlign = 'left'; [[s1, 1.4, '#ffffff'], [B, 1.18, legible(o.accent, '#1b1d21', 6)]].forEach(([q, lh, c], i) => { if (!q) return; x.font = font(q.f); x.fillStyle = i ? (lum(c) > .2 ? c : '#ffffff') : c; q.L.forEach(l => { x.fillText(l.map(r => r.t).join(''), pad, y + q.f.size * (lh * .5 + .36)); y += q.f.size * lh; }); y += i ? 0 : gap; });
     return cv;
   }
-  return { marks, purple, thumb, W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
+  return { band, mover, marks, purple, thumb, W, THEMES, LAY, TONE, build, draw, svg, toneOf, fonts, contrast, legible };
 })();

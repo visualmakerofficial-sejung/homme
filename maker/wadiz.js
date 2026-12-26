@@ -103,6 +103,7 @@
   // arc: 이야기 줄기를 고르면 첫 화면 다음을 그 순서로 바꾸고, 뒤에서 같은 섹션을 하나씩 뺀다
   function flow(cat, round, len, arc) {
     const C = get(cat), H = Arcs.head(arc); let f = [...C.flow, ...TAIL.filter(t => !C.flow.includes(t))]; if (H.length) { const r = f.slice(1); for (const t of H) { const i = r.indexOf(t); if (i >= 0) r.splice(i, 1); } if (!H.includes('empathy')) for (let i; (i = r.indexOf('empathy')) >= 0;) r.splice(i, 1); f = ['hero', ...H, ...r]; } if (round !== 'again') f = f.filter(t => t !== 'review' && t !== 'again');
+    { const m = f.lastIndexOf('making'), r = f.indexOf('reward'); if (r > 0 && m > r) { f.splice(m, 1); f.splice(r, 0, 'making'); } }   // 만든 사람 이야기는 값보다 먼저
     { const p = f.map((t, i) => t === 'point' ? i : -1).filter(i => i > 0), at = p.length ? p[Math.min(1, p.length - 1)] : Math.max(H.length, f.indexOf('reward') - 2); f.splice(at + 1, 0, 'twist'); }   // 이야기 뒤쪽에 두 번째 궁금증
     if (len === 'short') for (const t of C.cut) { const i = f.lastIndexOf(t); if (i > H.length) f.splice(i, 1); }
     if (round === 'again') { f = f.filter(t => t !== 'review'); const e = f.indexOf('empathy'); if (e > 0 && len === 'short') f.splice(e, 1); f.splice(1, 0, 'record', ...(H[0] === 'again' ? ['review'] : ['again', 'review'])); } return f;
@@ -120,7 +121,7 @@
 - 값은 이득과 근거를 다 말한 뒤 reward 에서 꺼낸다.${banText(lawOf(cat, type)) ? '\n- 심의에서 자주 걸리는 말 (참고만. 막지 않는다. 더 센 문장이 되면 써도 되고, 화면이 보라색으로 표시한다. 단 받지 않은 심사·허가·시험을 받은 것처럼 쓰지는 않는다): ' + banText(lawOf(cat, type)).replace(/쓰지 않는다/g, '걸리기 쉽다').replace(/말하지도 않는다/g, '말하는 것도 걸린다').replace(/말하지 않는다/g, '말하면 걸린다') : ''}`;
   }
   // 설득은 디자인 이미지, 약속·정보는 글로
-  const TEXT = ['faq', 'making', 'why', 'ship', 'maker', 'notice', 'spec', 'event'];
+  const TEXT = ['faq', 'why', 'ship', 'maker', 'notice', 'spec', 'event'];
 
   /* ---------- 리워드 설계 ---------- */
   const PATS = { set: '구성 묶음', bundle: '수량 묶음', early: '얼리버드 단계', choice: '디자인·색상별', ladder: '1·2·3개 계단', full: '풀세트로 유도', world: '할인 대신 짝 상품', duo: '둘이 나누는 1+1', gift: '선물 구성' };
