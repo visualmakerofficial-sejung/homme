@@ -1,11 +1,11 @@
 /* ============================================================
    higgs.js — claude.ai 안에서 여는 화면용 생성 연결 (힉스필드 커넥터)
-   · 무제한 무료로 잡힌 모델만 씀(use_unlim). 만들기 직전에 0크레딧인지 확인하고, 아니면 멈춤
+   · 기본은 준비된 배경(plates.js)이라 여기를 쓰지 않음. '새 배경 만들기'를 고른 때만 힉스필드 크레딧을 씀
+   · 만들기 전에 금액을 조회해 확인창에 보여주고, 승인한 금액보다 비싸지면 멈춤
    · 제품 사진은 보내지 않음. 빈 배경만 만들고 실제 누끼는 이 화면에서 합성
    ============================================================ */
 const Higgs = (() => {
-  const SERVER = 'higgsfield', MODEL = 'seedream_v4_5', NAME = 'Seedream 4.5';
-  const AR = { '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9, '3:2': 1.5, '21:9': 21 / 9, '3:4': .75, '9:16': 9 / 16, '2:3': 2 / 3 };
+  const SERVER = 'higgsfield', MODEL = 'nano_banana_3', NAME = 'Nano Banana 3';
   const URL_OK = /^https:\/\/[a-z0-9.-]+\.(cloudfront\.net|higgsfield\.ai)\/[\w./-]+$/i, UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
   let mcp = null, on = false, why = '힉스필드 연결을 확인하는 중이에요. 잠시만 기다려주세요';
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -33,17 +33,12 @@ const Higgs = (() => {
     if (!mcp) throw fail('OFF', why);
     try { return await mcp.callTool(SERVER, tool, args, { cache: false }); } catch (e) { throw fail(e.code, WHY[e.code] || `힉스필드 오류: ${String(e.message || e.code).slice(0, 160)}`); }
   }
-  const nearest = a => { const [w, h] = a.split(':').map(Number), t = w / h; return Object.keys(AR).sort((p, q) => Math.abs(Math.log(AR[p] / t)) - Math.abs(Math.log(AR[q] / t)))[0]; };
-  const params = (prompt, aspect) => ({ model: MODEL, prompt, aspect_ratio: AR[aspect] ? aspect : nearest(aspect), quality: 'basic', count: 1, use_case: 'places', use_unlim: true });
-  // 0크레딧이 아니면 절대 만들지 않음
-  async function mustBeFree(p) {
-    const t = textOf(await call('estimate_image_cost', { params: p })), m = t.match(/([\d.]+)\s*credits/i);
-    if (!m) throw fail('COST', '비용을 확인하지 못해서 만들지 않았어요');
-    if (+m[1] !== 0) throw fail('COST', `무료가 아니라 ${m[1]}크레딧이 든다고 나와서 만들지 않았어요`);
-  }
-  async function image(prompt, aspect, say = () => {}) {
-    const p = params(prompt, aspect); say('무료인지 확인 중…'); await mustBeFree(p);
-    say('배경 만드는 중…'); const r = await call('generate_image', { params: p }), rt = textOf(r) + ' ' + JSON.stringify(r.structuredContent || ''), ids = [...new Set((rt.match(/job_ids?\W{1,12}[0-9a-f-]{36}/gi) || rt.match(UUID) || []).flatMap(x => x.match(UUID) || []))].slice(0, 4);
+  // 무제한 무료는 Claude 채팅에서만 됨(힉스필드 규칙). 이 화면에서는 크레딧으로만 만들 수 있음
+  const params = prompt => ({ model: MODEL, prompt, aspect_ratio: '3:4', resolution: '2k', count: 1, use_case: 'places', use_unlim: false });
+  async function cost(prompt) { const t = textOf(await call('estimate_image_cost', { params: params(prompt) })), m = t.match(/([\d.]+)\s*credits?\b/i); if (!m) throw fail('COST', '금액을 조회하지 못해서 만들지 않았어요'); return +m[1]; }
+  async function image(prompt, limit, say = () => {}) {
+    const p = params(prompt); say('금액 확인 중…'); const now = await cost(prompt); if (!(now <= limit + 1e-9)) throw fail('COST', `승인한 금액보다 비싸져서(${now}크레딧) 만들지 않았어요`);
+    say('새 배경 만드는 중…'); const r = await call('generate_image', { params: p }), rt = textOf(r) + ' ' + JSON.stringify(r.structuredContent || ''), ids = [...new Set((rt.match(/job_ids?\W{1,12}[0-9a-f-]{36}/gi) || rt.match(UUID) || []).flatMap(x => x.match(UUID) || []))].slice(0, 4);
     if (!ids.length) throw fail('START', '힉스필드가 작업을 시작하지 않았어요: ' + textOf(r).slice(0, 200));
     const jobs = ids.map((job_id, index) => ({ index, job_id })); let url = '';
     for (const t0 = Date.now(); Date.now() - t0 < 300000;) {
@@ -53,7 +48,7 @@ const Higgs = (() => {
       await wait(3000);
     }
     if (!url) throw fail('SLOW', '5분이 지나도 끝나지 않았어요. 힉스필드 보관함에서 결과를 확인해 주세요');
-    say('가져오는 중…'); return { image: await crop(await bring(url, ids[0]), aspect), url, model: `${NAME} (힉스필드 무료)` };
+    say('가져오는 중…'); return { image: await bring(url, ids[0]), url, credits: now };
   }
   // 이 화면은 바깥 그림을 직접 못 열어서, 힉스필드 작업 공간이 줄여 준 그림을 받음
   async function bring(url, id) {
@@ -68,10 +63,5 @@ const Higgs = (() => {
     }
     throw err;
   }
-  async function crop(src, aspect) {
-    const [a, b] = aspect.split(':').map(Number), g = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('받은 그림을 열지 못했어요')); i.src = src; }), t = a / b, r = g.width / g.height;
-    if (Math.abs(r / t - 1) < .01) return src;
-    const w = r > t ? Math.round(g.height * t) : g.width, h = r > t ? g.height : Math.round(g.width / t), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(g, (g.width - w) / 2, (g.height - h) / 2, w, h, 0, 0, w, h); return c.toDataURL('image/jpeg', .95);
-  }
-  return { init, image, ready: () => on, why: () => why, NAME };
+  return { init, image, cost, ready: () => on, why: () => why, NAME };
 })();

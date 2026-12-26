@@ -161,3 +161,16 @@
 .nk-log { font-size: 13px; line-height: 1.7; } .nk-log summary { font-weight: 700; font-size: 14px; cursor: pointer; } .nk-log p { color: var(--ink2); margin: 8px 0; } .nk-la { display: flex; gap: 14px; }
 dialog.nk-fit { margin: auto; border: 0; border-radius: 16px; padding: 20px; max-width: 96vw; max-height: 94vh; overflow: auto; } .nk-fit::backdrop { background: rgba(20,14,12,.55); } .nk-fit h3 { margin: 0 0 4px; } .nk-fit p { margin: 0 0 12px; font-size: 13px; color: #6b5e58; } .nk-fc { position: relative; max-width: 100%; touch-action: none; } .nk-fc canvas { display: block; } .nk-fc i { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 3px solid #fff; border-radius: 50%; background: rgba(200,67,43,.75); box-shadow: 0 0 0 1px #0006; cursor: grab; touch-action: none; } .nk-fr { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; font-size: 13px; }
 @media (max-width: 620px) { .nk-g2 { grid-template-columns: 1fr; } .nk-gp select, .nk-gp input, .nk-guard select { font-size: 16px; } }
+
+/* 배치·배경 고치기 */
+.nk-th { display: inline-block; width: 39px; height: 52px; border-radius: 6px; background: var(--panel2); }
+dialog.nk-ed-dlg { width: min(560px, 96vw); max-height: 94vh; overflow: auto; padding: 16px; }
+.nk-ed-v { position: sticky; top: -16px; z-index: 2; background: #fff; display: flex; justify-content: center; padding: 6px 0 10px; touch-action: none; cursor: grab; min-height: 120px; }
+.nk-ed-v canvas { max-width: 100%; max-height: 46vh; border-radius: 10px; display: block; }
+.vm-dlg .nk-ed label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; font-weight: 700; margin: 6px 0; }
+.vm-dlg .nk-ed input[type=range] { padding: 0; margin: 0; border: 0; height: 32px; width: 100%; accent-color: #e8553a; }
+.nk-ed-t { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin-top: 10px; }
+.vm-dlg .nk-ed-t button { flex: none; padding: 0; aspect-ratio: 3/4; border-radius: 8px; border: 2px solid transparent; }
+.vm-dlg .nk-ed-t button[aria-pressed=true] { border-color: #e8553a; box-shadow: 0 0 0 2px #fff inset; }
+.nk-ed-dlg .b { position: sticky; bottom: -16px; background: #fff; padding: 10px 0; }
+#planTable:has(.nk-th) { min-width: 0; width: 100%; }
