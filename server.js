@@ -542,6 +542,32 @@ async function assembleVideo(body, cuts, job, id) {
 /* ============================================================
    라우팅
    ============================================================ */
+/* ============================================================
+   공유 링크 저장 — 상세페이지 메이커. 비밀번호 없이 쓰지만 외부 API 는 부르지 않음 (비용 0원)
+   · 브라우저가 암호화한 파일만 받음. 열쇠는 링크의 # 뒤에 있어 여기로 오지 않으므로 서버는 내용을 볼 수 없음
+   · 주소 = 암호문의 지문. 다른 내용으로 덮어쓸 수 없고, 서버가 비워졌을 때 같은 파일을 다시 올리면 같은 링크가 살아남
+   · 오래 남는 디스크(/var/data)가 붙어 있으면 거기에, 없으면 임시 폴더에 둠. 임시 폴더는 서버가 새로 켜지면 비워짐
+   ============================================================ */
+const SHARE = { days: 30, one: 20 * 1048576, all: 400 * 1048576 };
+const SHARE_KEEP = (() => { try { fs.accessSync('/var/data', fs.constants.W_OK); return fs.statSync('/var/data').isDirectory(); } catch (e) { return false; } })();
+const SHARE_DIR = path.join(SHARE_KEEP ? '/var/data' : os.tmpdir(), 'vm-share'); fs.mkdirSync(SHARE_DIR, { recursive: true });
+const shareFile = id => path.join(SHARE_DIR, id + '.bin'), shareUp = new Map();
+function shareList() { return fs.readdirSync(SHARE_DIR).filter(f => /^[0-9a-f]{32}\.bin$/.test(f)).map(f => { const p = path.join(SHARE_DIR, f), st = fs.statSync(p); return { p, size: st.size, t: st.mtimeMs }; }); }
+function shareSweep() { try { const old = Date.now() - SHARE.days * 864e5; for (const x of shareList()) if (x.t < old) fs.rmSync(x.p, { force: true }); } catch (e) { /* 다음에 다시 */ } }
+shareSweep(); setInterval(shareSweep, 3600 * 1000).unref();
+async function sharePut(req) {
+  const ip = clientIp(req), now = Date.now(), mine = (shareUp.get(ip) || []).filter(t => now - t < 600000); if (mine.length >= 20) throw fail(429, '공유를 너무 여러 번 올렸어요. 10분 뒤에 다시 해주세요', 'TOO_MANY');
+  mine.push(now); if (shareUp.size > 5000) shareUp.clear(); shareUp.set(ip, mine); if (+req.headers['content-length'] > SHARE.one) throw fail(413, '작업이 20MB를 넘어요', 'TOO_BIG');
+  const buf = await readRaw(req, SHARE.one); if (buf.length < 40 || buf.toString('latin1', 0, 4) !== 'VMS1') throw fail(400, '공유 파일이 아니에요');
+  const id = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32), p = shareFile(id);
+  if (!fs.existsSync(p)) { if (shareList().reduce((n, x) => n + x.size, 0) + buf.length > SHARE.all) throw fail(507, '공유 저장 공간이 꽉 찼어요. 작업 파일로 보내 주세요', 'FULL'); const tmp = path.join(SHARE_DIR, `${id}.${newId()}.tmp`); fs.writeFileSync(tmp, buf); fs.renameSync(tmp, p); }
+  return { id, until: fs.statSync(p).mtimeMs + SHARE.days * 864e5, durable: SHARE_KEEP };
+}
+function shareGet(req, res, id) {
+  let st = null; try { st = fs.statSync(shareFile(id)); } catch (e) { /* 없음 */ } if (!st || st.mtimeMs < Date.now() - SHARE.days * 864e5) throw fail(404, '공유본이 서버에 없어요', 'GONE');
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' }); if (req.method === 'HEAD') return res.end(); fs.createReadStream(shareFile(id)).on('error', () => res.destroy()).pipe(res);
+}
+
 const server = http.createServer(async (req, res) => {
   let u; try { u = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); return res.end('bad request'); }
 
@@ -554,11 +580,14 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           version: '2026-12-25c', auth: { ready: authReady(), ok: on }, gemini: !!CFG.geminiKey, review: true,
           video2: { engines: Object.fromEntries(Object.entries(Pricing.VIDEO).map(([k, m]) => [k, hasKey(m.key)])), ffmpeg: HAS_FFMPEG },
+          share: { durable: SHARE_KEEP, days: SHARE.days },
           ...(on ? { usage: { spent: spent(req), limit: CFG.dailyUsd } } : {}),
         });
       }
       // 다른 사이트에서 이 서버로 요청을 보내지 못하게 막음
       if (req.method === 'POST' && req.headers.origin && req.headers.origin.replace(/^https?:\/\//, '') !== req.headers.host) throw fail(403, '다른 사이트에서 온 요청이에요');
+      if (at === 'POST /api/share') return sendJson(res, 200, await sharePut(req));
+      const sh = /^\/api\/share\/([0-9a-f]{32})$/.exec(u.pathname); if (sh && (req.method === 'GET' || req.method === 'HEAD')) return shareGet(req, res, sh[1]);
       if (at === 'POST /api/login') return sendJson(res, 200, await login(req, res, await readBody(req, 4096)));
       if (!authReady()) throw fail(503, `서버에 비밀번호가 없어서 생성 기능을 잠가 뒀어요. Render 환경변수 APP_PASSWORD를 ${PW_MIN}자 이상으로 넣어주세요`, 'NO_PASSWORD');
       if (!loggedIn(req)) throw fail(401, '비밀번호를 먼저 입력해주세요', 'LOGIN');
