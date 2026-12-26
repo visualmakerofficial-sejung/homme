@@ -250,7 +250,7 @@
   const sceneOf = c => (kindOf().scene || {})[c.id] || c.scene;
   // 이 컷에 보낼 제품 사진: 컨셉에 필요한 역할만 골라 씀
   const refsFor = c => Product.pick(S.cutouts, c.id);
-  const refOf = c => c === S.cutouts[0] || c.transparent ? c.ref : c.refJ;
+  const refOf = c => c.raw ? c.refJ : c === S.cutouts[0] || c.transparent ? c.ref : c.refJ;   // raw: 배경을 지우지 않은 원본을 보냄
   function brief() {
     const K = kindOf(), place = K.place;
     const sz = SEASONS[S.season] || SEASONS['연말·겨울'];
@@ -295,6 +295,8 @@
   }
   // purpose: 8컷 목적 { id, en, message }
   function aiPrompt(c, b, extra, plan, purpose) {
+    const own = purpose && S.prompt8 && S.prompt8[purpose.id];   // 양식으로 받은 최종 프롬프트는 고치지 않고 그대로 씀
+    if (own) return `${own.final}${extra ? `\nAlso: ${extra}.` : ''}${own.neg ? `\nAVOID: ${own.neg}.` : ''}`;
     return buildPrompt(c, b, { plan, purpose, refs: refsFor(c), styles: S.styleRefs.length, aspect: S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra);
   }
   // 라벨 보존: 설계표의 크기·위치를 실제 합성 자리로 옮김
@@ -394,7 +396,7 @@
   const reviewInfo = (job, b) => ({ concept: job.c.t, person: !!job.c.person || job.c.id === 'hand', scene: fill(sceneOf(job.c), { ...b, model: 'the model' }) + (job.plan ? ' ' + CutPlan.en(job.plan) : ''), light: job.plan ? CutPlan.LIGHT[job.plan.light].en : '' });
   // 자동 보정(기본 꺼짐): 화보 기준으로 채점 → 부족하면 지적된 점만 고쳐 1번 다시 만들고, 나은 쪽을 남김
   async function selfFix(job, b, refs, opts) {
-    const product = S.cutouts[0].ref, info = reviewInfo(job, b);
+    const product = refOf(S.cutouts[0]), info = reviewInfo(job, b);
     try {
       const first = await StudioAPI.reviewImage(product, job.result, info); job.usd += first.usd || 0; job.review = first;
       if (first.pass || !first.fix) return;
@@ -509,7 +511,7 @@
     if (act === 'dl') return VM.download(j.result, fileName(j));
     if (act === 'copy') { await navigator.clipboard.writeText(j.prompt).catch(() => {}); toast('프롬프트를 복사했어요'); return; }
     if (act === 'review') {
-      try { const v = await StudioAPI.reviewImage(S.cutouts[0].ref, j.result, reviewInfo(j, brief())); j.review = v; j.usd += v.usd || 0; renderCard(j); updateResCount(); } catch (e) { toast(e.message); }
+      try { const v = await StudioAPI.reviewImage(refOf(S.cutouts[0]), j.result, reviewInfo(j, brief())); j.review = v; j.usd += v.usd || 0; renderCard(j); updateResCount(); } catch (e) { toast(e.message); }
       return;
     }
     if (act === 'redo' || act === 'diff') {
@@ -541,21 +543,21 @@
   // 전달 파일: 받은 원본은 그대로 두고 컷별 프롬프트·설계·검수만 더함. 이미지를 만들지 않아도 저장됨
   function handoffYaml() {
     const b = brief(), list = ensurePlans(), h = S.handoff, form = { product_name: v('bName'), category: v('bType'), main_benefit: v('bBenefit'), target_customer: v('bTarget'), size: v('bSize'), fixed_parts: v('bFacts'), avoid: v('bAvoid') }, U = Handoff.UNKNOWN;
-    const cuts = list.map((x, i) => { const p = S.plans.get(x.key), keep = x.mode === 'keep' && x.c.keep; return { n: i + 1, purpose: x.purpose ? x.purpose.id : 'free', purpose_ko: x.purpose ? x.purpose.ko : x.c.t, message: x.purpose && x.purpose.message || U, concept: x.c.t, layout: p ? CutPlan.ko(p) : {}, aspect: S.aspect, method: keep ? '배경만 AI, 제품은 실제 누끼 합성' : 'AI 생성', final_prompt: keep ? platePrompt(x.c, b, p, x.purpose) : aiPrompt(x.c, b, '', p, x.purpose), negative_prompt: [avoidFor(x.c), b.avoid].filter(Boolean).join(', '), generated: S.jobs.some(j => j.status === 'done' && j.c.id === x.c.id && (j.purpose || {}).id === (x.purpose || {}).id) }; });
+    const cuts = list.map((x, i) => { const p = S.plans.get(x.key), keep = x.mode === 'keep' && x.c.keep; return { n: i + 1, purpose: x.purpose ? x.purpose.id : 'free', purpose_ko: x.purpose ? x.purpose.ko : x.c.t, message: x.purpose && x.purpose.message || U, concept: x.c.t, layout: p ? CutPlan.ko(p) : {}, aspect: S.aspect, method: keep ? '배경만 AI, 제품은 실제 누끼 합성' : 'AI 생성', final_prompt: keep ? platePrompt(x.c, b, p, x.purpose) : aiPrompt(x.c, b, '', p, x.purpose), negative_prompt: !keep && x.purpose && S.prompt8 && S.prompt8[x.purpose.id] ? S.prompt8[x.purpose.id].neg : [avoidFor(x.c), b.avoid].filter(Boolean).join(', '), generated: S.jobs.some(j => j.status === 'done' && j.c.id === x.c.id && (j.purpose || {}).id === (x.purpose || {}).id) }; });
     const add = { made: today(), note: '프롬프트와 설계. generated 가 true 인 컷만 실제로 만든 이미지가 있음', product_group: kindOf().ko, group_rules: Product.DIR[kindId()].ko, need_check: h ? h.ask : Handoff.FIELDS.filter(([k, , m]) => m && k in form && !form[k]).map(([, t]) => `${t.replace(/\s*\(.*$/, '')}: ${U}`), changed_in_form: h ? Object.keys(form).filter(k => h.ok[k] && form[k] !== h.ok[k].replace(/\n/g, k === 'fixed_parts' ? '\n' : ' ')).map(k => `${k}: ${form[k] || '비움'}`) : [], must_shoot: S.set8 ? rows8().filter(r => r.shoot).map(r => `${r.ko}: ${r.shoot}`) : [], cuts, reviews: S.jobs.filter(j => j.status === 'done').map(j => { const g = gradeOf(j); return { file: fileName(j), purpose: j.purpose ? j.purpose.ko : j.c.t, result: GS[g.state], total: g.total == null ? U : g.total, kills: g.kills, todo: g.todo }; }), estimated_cost_usd: +S.jobs.reduce((t, j) => t + (j.usd || 0), 0).toFixed(4) };
     return Handoff.attach(h ? h.raw : '', add);
   }
   function applyHandoff(h) {
     S.handoff = h; const o = h.ok, put = (id, t) => { if (t) { el(id).value = t; } }; put('bName', o.product_name); put('bType', o.category); put('bBenefit', o.main_benefit); put('bTarget', o.target_customer); put('bSize', o.size); put('bFacts', [o.fixed_parts, o.label_text && `라벨 글자: ${o.label_text}`].filter(Boolean).join('\n')); put('bAvoid', o.avoid);
     const m = [...el('bMood').options].find(x => x.value === o.mood); if (m) { el('bMood').value = m.value; el('bMood').dataset.touched = '1'; } const cs = (o.colors || '').match(/#[0-9a-f]{6}\b/gi) || []; if (cs[0]) { el('bColor1').value = cs[0].toLowerCase(); colorTouched = true; } if (cs[1]) el('bColor2').value = cs[1].toLowerCase();
-    el('bKind').value = Handoff.kind(o, Product.guessKind); el('bKind').dataset.touched = '1'; S.msg8 = Object.fromEntries(Object.entries(h.cuts).filter(([k, t]) => Product.PURPOSES[k] && t)); S.set8 = true; S.rights = h.rights.photo && h.rights.logo; el('rightsOk').checked = S.rights; showAsk(); syncKind(); render8(); updateGenInfo(); renderGallery(); toast(h.ask.length ? `칸에 넣었어요. 확인할 것이 ${h.ask.length}개 있어요` : '칸에 넣었어요');
+    el('bKind').value = Handoff.kind(o, Product.guessKind); el('bKind').dataset.touched = '1'; S.msg8 = Object.fromEntries(Object.entries(h.cuts).filter(([k, t]) => Product.PURPOSES[k] && t)); S.prompt8 = Object.fromEntries(Object.entries(h.prompts).filter(([k]) => Product.PURPOSES[k])); S.set8 = true; S.rights = h.rights.photo && h.rights.logo; el('rightsOk').checked = S.rights; showAsk(); syncKind(); render8(); updateGenInfo(); renderGallery(); toast(h.ask.length ? `칸에 넣었어요. 확인할 것이 ${h.ask.length}개 있어요` : '칸에 넣었어요');
   }
   function showAsk() { const a = S.handoff ? S.handoff.ask : [], q = el('askBox'); q.hidden = !a.length; q.innerHTML = a.length ? `<b>확인 필요 ${a.length}개</b><ul>${a.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''; }
   /* ---------------- 상세페이지 8컷 ---------------- */
   function render8() {
     el('set8Box').hidden = !S.set8; el('conceptBox').hidden = el('customRow').hidden = S.set8; el('set8Seg').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', (b.dataset.s8 === '1') === S.set8)); if (!S.set8) { renderConcepts(); return; } const L = rows8(); el('conceptCount').textContent = `${L.filter(on8).length}컷`; el('dir8').textContent = `${kindOf().ko}: ${Product.DIR[kindId()].ko}`;
-    el('set8').innerHTML = L.map((r, i) => `<div class="nk-8 ${on8(r) ? '' : 'off'}" data-id="${r.id}"><label class="nk-8t"><input type="checkbox" data-on ${S.off8.has(r.id) ? '' : 'checked'}><b>${i + 1}. ${r.ko}</b></label><select data-c aria-label="${r.ko} 컨셉">${r.options.map(id => { const c = CONCEPTS.find(x => x.id === id); return `<option value="${id}" ${id === r.concept ? 'selected' : ''}>${c.t}</option>`; }).join('')}</select><input data-m maxlength="160" value="${escapeHtml(r.message)}" placeholder="이 컷이 할 말 하나 (예: ${r.msg})" aria-label="${r.ko} 할 말">${r.shoot ? `<span class="nk-8w">${r.id === 'size' ? '실제 촬영으로 남겨요' : '주의'}: ${r.shoot}</span>` : ''}</div>`).join('');
-    el('set8').querySelectorAll('.nk-8').forEach(d => { const id = d.dataset.id; d.querySelector('[data-on]').onchange = e => { e.target.checked ? S.off8.delete(id) : S.off8.add(id); render8(); updateGenInfo(); }; d.querySelector('[data-c]').onchange = e => { S.pick8[id] = e.target.value; render8(); updateGenInfo(); }; d.querySelector('[data-m]').onchange = e => { S.msg8[id] = e.target.value.trim(); }; });
+    el('set8').innerHTML = L.map((r, i) => `<div class="nk-8 ${on8(r) ? '' : 'off'}" data-id="${r.id}"><label class="nk-8t"><input type="checkbox" data-on ${S.off8.has(r.id) ? '' : 'checked'}><b>${i + 1}. ${r.ko}</b></label><select data-c aria-label="${r.ko} 컨셉">${r.options.map(id => { const c = CONCEPTS.find(x => x.id === id); return `<option value="${id}" ${id === r.concept ? 'selected' : ''}>${c.t}</option>`; }).join('')}</select><input data-m maxlength="160" value="${escapeHtml(r.message)}" placeholder="이 컷이 할 말 하나 (예: ${r.msg})" aria-label="${r.ko} 할 말">${S.prompt8 && S.prompt8[r.id] ? '<span class="nk-8w nk-8p">받은 최종 프롬프트를 그대로 써요. 컨셉과 아래 설계표는 이 컷에 적용되지 않아요 <button type="button" data-np>자동으로 되돌리기</button></span>' : ''}${r.shoot ? `<span class="nk-8w">${r.id === 'size' ? '실제 촬영으로 남겨요' : '주의'}: ${r.shoot}</span>` : ''}</div>`).join('');
+    el('set8').querySelectorAll('.nk-8').forEach(d => { const id = d.dataset.id; d.querySelector('[data-on]').onchange = e => { e.target.checked ? S.off8.delete(id) : S.off8.add(id); render8(); updateGenInfo(); }; d.querySelector('[data-c]').onchange = e => { S.pick8[id] = e.target.value; render8(); updateGenInfo(); }; d.querySelector('[data-m]').onchange = e => { S.msg8[id] = e.target.value.trim(); }; const np = d.querySelector('[data-np]'); if (np) np.onclick = () => { delete S.prompt8[id]; render8(); }; });
   }
   function exportZip() {
     const jobs = (el('onlyPassed').checked ? S.jobs.filter(passed) : S.jobs.filter(j => j.status === 'done'));
@@ -606,12 +608,17 @@
     try {
       const out = await VM.cutout(c.orig, m => say(m.step === 'load' ? `누끼 AI 불러오는 중 ${m.p}%` : '배경 지우는 중…'));
       Object.assign(c, await prepCutout(out));
-      if (!c.transparent) c.err = '배경을 구분하지 못했어요';
+      if (!c.transparent) c.err = '배경을 구분하지 못했어요'; else { c.thin = await thinInside(c.src); c.raw = c.thin > 0.06; if (c.raw) toast('제품과 배경 색이 비슷해서 누끼가 제품까지 지웠어요. 배경째 보내도록 바꿨어요'); }
     } catch (e) { c.err = e.message || String(e); }
     c.busy = '';
     if (!alive()) return;
     renderCutouts(); updateGenInfo();
     if (S.cutouts[0] === c) applyColors();
+  }
+  // 제품 안쪽이 반투명해진 비율. 흰 배경의 흰 제품은 누끼가 몸통까지 깎음
+  async function thinInside(src) {
+    const g = await VM.loadImg(src), k = Math.min(1, 480 / Math.max(g.width, g.height)), w = Math.round(g.width * k), h = Math.round(g.height * k), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(g, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data, A = (i, j) => i < 0 || j < 0 || i >= w || j >= h ? 0 : d[(j * w + i) * 4 + 3], r = Math.max(3, Math.round(Math.max(w, h) * .025)); let n = 0, t = 0;
+    for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) { if (![[r, 0], [-r, 0], [0, r], [0, -r], [r * .7 | 0, r * .7 | 0], [-(r * .7) | 0, -(r * .7) | 0]].every(([a, b]) => A(i + a, j + b) > 20)) continue; n++; if (A(i, j) < 235) t++; } return n ? t / n : 0;
   }
   function renderCutouts() {
     const box = el('cutouts'); box.innerHTML = '';
@@ -619,10 +626,11 @@
       const d = document.createElement('div'); d.className = 'nk-cut' + (i === 0 ? ' main' : '') + (c.busy ? ' busy' : '');
       d.innerHTML = `<div class="nk-cut-img nk-checker"><img src="${c.src}" alt="제품 사진 ${i + 1}">${c.busy ? `<div class="nk-cut-busy"><div class="nk-spin"></div><span data-busy="${c.id}">${escapeHtml(c.busy)}</span></div>` : ''}</div>
         ${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button class="nk-cut-x" title="삭제">×</button>
-        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : i === 0 ? '<span class="warn">배경 있음</span>' : '참고 사진'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.err ? `<br><span class="warn">${escapeHtml(c.err)}</span>` : ''}</div>
-        ${Product.roleUI(c)}${c.busy ? '' : c.transparent ? '<button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : `<button class="nk-cut-fix" data-a="cut">${i ? '배경 지우기' : '배경 다시 지우기'}</button>`}`;
+        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? c.thin > 0.06 ? '<span class="warn">누끼가 제품까지 지웠어요</span>' : '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : i === 0 ? '<span class="warn">배경 있음</span>' : '참고 사진'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.err ? `<br><span class="warn">${escapeHtml(c.err)}</span>` : ''}</div>
+        ${Product.roleUI(c)}${c.busy ? '' : c.transparent ? '<label class="nk-cut-raw"><input type="checkbox" data-raw> 배경째 보내기</label><button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : `<button class="nk-cut-fix" data-a="cut">${i ? '배경 지우기' : '배경 다시 지우기'}</button>`}`;
       d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(S.cutouts.indexOf(c), 1); renderCutouts(); photoTip(''); render8(); updateGenInfo(); if (i === 0) applyColors(); };
       Product.bindRole(d, c, () => { renderConcepts(); updateGenInfo(); photoTip(); });
+      const raw = d.querySelector('[data-raw]'); if (raw) { raw.checked = !!c.raw; raw.onchange = () => { c.raw = raw.checked; }; }
       const fix = d.querySelector('.nk-cut-fix');
       if (fix) fix.onclick = () => fix.dataset.a === 'save' ? VM.download(c.src, `${today()}_${safeName(v('bName') || '제품')}_누끼${i ? '_' + (i + 1) : ''}.png`) : cutBackground(c);
       box.appendChild(d);
