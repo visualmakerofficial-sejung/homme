@@ -19,6 +19,7 @@
     kling_fal: { name: 'Kling 4.0 (fal)',      key: 'fal',    '720p': 0.157, '1080p': 0.235, min: 3, max: 15 },
     seedance: { name: 'Seedance 2.5 (fal)',    key: 'fal',    '720p': 0.473, '1080p': 1.164, min: 4, max: 15 },
   };
+  const DEFAULT_LIMIT = 0;   // 하루 한도 기본값(달러). 0 = 유료 생성 잠금. 열 때는 서버 환경변수 DAILY_LIMIT_USD 로 정함
   const KEYS = { gemini: 'GEMINI_API_KEY', higgsfield: 'HIGGSFIELD_API_KEY', fal: 'FAL_KEY' };   // 엔진이 쓰는 서버 환경변수
   const TEXT = { analyze: 0.02, review: 0.02, hooks: 0.03, plan: 0.06, section: 0.02, fill: 0.05, check: 0.03 };       // 사진 읽기 1회 (넉넉히 잡은 어림값)
   const r4 = n => Math.round(n * 1e4) / 1e4;
@@ -48,5 +49,5 @@
     return { total: r4(total), lines: Object.values(lines) };
   }
   const usd = n => '$' + (n < 0.995 ? n.toFixed(n < 0.1 ? 3 : 2) : n.toFixed(2));
-  return { IMAGE, VIDEO, KEYS, TEXT, REF, price, key, quote, usd };
+  return { DEFAULT_LIMIT, IMAGE, VIDEO, KEYS, TEXT, REF, price, key, quote, usd };
 });

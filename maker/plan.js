@@ -117,7 +117,7 @@
     const o = O[id] || O.custom, out = [];
     o.bg.forEach((bg, i) => o.light.forEach((light, j) => o.cam.forEach((cam, k) => o.size.forEach((size, m) => o.pos.forEach((pos, n) => {
       if (limits && limits.keep && (cam === 'dutch' || cam === 'wide' || cam === 'macro' || size === 'crop')) return;   // 누끼 합성은 정면 사진이라 이 각도와 안 맞음
-      out.push({ bg, light, cam, size, pos, pose: o.pose, prop: o.prop, hex: bgHex(bg, b), pref: i * 0.012 + j * 0.01 + k * 0.006 + m * 0.004 + n * 0.003 });
+      out.push({ bg, light, cam, size, pos, pose: o.pose, prop: o.prop, hex: bgHex(bg, b), pref: i * 0.012 + j * 0.01 + k * 0.006 + m * 0.004 + n * 0.003 - (b.dir && b.dir.bg.includes(bg) ? 0.03 : 0) - (b.dir && b.dir.light.includes(light) ? 0.03 : 0) });
     })))));
     return out.length ? out : limits ? options(id, b) : [];
   }

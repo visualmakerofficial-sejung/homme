@@ -43,10 +43,10 @@
     event:    { ko: '이벤트', goal: '초반 참여를 모으는 혜택', lay: ['cards', 'top'], shot: 'gift', w: true },
   };
   const MODES = {
-    shop: { ko: '일반 상세페이지', d: '스마트스토어·쿠팡·자사몰. 글자까지 디자인한 이미지로 나와요',
+    shop: { ko: '일반 상세페이지', type: '구매 결정 지원형', d: '스마트스토어·쿠팡·자사몰. 비교와 정보로 살지 말지 정하게 도와요',
       flow: { short: ['hero', 'empathy', 'solution', 'points', 'point', 'point', 'proof', 'usecase', 'spec', 'faq', 'cta', 'notice'], long: ['hero', 'empathy', 'solution', 'points', 'point', 'point', 'point', 'detail', 'compare', 'proof', 'howto', 'usecase', 'review', 'package', 'spec', 'faq', 'cta', 'notice'] },
       brief: '스크롤을 멈추게 하는 첫 화면 → 공감 → 해결 → 장점과 근거 → 사용 장면 → 정보 → 망설임 해소 → 지금 살 이유. 처음 보는 사람이 휴대폰으로 빠르게 훑는다고 보고, 섹션마다 할 말을 하나로 줄인다.' },
-    wadiz: { ko: '와디즈 스토리', d: '카테고리별 순서로 기획해요. 설득은 디자인 이미지와 GIF, 메이커·발송 정보는 글로 나와요',
+    wadiz: { ko: '와디즈 스토리', type: '공감·참여 유도형', d: '불편에 공감하고 만든 과정에 참여하게 해요. 카테고리별 순서로 기획해요',
       flow: { short: ['hero', 'making', 'points', 'point', 'point', 'proof', 'spec', 'reward', 'why', 'ship', 'maker', 'faq'], long: ['hero', 'empathy', 'making', 'points', 'point', 'point', 'compare', 'proof', 'detail', 'usecase', 'howto', 'spec', 'reward', 'event', 'why', 'ship', 'maker', 'faq'] },
       brief: '서포터가 던지는 질문 순서대로: 이게 뭐지 → 나한테 왜 좋지 → 믿어도 되나 → 왜 지금. 쇼핑몰 광고처럼 쓰지 말고 메이커가 1인칭으로 직접 설명한다. 만들게 된 계기와 시행착오를 솔직하게 쓰고, 핵심 장점은 2~3개로 압축한다. 한 섹션은 휴대폰 한 화면에서 끝나게 짧게 쓰고, 말한 것은 바로 아래 사진이나 움직임으로 보여준다.' },
   };
@@ -316,6 +316,9 @@ ${data(b)}
       const pf = T.findIndex(s => ['proof', 'demo', 'review', 'record'].includes(s.type)); if (rw > 0 && pf > rw) add(rw + 1, 'mid', '근거보다 값이 먼저 나와요', '시연이나 근거를 리워드 앞으로 옮기세요');
       if (/^beauty/.test(o.cat || '')) { T.forEach((s, i) => { if (/전\s*[·,\/→]?\s*후|비포|애프터|before/i.test(s.visual.desc) && s.visual.kind !== 'none') add(i + 1, s.visual.kind === 'gen' ? 'high' : 'mid', '사용 전후 비교 장면이에요', s.visual.kind === 'gen' ? 'AI로 만든 전후 사진은 쓰면 안 돼요. 바르는 장면으로 바꾸세요' : '식약처는 전후 사진을 오인 광고 예시로 들어요. 시험 자료와 조건이 없으면 빼세요'); }); }
     }
+    // 판매처별로 꼭 해야 하는 일: 일반몰은 결정을 돕고, 와디즈는 공감과 참여를 끌어냄
+    if (!wadiz) { if (!has('spec')) add(0, 'mid', '구매 결정에 필요한 제품 정보표가 없어요', '크기·소재·구성을 표로 넣으세요'); if (!has('compare') && !has('proof')) add(0, 'low', '고를 이유를 비교하는 단락이 없어요', '기존 방식과 비교하거나 근거를 넣으세요'); }
+    else if (!T.some(s => ['empathy', 'making', 'moment', 'myth'].includes(s.type))) add(0, 'mid', '공감하는 단락이 없어요', '불편한 순간이나 만들게 된 계기를 앞쪽에 넣으세요');
     if (T[0] && T[0].type !== 'hero') add(1, 'mid', '첫 섹션이 첫 화면이 아니에요', '첫 화면을 맨 위로 올리세요');
     if (T.filter(s => s.type === 'point').length > 3) add(0, 'low', '장점 상세가 4개를 넘어요', '가장 센 2~3개로 줄이세요');
     if (plan.strategy.usps.some(u => !u.proof)) add(0, 'mid', `근거가 없는 소구점이 있어요: ${plan.strategy.usps.filter(u => !u.proof).map(u => u.t).join(', ')}`, '인증·시험·사용 장면 중 하나로 증명하세요');

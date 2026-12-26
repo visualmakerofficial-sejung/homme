@@ -51,6 +51,7 @@ const StudioAPI = (() => {
       if (!server.gemini) return no('NO_KEY', '서버에 Gemini 키(GEMINI_API_KEY)가 없어요');
       if (!server.auth.ready) return no('NO_PASSWORD', '서버에 비밀번호(APP_PASSWORD)가 없어서 생성을 잠가 뒀어요. Render 환경변수에 넣으면 열려요');
       if (!server.auth.ok) return no('LOGIN', '비밀번호를 입력하면 생성할 수 있어요');
+      if (kind !== 'assemble' && server.usage && server.usage.limit <= 0) return no('ZERO', '비용 한도가 0원이라 유료 생성을 잠가 뒀어요. 열려면 Render의 DAILY_LIMIT_USD 값을 바꾸세요');
       if (kind === 'assemble' && !server.video2.ffmpeg) return no('NO_FFMPEG', '서버에 편집 도구(ffmpeg)가 없어요');
       return { ok: true, via: 'server' };
     }
@@ -58,6 +59,7 @@ const StudioAPI = (() => {
     if (sandboxed()) return no('PREVIEW', '이 미리보기는 외부 연결이 막혀 있어서 생성이 안 돼요. Render 개발 사이트에서 만들 수 있어요');
     if (kind === 'text') return no('NO_SERVER', '서버가 없는 주소예요. Render 사이트에서 하거나, 기획 틀에 직접 써주세요');
     if (kind !== 'image') return no('NO_SERVER', '영상은 서버가 있는 Render 개발 사이트에서만 만들 수 있어요');
+    if (Pricing.DEFAULT_LIMIT <= 0) return no('ZERO', '비용 한도가 0원이라 유료 생성을 잠가 뒀어요. 누끼와 컷 설계, 프롬프트 저장은 돼요');
     if (!getSettings().geminiKey) return no('NO_KEY', '서버가 없는 주소예요. Render 개발 사이트에서 하거나, API 연결에 본인 Gemini 키를 넣어야 해요');
     return { ok: true, via: 'browser' };
   }
@@ -93,7 +95,7 @@ const StudioAPI = (() => {
   /* ---------- 비용 확인 ----------
      confirmCost(items, {title}) : 장수·모델·예상 금액을 보여주고 [확인]을 눌러야 승인됨. 취소하면 false
      생성 함수는 승인된 항목이 없으면 스스로 확인창을 띄움 → 묻지 않고 돈이 나가는 길이 없음 */
-  const LOCAL_LIMIT = 3, LOCAL_KEY = 'vmSpend_v1';
+  const LOCAL_LIMIT = Pricing.DEFAULT_LIMIT, LOCAL_KEY = 'vmSpend_v1';
   const day = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   function localSpent() { try { const j = JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}'); return j.day === day() ? j.usd || 0 : 0; } catch (e) { return 0; } }
   function addLocal(u) { try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ day: day(), usd: localSpent() + u })); } catch (e) { /* 무시 */ } }

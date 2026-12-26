@@ -3,23 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VISUAL MAKER STUDIO — 누끼 컨셉 연출</title>
-<meta name="robots" content="noindex">
+<title>연출 스튜디오 · 연출 사진 | VISUAL MAKER</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261225b">
-<link rel="stylesheet" href="nukki.css?v=20261225b">
+<link rel="stylesheet" href="studio.css?v=20261226n">
+<link rel="stylesheet" href="nukki.css?v=20261226n">
 </head>
 <body>
 <div class="stu nk">
   <!-- ============ 상단바 ============ -->
   <header class="stu-top">
     <div class="stu-brand">
-      <h1>VISUAL MAKER <span class="stu-badge">누끼 연출</span></h1>
+      <h1>VISUAL MAKER <span class="stu-badge">연출 스튜디오 · 사진</span></h1>
       <p>제품 사진 <b>여러 장</b>을 합쳐 이해해서 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 한 번에. 컷마다 원본과 비교해 검수하고, 통과한 컷만 고화질로 내려받으세요.</p>
     </div>
     <div class="stu-top-actions">
       <button class="tbtn" id="btnSettings">🔑 API 연결</button>
-      <a class="tbtn ghost" href="video.html">🎬 제품 영상</a>
+      <a class="tbtn ghost" href="video.html">영상 만들기</a>
       <a class="tbtn ghost" href="studio.html">← 스튜디오</a>
     </div>
   </header>
@@ -50,9 +49,10 @@
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">2</span><span class="step-dot">·</span> 제품 브리프</div>
-      <button type="button" class="link-btn" id="btnAutoFill">🧠 이미지로 자동 채우기</button>
+      <div><button type="button" class="link-btn" id="btnHandoff">기획 양식 붙여넣기</button> <button type="button" class="link-btn" id="btnAutoFill">🧠 이미지로 자동 채우기</button></div>
     </div>
     <div class="nk-brief-st" id="briefStatus" role="status" hidden></div>
+    <div class="nk-ask" id="askBox" hidden></div>
     <div class="nk-brief">
       <label class="nk-f">제품명<input id="bName" placeholder="예: 비쥬얼 텀블러 500"></label>
       <label class="nk-f">제품 종류<input id="bType" placeholder="예: 스테인리스 텀블러, 앰플, 무선 이어폰"></label>
@@ -77,7 +77,11 @@
   <!-- ============ 3. 컨셉 선택 ============ -->
   <section class="step">
     <div class="step-head">
-      <div class="step-t"><span class="step-n">3</span><span class="step-dot">·</span> 컨셉 선택 <span class="nk-cnt" id="conceptCount"></span></div>
+      <div class="step-t"><span class="step-n">3</span><span class="step-dot">·</span> 컷 정하기 <span class="nk-cnt" id="conceptCount"></span></div>
+      <div class="seg" id="set8Seg"><button type="button" class="seg-btn on" data-s8="1">상세페이지 8컷</button><button type="button" class="seg-btn" data-s8="0">컨셉 직접 고르기</button></div>
+    </div>
+    <div id="set8Box"><p class="nk-8d" id="dir8"></p><div class="nk-8s" id="set8"></div></div>
+    <div id="conceptBox" hidden>
       <div class="concepts-quick">
         <button type="button" class="mini-link" id="cWadiz">이 제품 추천 8종</button>
         <button type="button" class="mini-link" id="cPro">광고 화보 추천 8종</button>
@@ -85,10 +89,10 @@
         <button type="button" class="mini-link" id="cAll">전체</button>
         <button type="button" class="mini-link" id="cNone">해제</button>
       </div>
-    </div>
     <div class="nk-concepts" id="conceptGrid"></div>
+    </div>
     <div class="nk-custom">
-      <label class="nk-f nk-wide">직접 컨셉 추가 (선택)<input id="customConcept" placeholder="예: 캠핑장 우드 테이블 위, 해질녘 랜턴 불빛"></label>
+      <label class="nk-f nk-wide" id="customRow">직접 컨셉 추가 (선택)<input id="customConcept" placeholder="예: 캠핑장 우드 테이블 위, 해질녘 랜턴 불빛"></label>
       <div class="nk-f nk-wide nk-style">스타일 참고 이미지 (선택 · 최대 2장)
         <div class="nk-style-row"><button type="button" class="mini-link" id="btnStyleRef">🖼️ 참고 이미지 넣기</button><input type="file" id="styleInput" accept="image/*" multiple hidden><div class="nk-style-thumbs" id="styleThumbs"></div></div>
         <div class="nk-style-s">이런 느낌으로 만들고 싶은 광고 사진을 넣으면 조명·색감·세트 느낌만 따라 해요. 참고 사진 속 제품·로고·글자·인물은 가져오지 않아요.</div>
@@ -173,6 +177,7 @@
   <div class="gen-bar">
     <button class="gen-btn" id="btnGen">연출컷 만들기</button>
     <div class="gen-info" id="genInfo"></div>
+    <button type="button" class="tbtn" id="btnYaml">전달 양식 저장 (프롬프트 포함 · 무료)</button>
   </div>
 
   <!-- ============ 결과 ============ -->
@@ -180,12 +185,12 @@
     <div class="nk-res-head">
       <div class="result-label">🖼️ 연출 결과 <span id="resCount"></span></div>
       <div class="nk-res-acts">
-        <label class="nk-check"><input type="checkbox" id="onlyPassed"> 검수 통과만</label>
+        <label class="nk-check"><input type="checkbox" id="onlyPassed"> 합격만</label>
         <button class="tbtn" id="btnZip">⬇ ZIP 다운로드</button>
         <button class="tbtn" id="btnJson">📄 프롬프트·설정 저장</button>
       </div>
     </div>
-    <div class="nk-qa-guide">컷마다 <b>모양 · 로고/글자 · 색</b>을 원본과 비교해 체크하세요. 셋 다 체크된 컷이 '검수 통과'예요. <b>비슷해요</b> 표시가 붙은 컷은 '다르게 다시'로 새로 뽑을 수 있어요(누르면 금액부터 확인). 제품이 바뀐 컷은 <b>🔒 라벨 보존</b>으로 다시 뽑으면 원본 누끼가 그대로 들어가요.</div>
+    <div class="nk-qa-guide"><b>모양 · 로고/글자 · 색</b>을 원본과 대조해 체크한 뒤 검수표에 점수를 넣으세요. <b>90점 이상</b>이고 제품 동일성이 9점 이상이어야 합격이에요. AI 점수는 제안일 뿐이고, 사람이 대조하지 않으면 합격이 안 돼요.<br><label class="nk-check"><input type="checkbox" id="rightsOk"> 사진·상표를 써도 되는 권리를 확인했어요</label></div>
     <div class="nk-gallery" id="gallery"></div>
   </section>
 </div>
@@ -222,13 +227,14 @@
   </div>
 </div>
 
-<script src="pricing.js?v=20261225b"></script>
-<script src="criteria.js?v=20261225b"></script>
-<script src="product.js?v=20261225b"></script>
-<script src="plan.js?v=20261225b"></script>
-<script src="cutcheck.js?v=20261225b"></script>
-<script src="studio-api.js?v=20261225b"></script>
-<script src="vm-shared.js?v=20261225b"></script>
-<script src="nukki.js?v=20261225b"></script>
+<script src="pricing.js?v=20261226n"></script>
+<script src="criteria.js?v=20261226n"></script>
+<script src="product.js?v=20261226n"></script>
+<script src="plan.js?v=20261226n"></script>
+<script src="cutcheck.js?v=20261226n"></script>
+<script src="studio-api.js?v=20261226n"></script>
+<script src="vm-shared.js?v=20261226n"></script>
+<script src="handoff.js?v=20261226n"></script>
+<script src="nukki.js?v=20261226n"></script>
 </body>
 </html>
