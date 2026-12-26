@@ -104,3 +104,17 @@ details.box > summary { font-weight: 700; cursor: pointer; font-size: 16px; } de
 @media (max-width: 620px) { .galg { grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; } .gp { height: 210px; } .galh, .stl, .galf { padding-left: 14px; padding-right: 14px; } .stl label { grid-template-columns: 24px 1fr; } .stl .note { grid-column: 2; } .sticky .btn.big { padding: 11px 14px; font-size: 14.5px; min-height: 46px; } .galh .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px; padding: 0 14px 2px; } .galh .chips button { flex: none; } .des ~ .sticky { gap: 6px; flex-wrap: nowrap; } .des ~ .sticky .btn { padding: 11px 12px; font-size: 14px; white-space: nowrap; } }
 
 .asks { border-color: #e6bd2f; background: #fffaea; } .asks ul { margin: 8px 0 0; padding-left: 20px; font-size: 14px; } .pick .rec { margin-left: 4px; } .apc { display: flex; gap: 9px; align-items: flex-start; padding: 6px 0; font-size: 14.5px; cursor: pointer; } .apc input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; margin-top: 2px; }
+
+/* 고치면서 보는 미리보기 */
+.lvw { display: none; } .chips.sc { flex-wrap: wrap; } .hbx .in[data-hl] { margin: 0; }
+.pst { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; } .pst button { flex: none; width: 76px; height: 76px; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; } .pst img { width: 100%; height: 100%; object-fit: cover; display: block; } .pst button[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: -3px; } .pst .pa { font-size: 13px; font-weight: 700; border-style: dashed; }
+.tgv { position: sticky; top: 0; z-index: 3; background: #fff; }
+@media (max-width: 860px) {
+  .panel.open { top: 46px; bottom: 76px; max-height: none; padding: 0 12px 16px; }
+  .lvw { display: block; position: sticky; top: 0; z-index: 6; margin: 0 -12px 12px; background: #dfe2e6; box-shadow: 0 4px 14px rgba(0,0,0,.16); } .lvv { position: relative; height: 36vh; overflow: hidden; touch-action: none; } .lvc { position: absolute; } .lvc canvas { display: block; width: 100%; } .lvc > canvas:first-child { height: 100%; }
+  .lvt { display: flex; gap: 6px; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--line); } .lvt button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 12px; font-size: 13px; min-height: 34px; } .lvt button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 700; } .lvt [data-lp] { margin-left: auto; }
+  .chips.sc, .pst { flex-wrap: nowrap; overflow-x: auto; margin-left: -14px; margin-right: -14px; padding: 2px 14px 6px; } .chips.sc button { flex: none; } body.editing { overflow: hidden; }
+}
+.gpv { max-width: 420px; margin: 12px auto; } .gpv canvas { max-height: 36vh; object-fit: contain; background: var(--soft); }
+.gpv { position: sticky; bottom: 0; z-index: 3; background: #fff; padding: 8px 0; box-shadow: 0 -8px 14px -10px rgba(0,0,0,.25); }
+.gpv canvas { display: block; margin: 0 auto; max-width: 100%; max-height: 28vh; border-radius: 10px; }
