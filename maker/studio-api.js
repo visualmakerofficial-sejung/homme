@@ -28,7 +28,9 @@ const StudioAPI = (() => {
   const onChange = fn => listeners.push(fn);
   const changed = () => listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } });
 
+  const higgs = () => typeof Higgs !== 'undefined' ? Higgs : null;
   async function init() {
+    if (higgs() && sandboxed()) { Higgs.init().then(changed); changed(); return server; }
     if (location.protocol === 'file:') return server;
     try {
       const r = await fetch('/api/config', { cache: 'no-store' });
@@ -56,6 +58,7 @@ const StudioAPI = (() => {
       return { ok: true, via: 'server' };
     }
     if (sandboxed() && kind === 'text') return { ok: true, via: 'claude' };
+    if (higgs() && sandboxed() && kind === 'image') return Higgs.ready() ? { ok: true, via: 'higgs' } : no('HIGGS', Higgs.why());
     if (sandboxed()) return no('PREVIEW', '이 미리보기는 외부 연결이 막혀 있어서 생성이 안 돼요. Render 개발 사이트에서 만들 수 있어요');
     if (kind === 'text') return no('NO_SERVER', '서버가 없는 주소예요. Render 사이트에서 하거나, 기획 틀에 직접 써주세요');
     if (kind !== 'image') return no('NO_SERVER', '영상은 서버가 있는 Render 개발 사이트에서만 만들 수 있어요');
@@ -104,6 +107,7 @@ const StudioAPI = (() => {
   async function confirmCost(items, o = {}) {
     const st = status(items.some(i => i.t === 'video') ? 'video' : 'image');
     if (!st.ok) { if (st.code === 'LOGIN' && await login()) return confirmCost(items, o); if (st.code !== 'LOGIN') throw Object.assign(new Error(st.reason), { code: st.code }); return false; }
+    if (st.via === 'higgs') return !!await dialog(`<h3>${esc(o.title || '이대로 만들까요?')}</h3><table><tr><td>배경 이미지 · ${esc(Higgs.NAME)}<br><span style="color:#8a7b74">힉스필드 무제한 무료 이용분 × ${items.length}</span></td><td>0크레딧</td></tr></table><p>한 장마다 무료인지 먼저 확인하고, 크레딧이 든다고 나오면 만들지 않고 멈춰요. 제품 사진은 밖으로 보내지 않아요.</p><div class="b"><button type="button" data-no autofocus>취소</button><button type="button" class="ok">무료로 만들기</button></div>`, (d, end) => { d.querySelector('.ok').onclick = () => end(true); });
     let q;
     if (st.via === 'server') q = await postJson('/api/quote', { items });
     else { q = Pricing.quote(items); if (!q) throw new Error('단가를 모르는 항목이라 만들 수 없어요'); q = { ...q, id: 'local', spent: localSpent(), limit: LOCAL_LIMIT, over: localSpent() + q.total > LOCAL_LIMIT }; }
@@ -176,6 +180,7 @@ const StudioAPI = (() => {
     images = (images || []).filter(Boolean);
     const aspect = V2_AR.includes(opts.aspect) ? opts.aspect : '4:5', size = ['1K', '2K', '4K'].includes(opts.size) ? opts.size : '2K', model = opts.model || IMAGE_MODEL;
     const st = status('image'); if (!st.ok && st.code !== 'LOGIN') throw Object.assign(new Error(st.reason), { code: st.code });
+    if (st.via === 'higgs') { const t1 = Date.now(), r = await Higgs.image(prompt, opts.aspect || '4:5', opts.say); if (opts.onMeta) opts.onMeta({ model: r.model, ms: Date.now() - t1, usd: 0, url: r.url }); return r.image; }
     const ok = await take({ t: 'image', model, size, refs: images.length }, opts.title), t0 = Date.now();
     if (ok.id !== 'local') {
       const j = await postJson('/api/photo', { prompt, productImages: images, aspect, imageSize: size, model, background: opts.background || '', approval: ok.id });
