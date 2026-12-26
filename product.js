@@ -13,9 +13,11 @@
     state:   { ko: '다른 상태', en: 'the same product in ANOTHER STATE such as open, folded or switched on (use it only if the scene shows that state)' },
     package: { ko: '패키지', en: 'its retail PACKAGE (not the product itself; show it only if the scene asks for the package)' },
     parts:   { ko: '구성품', en: 'the PARTS and accessories that come with it (show them only if the scene asks for them)' },
+    bare:    { ko: '기기 없는 모습', en: 'the product ALONE with no phone, watch or other device on it (use it for the true shape of the empty stand and pads)' },
+    top:     { ko: '위에서 본 모습', en: 'the same product seen from ABOVE (use it for the top side; allows a top-down view)' },
     use:     { ko: '사용 장면', en: 'the product IN USE (learn its true size against a person or a room and how it is held; do not copy the people or the place)' },
   };
-  const GUESS = [[/디테일|detail|close|확대|클로즈/i, 'detail'], [/패키지|package|pack|박스|box|포장/i, 'package'], [/구성|부품|parts|kit|세트/i, 'parts'], [/사용|착용|use|life|wear/i, 'use'], [/접|펼|열|fold|open|닫/i, 'state']];
+  const GUESS = [[/디테일|detail|close|확대|클로즈/i, 'detail'], [/패키지|package|pack|박스|box|포장/i, 'package'], [/구성|부품|parts|kit|세트/i, 'parts'], [/사용|착용|use|life|wear/i, 'use'], [/접|펼|열|fold|open|닫/i, 'state'], [/기기\s*없|빈\s*거치|bare|empty/i, 'bare'], [/위에서|top/i, 'top']];
   const guessRole = (name, i) => i === 0 ? 'whole' : (GUESS.find(([re]) => re.test(name || '')) || [0, 'angle'])[1];
 
   /* ---------- 큰 제품(가구·자전거·텐트)은 손바닥만 한 제품용 연출을 못 씀 → 장면을 바꿔 씀 ---------- */
@@ -24,11 +26,11 @@
     life: 'An editorial photograph in {place}, at true size next to architecture or landscape, placed exactly where and how it is really used, caught at a quiet moment just before or after someone uses it. Real floor or ground contact.',
     mood: 'An atmospheric wide photograph in {place}: the product is part of a quiet scene, low sun and long shadows cross it, one trace of a person (a jacket, a book, a mug) nearby at correct size.',
     macro: 'An extreme close-up of the single most convincing construction detail of the product (joint, weld, seam, hinge, zipper, grain or thread), exactly as in the close-up reference, filling the frame with real surface.',
-    pedestal: 'An architectural portrait: the full-size product stands on a wide, low concrete or stone platform in an empty modern building with one large opening of light behind it. Museum-like restraint, true size.',
+    pedestal: 'An architectural portrait: the full-size product stands on the real concrete or stone floor of an empty modern building with one large window behind it. Restraint, true size.',
     season: 'A seasonal campaign photograph for {season} at true size in {place}, with one single large seasonal gesture ({seasonProps}) instead of scattered decorations.',
     nature: 'The full-size product stands outdoors in real landscape that fits it, on believable ground, weather and air visible, nothing miniature.',
     pop: 'A bold graphic studio shot of the full-size product against one saturated wall-and-floor color, seen from an unusual but believable angle, its hard shadow a strong shape of its own.',
-    mono: 'A tone-on-tone set at room scale in ONE hue ({c1}): wall, floor and one oversized simple form, with the full-size product standing on the floor.',
+    mono: 'A tone-on-tone set at room scale in ONE hue ({c1}): a painted wall and floor, with the full-size product standing on the floor.',
     noir: 'A low-key studio portrait of the full-size product in near darkness; light only draws its main contour lines and one material.',
     m_look: 'A lookbook photograph of {model} really using the product in {place}, whole body or three-quarter framing, correct human-to-product size, natural posture, the product fully visible and in focus.',
     m_floor: 'A studio cover of {model} together with the full-size product on seamless paper (sitting on it, leaning on it or standing beside it the way it is really used), bodies and product in correct relative size.',
@@ -58,10 +60,10 @@
         rise: { key: 'The complete product in three-quarter back view on a dark studio floor, long soft highlights along its contour.', act: 'The product rotates on its own axis by about 120 degrees until it faces the camera, light rolling over every curve, and stops precisely.' },
         land: { key: 'Hero frame. The complete product stands on the floor in {place}, whole silhouette visible.', act: 'Morning light moves across the floor and climbs up the product, a curtain moves slightly, dust floats in the light. Camera almost locked.' } } },
     camp: { ko: '텐트·캠핑', big: true, re: /텐트|타프|침낭|캠핑|랜턴|배낭|아웃도어|매트|화로/, place: 'a quiet mountain meadow or lakeside at blue hour', scale: 'full size; a tent for two is about 210 x 140 cm and 110 cm tall',
-      truth: 'number and curve of the poles, door and window positions, seam lines, guy lines and pegs, fabric color panels; it is pitched taut on real ground', need: ['whole', 'angle', 'detail', 'state', 'parts', 'use'], style: 'fall', matter: 'rain drops, pine needles and drifting mist',
+      truth: 'number and curve of the poles, door and window positions, seam lines, guy lines and pegs, fabric color panels; it is pitched taut on real ground', need: ['whole', 'angle', 'detail', 'state', 'parts', 'use'], style: 'fall', matter: 'rain drops, pine needles and grass',
       film: { hook: { key: 'Extreme macro of the taut fabric and one seam: big rain drops are ALREADY hitting it, bursting and beading.', act: 'Heavy drops hit the fabric, burst, bead and run off; the fabric trembles and stays dry; the camera slides along the seam.' },
-        rise: { key: 'The complete pitched product in {place}, dark, mist moving behind it.', act: 'A warm lamp switches on inside and the whole product glows from within; mist and grass move in the wind, fabric breathes slightly.' },
-        land: { key: 'Hero frame. The complete product in {place}, whole silhouette visible, glowing softly, generous calm sky.', act: 'Wind calms, mist drifts away behind the product, the inner glow brightens slightly. Camera almost locked.' } } },
+        rise: { key: 'The complete pitched product in {place}, dark, grass moving behind it.', act: 'A warm lamp switches on inside and the whole product glows from within; grass moves in the wind, fabric breathes slightly.' },
+        land: { key: 'Hero frame. The complete product in {place}, whole silhouette visible, glowing softly, generous calm sky.', act: 'Wind calms, the grass behind the product stands still, the inner glow brightens slightly. Camera almost locked.' } } },
     fashion: { ko: '패션·잡화', re: /가방|신발|운동화|옷|셔츠|티셔츠|바지|자켓|코트|모자|지갑|시계|주얼리|반지|목걸이|안경|벨트|양말/, place: 'a city street or a sunlit room', scale: 'true wearable size',
       truth: 'cut, stitching, pattern repeat, hardware, sole and strap shape, logo position', need: ['whole', 'angle', 'detail', 'use'], fit: ['hero', 'life', 'macro', 'mono', 'float', 'bind', 'm_look', 'm_floor'], off: ['water', 'bubble', 'lab', 'pour', 'texture', 'ingredient'], style: 'glint', matter: 'threads and fine dust in the light' },
     living: { ko: '생활용품·기타', re: /./, place: 'the real place where it is used every day', scale: 'as given', truth: 'silhouette, number of parts, lid, handle and joint shapes, logo and printed text', need: ['whole', 'angle', 'detail', 'package'], fit: ['hero', 'life', 'mood', 'macro', 'pedestal', 'season', 'flatlay', 'hand'], ok: ALL_SMALL, style: 'fall' },
@@ -90,20 +92,20 @@
   };
   // 제품군별 배경·빛 우선순위와 소품·주의점 (CutPlan 의 배경·빛 이름)
   const DIR = {
-    beauty:    { bg: ['tonal', 'pale', 'cream', 'water'], light: ['through', 'halo', 'strip'], prop: 'at most two: the real ingredient, water or one smooth form', care: 'no before/after, no changed skin condition, no medical look; liquid color and fill level as in the reference', ko: '투명한 빛 · 원료와 물 · 전후 비교와 의료 느낌 금지' },
+    beauty:    { bg: ['tonal', 'pale', 'cream', 'water'], light: ['through', 'halo', 'strip'], prop: 'at most two: the real ingredient, water or a real bathroom object', care: 'no before/after, no changed skin condition, no medical look; liquid color and fill level as in the reference', ko: '투명한 빛 · 원료와 물 · 전후 비교와 의료 느낌 금지' },
     food:      { bg: ['cream', 'warm', 'linen', 'stone'], light: ['window', 'rake', 'sun'], prop: 'only ingredients that are really in it, a plain dish or board', care: 'portion, filling and color as in the reference; never add toppings that are not included', ko: '창가 빛 · 실제 원재료만 · 양과 속재료 부풀리기 금지' },
     device:    { bg: ['silver', 'black', 'deep', 'room'], light: ['strip', 'spot', 'rake'], prop: 'at most one everyday object for scale', care: 'ports, buttons and screen exactly as in the reference; no invented interface, sparks or performance effects', ko: '긴 띠 빛 · 크기 비교 소품 1개 · 가짜 화면과 성능 효과 금지' },
-    fashion:   { bg: ['contrast', 'silver', 'warm', 'linen'], light: ['sun', 'window', 'flash'], prop: 'clothing of the wearer or one simple block', care: 'pattern repeat, stitching, hardware count and logo position unchanged; true wearable size', ko: '또렷한 그림자 · 봉제선·장식 개수 유지 · 착용 크기 유지' },
+    fashion:   { bg: ['contrast', 'silver', 'warm', 'linen'], light: ['sun', 'window', 'flash'], prop: 'clothing of the wearer or one real chair or bench', care: 'pattern repeat, stitching, hardware count and logo position unchanged; true wearable size', ko: '또렷한 그림자 · 봉제선·장식 개수 유지 · 착용 크기 유지' },
     living:    { bg: ['linen', 'room', 'cream', 'side'], light: ['window', 'sun', 'halo'], prop: 'things that really stand next to it at home', care: 'true size against known objects; show no effect that was not confirmed', ko: '집 안 햇빛 · 실제로 옆에 두는 물건 · 확인 안 된 효과 금지' },
     furniture: { bg: ['room', 'linen', 'stone', 'cream'], light: ['window', 'rake', 'sun'], prop: 'one rug, plant or book at true size', care: 'legs, joints and proportions unchanged; all legs touch the floor', ko: '방 안 낮은 햇빛 · 소품 1개 · 다리 수와 비율 유지' },
     camp:      { bg: ['green', 'sky', 'night', 'stone'], light: ['rake', 'through', 'spot'], prop: 'one real camping item at true size', care: 'pole count, seams and panels unchanged; no fire near fabric', ko: '새벽·해질녘 야외 · 폴대와 봉제선 유지 · 천 옆 불 금지' },
     bike:      { bg: ['room', 'sky', 'stone', 'silver'], light: ['sun', 'rake', 'strip'], prop: 'none, or a helmet at true size', care: 'spokes, chain and cables complete; it is supported believably; riders wear a helmet', ko: '이른 아침 길 · 바퀴살과 체인 유지 · 타는 사람은 헬멧' },
   };
   // 이 제품의 8컷. 사진이 없어 증명할 수 없는 컷은 컨셉을 바꾸고, 그래도 안 되면 shoot(실제 촬영)로 표시
-  function set8(kind, photos = [], size = '', choice = {}) {
+  function set8(kind, photos = [], size = '', choice = {}, allow = null) {
     const K = SET8[kind] ? kind : 'living', have = new Set(photos.map(p => p.role)), NEED = { pack: 'package', set: 'parts' }, used = new Set();
-    return Object.keys(PURPOSES).map(id => { const all = SET8[K][id], can = all.filter(c => !NEED[c] || have.has(NEED[c])), pickC = can.includes(choice[id]) ? choice[id] : can.find(c => !used.has(c)) || can[0]; used.add(pickC);
-      const why = id === 'size' ? !pickC ? '구성품 사진이 있어야 해요' : !size ? '실제 크기를 적어야 해요' : '' : id === 'detail' && photos.length && !have.has('detail') ? '디테일 사진이 없어서 지어낼 수 있어요' : ''; return { id, ...PURPOSES[id], concept: pickC || all[0], options: can.length ? can : all, shoot: why }; });
+    return Object.keys(PURPOSES).map(id => { const all = SET8[K][id], A = Object.fromEntries(all.map(c => [c, allow ? allow(c, id) : { ok: true }])), can = all.filter(c => A[c].ok && (!NEED[c] || have.has(NEED[c]))), pickC = can.includes(choice[id]) ? choice[id] : can.find(c => !used.has(c) && !A[c].off) || can.find(c => !used.has(c)) || can[0]; used.add(pickC);
+      const no = !can.length && all.map(c => A[c]).find(a => !a.ok), risky = pickC && A[pickC].risk ? A[pickC] : null, why = no ? no.why : id === 'size' ? !pickC ? '구성품 사진이 있어야 해요' : !size ? '실제 크기를 적어야 해요' : '' : id === 'detail' && photos.length && !have.has('detail') ? '디테일 사진이 없어서 지어낼 수 있어요' : ''; return { id, ...PURPOSES[id], concept: pickC || all[0], options: can.length ? can : all, shoot: why, block: !!no, risk: risky ? risky.why : '', hold: !!(risky && risky.off), blocked: all.filter(c => !A[c].ok).map(c => ({ id: c, why: A[c].why })) }; });
   }
   const BIG_USE = { key: '{model} is really using the {type} in {place}, whole body in frame at correct relative size, caught in the middle of a natural movement; the product is complete, sharp and unobstructed.', act: '{model} continues the natural movement of using the {type} with real weight and balance; hair and clothes move, the product reacts physically correctly and never changes shape.' };
   for (const k of Object.values(KINDS)) if (k.big) { k.film.wear = k.film.grab = BIG_USE; k.film.glide = k.film.hook; k.film.spin = k.film.rise; k.film.bloom = k.film.land; k.fit = BIG_FIT; k.scene = { ...BIG, ...k.scene }; k.only = new Set([...BIG_FIT, ...BIG_OK]); }
@@ -112,8 +114,8 @@
   const unfit = (kind, id) => { const k = KINDS[kind] || KINDS.living; return id !== 'custom' && (k.only ? !k.only.has(id) : (k.off || []).includes(id)); };
 
   /* ---------- 컷마다 필요한 사진만 골라 보냄 (관계없는 사진은 헷갈리게 하고 비용도 늘림) ---------- */
-  const NEEDS = { macro: ['detail', 'whole', 'angle'], pack: ['whole', 'package', 'angle', 'detail'], set: ['whole', 'parts', 'package', 'detail', 'angle'], flatlay: ['whole', 'parts', 'package', 'angle', 'detail'], hand: ['whole', 'use', 'angle', 'detail'] };
-  const DEF = ['whole', 'angle', 'detail', 'state'], PERSON = ['whole', 'use', 'angle', 'detail', 'state'];
+  const NEEDS = { macro: ['detail', 'whole', 'bare', 'angle'], pack: ['whole', 'package', 'angle', 'detail'], set: ['whole', 'parts', 'package', 'detail', 'angle'], flatlay: ['whole', 'top', 'parts', 'package', 'angle', 'detail'], texture: ['whole', 'top', 'detail'], kitsch: ['whole', 'top', 'angle'], hand: ['whole', 'use', 'angle', 'detail'] };
+  const DEF = ['whole', 'angle', 'bare', 'detail', 'state'], PERSON = ['whole', 'use', 'bare', 'angle', 'detail', 'state'];
   function pick(photos, id, max = 8) {
     const order = NEEDS[id] || (/^m_|^person$/.test(id) ? PERSON : DEF), L = photos.map((p, i) => ({ p, r: order.indexOf(p.role || 'angle'), i })).filter(x => x.r >= 0 || x.i === 0);
     // 전체 사진은 늘 1장 이상, 나머지는 역할 순서대로 골고루
@@ -128,7 +130,7 @@
     const roles = new Set(list.map(p => p.role || 'angle')), single = list.length === 1;
     return ['REFERENCE PHOTOS of the one real product, in the order attached. Combine them into one consistent three-dimensional understanding before composing:',
       ...list.map((p, i) => `- image ${i + 1}: ${(ROLES[p.role] || ROLES.angle).en}${p.note ? ` — note: ${p.note}` : ''}`),
-      `Backgrounds, tables, hands and lighting in these photos are not part of the product. ${single ? 'Only one side is known: keep the camera within about 25 degrees of that view and show no unseen side.' : 'If a side, part or text appears in no photo, do not invent it: turn the product so that a known side faces the lens, or let shadow, depth of field or the crop hide it.'}${roles.has('package') ? ' Never print the package artwork onto the product.' : ''}`].join('\n');
+      `Backgrounds, tables, hands and lighting in these photos are not part of the product. ${single ? 'Only one side is known: keep the camera within about 10 degrees of that view and show no unseen side.' : 'If a side, part or text appears in no photo, do not invent it: turn the product so that a known side faces the lens, or let shadow, depth of field or the crop hide it.'}${roles.has('package') ? ' Never print the package artwork onto the product.' : ''}`].join('\n');
   }
   function facts(kind, info = {}) {
     const k = KINDS[kind] || KINDS.living;

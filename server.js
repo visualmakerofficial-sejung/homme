@@ -310,15 +310,16 @@ async function analyzeProduct({ productImages, brief }) {
 /* ============================================================
    결과 채점 — criteria.js 의 기준표를 그대로 씀 (사진: 리더스원 화보 기준 · 영상: 3~5초 제품 필름 기준)
    ============================================================ */
-const Criteria = require('./criteria.js');
+const Criteria = require('./criteria.js'), Guard = require('./guard.js');
 async function reviewImage(o) {
   if (!CFG.geminiKey) throw fail(400, 'GEMINI_API_KEY 미설정');
   const kind = o.kind === 'video' ? 'video' : 'image', imgs = inlineParts([o.product, o.result]);
   if (imgs.length !== 2) throw fail(400, '비교할 이미지 2장이 필요합니다');
+  const types = kind === 'image' ? (Array.isArray(o.types) ? o.types : []).filter(t => Guard.ERR[t] && Guard.ERR[t].ask) : []; o = { ...o, types, parts: (Array.isArray(o.parts) ? o.parts : []).map(String).slice(0, 12) };
   const list = Criteria.list(kind, { person: !!o.person }), props = Object.fromEntries(list.map(c => [c.id, { type: 'NUMBER' }]));
   const payload = JSON.stringify({
     contents: [{ role: 'user', parts: [{ text: Criteria.reviewPrompt(kind, o, list) }, ...imgs] }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { ...props, fix: { type: 'STRING' } }, required: [...list.map(c => c.id), 'fix'] }, temperature: 0.2 },
+    generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { ...props, fix: { type: 'STRING' }, ...(types.length ? { errors: { type: 'ARRAY', items: { type: 'OBJECT', properties: { type: { type: 'STRING', enum: types }, where: { type: 'STRING' } }, required: ['type'] } } } : {}) }, required: [...list.map(c => c.id), 'fix'] }, temperature: 0.2 },
   });
   let last = '';
   for (const model of ANALYZE_MODELS) {
@@ -326,7 +327,7 @@ async function reviewImage(o) {
     if (!r.ok) { last = `Gemini ${r.status}`; if (r.status === 404 || r.status === 400) continue; throw upstream('Gemini', r.status, ''); }
     const j = await r.json();
     let d; try { d = JSON.parse((j?.candidates?.[0]?.content?.parts || []).map(p => p.text).filter(Boolean).join('')); } catch (e) { throw fail(502, '채점 결과를 읽지 못했어요'); }
-    return Criteria.score(list, d);
+    return Criteria.score(list, d, types);
   }
   const e = fail(502, last || '채점 모델 없음'); e.rejected = true; throw e;
 }
