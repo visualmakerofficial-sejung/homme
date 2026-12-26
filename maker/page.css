@@ -131,3 +131,6 @@ details.box > summary { font-weight: 700; cursor: pointer; font-size: 16px; } de
 @media(max-width:560px){.sr .g2,.sf{grid-template-columns:1fr}}
 /* 보관함 */
 .boxl { max-height: 420px; overflow-y: auto; } .kept .row { flex: none; flex-wrap: nowrap; } .kept > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* 내보내기 */
+.xg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; margin-top: 16px; } .xc { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; } .xc h3 { font-size: 16px; } .xc h3 i { font-style: normal; font-size: 12.5px; font-weight: 500; color: var(--sub); margin-left: 4px; } .xc .row { margin-top: auto; padding-top: 4px; }
+.xrun { display: grid; gap: 6px; margin-top: 12px; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--accent); background: var(--soft); font-size: 14.5px; } .xrun progress { width: 100%; height: 12px; accent-color: var(--accent); } .xrun small { color: var(--sub); } .xrun span { overflow-wrap: anywhere; } .xrun.bad { border-color: var(--bad); background: #fdecea; } .xrun.bad b { color: var(--bad); font-size: 16px; } .xrun.ok { border-color: #1c7c4a; }
