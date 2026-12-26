@@ -234,7 +234,7 @@ ${data(b)}
   }
   // AI 없이 직접 쓰는 빈 틀
   function blank(mode, len, o = {}) {
-    const wz = mode === 'wadiz', arc = wz ? o.arc || A.pick({}, o.cat)[0].k : '', G = wz ? A.ARCS[arc].head : [], fl = wz ? W.flow(o.cat, o.round, len, arc) : MODES[mode].flow[len], off = o.round === 'again' ? (arc === 'fix' ? 3 : 4) : 1;
+    const wz = mode === 'wadiz', arc = wz ? o.arc || A.pick({}, o.cat)[0].k : '', G = wz ? A.ARCS[arc].head : [], fl = o.flow ? o.flow : wz ? W.flow(o.cat, o.round, len, arc) : MODES[mode].flow[len], off = o.round === 'again' ? (arc === 'fix' ? 3 : 4) : 1;
     return normalize({ strategy: { arc, arcWhy: '', thumbs: [], launch: [] }, sections: fl.map((type, i) => ({ type, goal: G[i - off] ? `${G[i - off][1]}. 끝은 "${G[i - off][2]}" 같은 느낌으로 넘기세요` : '', visual: { kind: type === 'demo' ? 'gif' : 'gen' } })) }, mode, 0);
   }
   // 같은 디자인이 이어지지 않게 번갈아 배치
