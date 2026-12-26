@@ -174,3 +174,5 @@ dialog.nk-ed-dlg { width: min(560px, 96vw); max-height: 94vh; overflow: auto; pa
 .vm-dlg .nk-ed-t button[aria-pressed=true] { border-color: #e8553a; box-shadow: 0 0 0 2px #fff inset; }
 .nk-ed-dlg .b { position: sticky; bottom: -16px; background: #fff; padding: 10px 0; }
 #planTable:has(.nk-th) { min-width: 0; width: 100%; }
+
+.nk-ask select{border-color:#c77700;background:#fff6e5;font-weight:700}

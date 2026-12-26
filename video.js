@@ -107,7 +107,7 @@
   const fill = (t, b) => { const o = { ...b, ...place() }; return t.replace(/\{(\w+)\}/g, (_, k) => o[k] || ''); };
 
   // 공통 안전 규칙 (guard.js): 고른 소재만 날릴 수 있고 연기·안개·가짜 화면은 금지
-  const guardG = r => { const b = brief(), g = Guard.detect({ text: [b.name, b.type, b.facts, b.benefit].join(' '), photos: S.photos }); return r && shot(r.id).role === 'hook' ? { ...g, parts: [] } : g; };
+  const guardG = r => { const b = brief(), g = Guard.detect({ text: [b.name, b.type, b.facts, b.benefit].join(' '), photos: S.photos, kind: kindId(), sure: !!(v('bType') || el('bKind').dataset.touched) }); return r && shot(r.id).role === 'hook' ? { ...g, parts: [] } : g; };
   function keyPrompt(r) {
     const b = brief(), s = shot(r.id), st = STYLES[S.style];
     return [
@@ -132,7 +132,7 @@
       'The subject and the material must really move with believable weight, collisions and inertia. A camera move alone over a frozen picture is a failure.',
       `Shot at a high frame rate: fast at the beginning, then slow and detailed. ${STYLES[S.style].look}.`,
       'The product keeps the same shape, label, logo, letters and colors in every frame; it never morphs, melts or duplicates. No new text, no cuts, no flicker.',
-      `The air stays clear: no smoke, fog, haze, steam or light trails.${guardG(r).screen ? ' Every screen stays switched off, no digits or icons appear.' : ''}${guardG(r).carrier && !guardG(r).bare ? ' No device is lifted off or removed.' : ''}${S.photos.length === 1 ? ' Never turn the product or move the camera far enough to reveal a side that the first frame does not show.' : ''}`,
+      `The air stays clear: no smoke, fog, haze, steam or light trails.${guardG(r).screen ? ' Every screen stays switched off, no digits or icons appear.' : ''}${guardG(r).hold ? ' No device is lifted off or removed.' : ''}${S.photos.length === 1 ? ' Never turn the product or move the camera far enough to reveal a side that the first frame does not show.' : ''}`,
       s.person ? 'Natural human motion, stable face, hands with five fingers.' : 'No people or hands appear.',
     ].join(' ');
   }
