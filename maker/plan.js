@@ -50,6 +50,7 @@
     tq:   { ko: '위쪽 3/4 각도', en: 'three-quarter view from about 35 degrees above, 70mm' },
     top:  { ko: '바로 위에서', en: 'exactly overhead, 90 degrees down' },
     dutch:{ ko: '카메라를 기울인 사선', en: 'camera rolled about 15 degrees for a strong diagonal, 50mm close to the subject' },
+    ref:  { ko: '원본과 같은 각도 (±10도)', en: 'the same direction and height as a reference photo, within 10 degrees; never from above, below or behind' },
     macro:{ ko: '초근접 매크로', en: '100mm macro at close range, very thin depth of field' },
     wide: { ko: '광각으로 바짝', en: '28mm very close, exaggerated foreshortening, the near end huge' },
   };
@@ -73,15 +74,15 @@
     life:      { bg: ['room', 'night', 'linen'], light: ['window', 'rake', 'spot'], cam: ['tq', 'eye', 'low'], size: ['mid', 'small', 'big'], pos: ['left', 'right'], pose: 'stand', prop: 'daily' },
     mood:      { bg: ['linen', 'cream', 'stone'], light: ['window', 'rake'], cam: ['tq', 'low'], size: ['small', 'mid'], pos: ['low', 'left', 'right'], pose: 'rest', prop: 'leaf' },
     macro:     { bg: ['deep', 'black', 'silver', 'tonal'], light: ['rake', 'strip', 'through'], cam: ['macro'], size: ['crop'], pos: ['diag', 'left', 'right'], pose: 'detail', prop: 'none' },
-    pedestal:  { bg: ['stone', 'cream', 'warm'], light: ['rake', 'sun', 'halo'], cam: ['low', 'eye'], size: ['mid', 'small'], pos: ['center', 'right', 'left'], pose: 'stand', prop: 'stone' },
+    pedestal:  { bg: ['stone', 'cream', 'warm'], light: ['rake', 'sun', 'halo'], cam: ['low', 'eye'], size: ['mid', 'small'], pos: ['center', 'right', 'left'], pose: 'stand', prop: 'counter' },
     season:    { bg: ['night', 'deep', 'cream', 'room'], light: ['spot', 'window', 'halo'], cam: ['tq', 'eye'], size: ['mid', 'big'], pos: ['left', 'right', 'center'], pose: 'stand', prop: 'season' },
     flatlay:   { bg: ['cream', 'silver', 'side', 'pastel'], light: ['sun', 'flash', 'window'], cam: ['top'], size: ['mid', 'small'], pos: ['center', 'diag', 'left'], pose: 'lie', prop: 'kit' },
     pack:      { bg: ['side', 'cream', 'silver', 'tonal'], light: ['sun', 'halo', 'strip'], cam: ['tq', 'eye', 'low'], size: ['mid', 'big'], pos: ['center', 'left', 'right'], pose: 'pair', prop: 'box' },
     set:       { bg: ['silver', 'cream', 'pale', 'side'], light: ['sun', 'high', 'window'], cam: ['top', 'tq'], size: ['mid', 'big'], pos: ['center'], pose: 'grid', prop: 'parts' },
     hand:      { bg: ['side', 'cream', 'contrast', 'room'], light: ['sun', 'window', 'beauty'], cam: ['eye', 'dutch', 'tq'], size: ['mid', 'big'], pos: ['center', 'right', 'left'], pose: 'held', prop: 'hand' },
     nature:    { bg: ['green', 'water', 'stone'], light: ['through', 'rake', 'window'], cam: ['low', 'tq'], size: ['mid', 'big'], pos: ['right', 'left', 'center'], pose: 'stand', prop: 'moss' },
-    pop:       { bg: ['contrast', 'warm', 'cobalt', 'side'], light: ['sun', 'flash'], cam: ['top', 'dutch', 'wide'], size: ['crop', 'big'], pos: ['diag'], pose: 'tilt', prop: 'block' },
-    mono:      { bg: ['tonal'], light: ['halo', 'strip', 'sun'], cam: ['low', 'eye', 'tq'], size: ['big', 'mid'], pos: ['center', 'left', 'right'], pose: 'stand', prop: 'sphere' },
+    pop:       { bg: ['contrast', 'warm', 'cobalt', 'side'], light: ['sun', 'flash'], cam: ['top', 'dutch', 'wide'], size: ['crop', 'big'], pos: ['diag'], pose: 'stand', prop: 'painted' },
+    mono:      { bg: ['tonal'], light: ['halo', 'strip', 'sun'], cam: ['low', 'eye', 'tq'], size: ['big', 'mid'], pos: ['center', 'left', 'right'], pose: 'stand', prop: 'cloth' },
     ingredient:{ bg: ['cream', 'warm', 'deep', 'side'], light: ['sun', 'rake', 'spot'], cam: ['eye', 'low'], size: ['mid', 'big'], pos: ['center', 'right', 'left'], pose: 'wedge', prop: 'raw' },
     water:     { bg: ['water', 'pale', 'cobalt', 'deep'], light: ['rake', 'through', 'sun'], cam: ['tq', 'top', 'dutch'], size: ['crop', 'big'], pos: ['diag'], pose: 'lie', prop: 'water' },
     bubble:    { bg: ['side', 'cobalt', 'tonal', 'warm'], light: ['through'], cam: ['eye', 'dutch'], size: ['big', 'mid'], pos: ['diag', 'center'], pose: 'tilt', prop: 'gel' },
@@ -90,10 +91,10 @@
     stack:     { bg: ['silver', 'white', 'warm', 'contrast'], light: ['strip', 'halo', 'high'], cam: ['eye', 'low'], size: ['crop', 'big'], pos: ['center'], pose: 'stack', prop: 'units' },
     lineup:    { bg: ['white', 'silver', 'side', 'cream'], light: ['strip', 'sun', 'high'], cam: ['tq', 'low', 'wide'], size: ['crop', 'big'], pos: ['diag'], pose: 'row', prop: 'units' },
     lab:       { bg: ['white', 'silver'], light: ['high', 'through'], cam: ['eye'], size: ['mid', 'big'], pos: ['right', 'left', 'center'], pose: 'stand', prop: 'glass' },
-    noir:      { bg: ['deep', 'black'], light: ['spot'], cam: ['eye', 'tq', 'dutch'], size: ['mid', 'big'], pos: ['center', 'right', 'left'], pose: 'nest', prop: 'smoke' },
+    noir:      { bg: ['deep', 'black'], light: ['spot'], cam: ['eye', 'tq', 'dutch'], size: ['mid', 'big'], pos: ['center', 'right', 'left'], pose: 'stand', prop: 'dark' },
     gift:      { bg: ['contrast', 'pale', 'deep', 'side'], light: ['halo', 'spot', 'rake'], cam: ['tq', 'top', 'eye'], size: ['mid', 'big'], pos: ['diag', 'center'], pose: 'lie', prop: 'ribbon' },
     kitsch:    { bg: ['pastel', 'side', 'warm'], light: ['flash'], cam: ['top'], size: ['small', 'mid'], pos: ['diag', 'center'], pose: 'lie', prop: 'charms' },
-    acrylic:   { bg: ['pale', 'pastel', 'side'], light: ['halo', 'high'], cam: ['low', 'eye'], size: ['mid', 'big'], pos: ['center', 'left', 'right'], pose: 'stand', prop: 'glassball' },
+    acrylic:   { bg: ['pale', 'pastel', 'side'], light: ['halo', 'high'], cam: ['low', 'eye'], size: ['mid', 'big'], pos: ['center', 'left', 'right'], pose: 'stand', prop: 'glasscup' },
     pour:      { bg: ['silver', 'pale', 'black', 'cobalt'], light: ['high', 'halo', 'strip'], cam: ['eye', 'low'], size: ['mid', 'big'], pos: ['center', 'low'], pose: 'lie', prop: 'stream' },
     clamp:     { bg: ['white', 'silver', 'side'], light: ['high', 'sun', 'strip'], cam: ['eye'], size: ['mid', 'small'], pos: ['right', 'left'], pose: 'hang', prop: 'metal' },
     bind:      { bg: ['black', 'contrast', 'silver'], light: ['strip', 'spot', 'flash'], cam: ['eye', 'tq', 'dutch'], size: ['big', 'mid'], pos: ['center', 'diag'], pose: 'hang', prop: 'chain' },
@@ -114,17 +115,18 @@
     return s / SUM;
   }
   function options(id, b, limits) {
-    const o = O[id] || O.custom, out = [];
+    // ref: 원본 각도만. whole: 구성품이 잘리지 않게 화면을 넘치는 크기도 뺌
+    const o0 = O[id] || O.custom, R = limits && limits.ref, sz = limits && limits.whole ? o0.size.filter(x => x !== 'crop') : o0.size, o = R ? { ...o0, cam: o0.cam.includes('macro') ? ['macro'] : o0.cam.length === 1 && o0.cam[0] === 'top' ? ['top'] : ['ref'], size: sz.length ? sz : ['big'] } : o0, out = [];
     o.bg.forEach((bg, i) => o.light.forEach((light, j) => o.cam.forEach((cam, k) => o.size.forEach((size, m) => o.pos.forEach((pos, n) => {
       if (limits && limits.keep && (cam === 'dutch' || cam === 'wide' || cam === 'macro' || size === 'crop')) return;   // 누끼 합성은 정면 사진이라 이 각도와 안 맞음
       out.push({ bg, light, cam, size, pos, pose: o.pose, prop: o.prop, hex: bgHex(bg, b), pref: i * 0.012 + j * 0.01 + k * 0.006 + m * 0.004 + n * 0.003 - (b.dir && b.dir.bg.includes(bg) ? 0.03 : 0) - (b.dir && b.dir.light.includes(light) ? 0.03 : 0) });
     })))));
-    return out.length ? out : limits ? options(id, b) : [];
+    return out.length ? out : limits ? options(id, b, limits.ref ? { ref: true, whole: limits.whole } : null) : [];
   }
   function rnd(seed) { let a = seed >>> 0 || 1; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   // cuts:[{id, keep}] · fixed: 이미 만든 컷의 설계(이것들과도 겹치지 않게) → 컷마다 설계 하나
   function make(cuts, b, seed = 1, fixed = []) {
-    const R = rnd(seed), opt = cuts.map(c => options(c.id, b, c.keep ? { keep: true } : null).map(o => ({ ...o, pref: o.pref + R() * 0.05 })));
+    const R = rnd(seed), opt = cuts.map(c => options(c.id, b, c.keep || c.ref ? { keep: c.keep, ref: c.ref, whole: c.whole } : null).map(o => ({ ...o, pref: o.pref + R() * 0.05 })));
     const cost = (o, i, cur) => { let s = o.pref; cur.forEach((p, j) => { if (p && j !== i) { const v = overlap(o, p); s += v * v * 2 + (v > 0.45 ? 1 : 0); } }); fixed.forEach(p => { const v = overlap(o, p); s += v * v * 2 + (v > 0.45 ? 1 : 0); }); return s; };
     const best = (i, cur) => opt[i].reduce((a, o) => { const c = cost(o, i, cur); return c < a[1] ? [o, c] : a; }, [opt[i][0], Infinity])[0];
     let win = null, low = Infinity;

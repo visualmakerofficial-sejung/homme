@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>연출 스튜디오 · 연출 사진 | VISUAL MAKER</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261226o">
-<link rel="stylesheet" href="nukki.css?v=20261226o">
+<link rel="stylesheet" href="studio.css?v=20261226p">
+<link rel="stylesheet" href="nukki.css?v=20261226p">
 </head>
 <body>
 <div class="stu nk">
@@ -73,6 +73,7 @@
       <label class="nk-f nk-wide">틀리면 안 되는 구조<textarea id="bFacts" rows="3" maxlength="500" placeholder="예: 다리 4개, 등받이 세로 살 7개, 좌판은 베이지 패브릭 · 자동 채우기를 누르면 사진에서 읽어요"></textarea></label>
       <label class="nk-f nk-wide">피할 것 (추가)<input id="bAvoid" placeholder="예: 물방울 연출 금지, 꽃 소품 금지"></label>
     </div>
+    <div class="nk-guard" id="guardBox"></div>
   </section>
 
   <!-- ============ 3. 컨셉 선택 ============ -->
@@ -194,6 +195,8 @@
     <div class="nk-qa-guide"><b>모양 · 로고/글자 · 색</b>을 원본과 대조해 체크한 뒤 검수표에 점수를 넣으세요. <b>90점 이상</b>이고 제품 동일성이 9점 이상이어야 합격이에요. AI 점수는 제안일 뿐이고, 사람이 대조하지 않으면 합격이 안 돼요.<br><label class="nk-check"><input type="checkbox" id="rightsOk"> 사진·상표를 써도 되는 권리를 확인했어요</label></div>
     <div class="nk-gallery" id="gallery"></div>
   </section>
+  <section class="step"><details class="nk-log" id="logBox"></details>
+  </section>
 </div>
 
 <!-- ============ API 연결 모달 ============ -->
@@ -228,14 +231,15 @@
   </div>
 </div>
 
-<script src="pricing.js?v=20261226o"></script>
-<script src="criteria.js?v=20261226o"></script>
-<script src="product.js?v=20261226o"></script>
-<script src="plan.js?v=20261226o"></script>
-<script src="cutcheck.js?v=20261226o"></script>
-<script src="studio-api.js?v=20261226o"></script>
-<script src="vm-shared.js?v=20261226o"></script>
-<script src="handoff.js?v=20261226o"></script>
-<script src="nukki.js?v=20261226o"></script>
+<script src="pricing.js?v=20261226p"></script>
+<script src="guard.js?v=20261226p"></script>
+<script src="criteria.js?v=20261226p"></script>
+<script src="product.js?v=20261226p"></script>
+<script src="plan.js?v=20261226p"></script>
+<script src="cutcheck.js?v=20261226p"></script>
+<script src="studio-api.js?v=20261226p"></script>
+<script src="vm-shared.js?v=20261226p"></script>
+<script src="handoff.js?v=20261226p"></script>
+<script src="nukki.js?v=20261226p"></script>
 </body>
 </html>
