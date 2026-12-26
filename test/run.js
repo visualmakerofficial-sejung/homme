@@ -199,5 +199,11 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     const s0 = B.safe(R.cuts[0], g), s2 = B.safe(R.cuts[2], g), s5 = B.safe(R.cuts[5], g); ok('촬영기획서: 막은 말은 만들 글에 안 남음', !/아치/.test(s0.props) && /책/.test(s0.props) && !/14:55/.test(s2.scene) && !/연기/.test(s5.scene)); ok('촬영기획서: 사람이 골라도 기기 제거는 규칙이 먼저', B.judge({ ...R.cuts[3], set: 'ai' }, g, log).k === 'shoot'); ok('촬영기획서: 저장한 목록을 다시 읽으면 같음', (x => x.length === 6 && x.some(c => c.t === '첫 화면' && c.comp === R.cuts[0].comp))(B.parse(B.toMd(R.cuts, g, log)).cuts));
     const M = B.parse('컷 1. 책상\n목적: 분위기\n구도: 정면\n\n[컷 2] 인증서\n목적: 인증 확인\n\n3. 뭔가 보여주기').cuts; ok('촬영기획서: 묶음 글, 애매하면 확인 필요', M.length === 3 && B.judge(M[0], g).k === 'ai' && B.judge(M[1], g).k === 'shoot' && B.judge(M[2], g).k === 'ask'); ok('촬영기획서: 엉뚱한 글은 컷을 안 만듦', !B.parse('안녕하세요. 회의는 3시입니다.').cuts.length);
   }
+  { // 단락별 이미지 종류와 예상 크레딧 (만들지 않음)
+    const Cu = require('../cuts.js'), Pl = require('../planner.js'), Iv = require('../interview.js'), b = {}; Iv.apply(b, Iv.read(Iv.sample()).got); const p = Pl.first(b, 'shop', { list: [] }), L = Cu.table(p), Z = Cu.sum(L), k = t => L.filter(x => x.s.type === t).map(x => x.k);
+    ok('이미지 분류: 모든 단락에 종류와 이유', L.every(x => Cu.KO[x.k] && x.why) && Z.ai + Z.shoot + Z.design + Z.text === p.sections.length); ok('이미지 분류: 구성품·장점은 촬영, 첫 화면은 AI, 가격은 디자인', k('package')[0] === 'shoot' && k('point').every(x => x === 'shoot') && k('hero')[0] === 'ai' && k('price')[0] === 'design');
+    const g = { visual: { kind: 'gif', desc: '' }, type: 'usecase' }; ok('예상 크레딧: 이미지 0.75, GIF 8.25, 고화질 13.25', Cu.cost(p.sections[0]) === .75 && Cu.cost(g) === 8.25 && Cu.cost(g, 'high') === 13.25); ok('이미지 분류: 직접 고른 종류가 먼저', Cu.cls({ ...p.sections[0], cl: 'shoot' }).k === 'shoot' && Cu.cls({ ...p.sections[0], cl: 'constructor' }).k === 'ai');
+    const m = Cu.md(L, b, { today: '2026-12-27', cat: 'home', item: '텀블러' }), R = require('../brief.js').parse(m).cuts; ok('촬영기획서: 연출 스튜디오가 그대로 읽음', R.length === Z.shoot && R.every(c => c.comp && c.bg && c.props && c.ratio && c.ban && c.mark === '실제 촬영'));
+  }
   console.log(bad ? `\n${bad}개 실패` : '\n전부 통과'); process.exit(bad ? 1 : 0);
 })();
