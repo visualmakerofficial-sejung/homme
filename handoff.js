@@ -58,9 +58,9 @@ assumptions:   # 추측해서 쓴 내용
     // 장점 문장의 숫자는 크기나 출처 있는 주장에 있어야 함
     const nums = t => String(t || '').replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || [], base = [ok.size, ok.product_name, ok.fixed_parts, ok.label_text, ...claims.map(c => c.text)].join(' '), K0 = new Set(nums(base));
     ['main_benefit', 'headline', 'cta'].forEach(k => { const odd = nums(ok[k]).filter(n => !K0.has(n)); if (odd.length) { ask.push(`근거에 없는 숫자(${odd.join(', ')})가 있어 칸에 넣지 않음: ${ok[k].slice(0, 60)}`); delete ok[k]; } });
-    const cuts = {}; list(d.cuts).forEach(c => { if (c && typeof c === 'object' && known(c.purpose)) cuts[str(c.purpose).toLowerCase()] = known(c.message) ? str(c.message).slice(0, 160) : ''; });
+    const cuts = {}, prompts = {}, long = t => String(t == null ? '' : t).trim().slice(0, 8000); list(d.cuts).forEach(c => { if (c && typeof c === 'object' && known(c.purpose)) { const k = str(c.purpose).toLowerCase(); cuts[k] = known(c.message) ? str(c.message).slice(0, 160) : ''; if (known(c.final_prompt)) prompts[k] = { final: long(c.final_prompt), neg: known(c.negative_prompt) ? long(c.negative_prompt) : '' }; } });
     const R = d.rights && typeof d.rights === 'object' ? d.rights : {}, yes = v => /^(확인함|확인 완료|보유|직접 촬영|ok|yes|true)/i.test(str(v)), rights = { photo: yes(R.photo), logo: yes(R.logo), person: yes(R.person) }; if (!rights.photo) ask.push('사진 사용 권리: ' + UNKNOWN); if (!rights.logo) ask.push('상표·로고 사용 권리: ' + UNKNOWN);
-    list(d.assumptions).forEach(a => { if (known(a)) ask.push(`추측으로 적은 내용: ${str(a).slice(0, 80)}`); }); return { ok, claims, cuts, rights, ask };
+    list(d.assumptions).forEach(a => { if (known(a)) ask.push(`추측으로 적은 내용: ${str(a).slice(0, 80)}`); }); return { ok, claims, cuts, prompts, rights, ask };
   }
   /* ---------- 쓰기 ---------- */
   const q = v => typeof v === 'number' || typeof v === 'boolean' ? String(v) : JSON.stringify(String(v == null ? '' : v));
