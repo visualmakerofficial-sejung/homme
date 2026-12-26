@@ -2,12 +2,12 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
 <title>연출 스튜디오 · 연출 사진 | VISUAL MAKER</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261226u">
-<link rel="stylesheet" href="nukki.css?v=20261226u">
+<link rel="stylesheet" href="studio.css?v=20261227n">
+<link rel="stylesheet" href="nukki.css?v=20261227n">
 </head>
 <body>
 <div class="stu nk">
@@ -37,7 +37,7 @@
       <div class="drop-inner">
         <div class="drop-ic">🪄</div>
         <div class="drop-t">여기로 <b>제품 사진</b>을 끌어다 놓거나 눌러서 선택하세요</div>
-        <div class="drop-s">여러 장을 한 번에 골라도 돼요 · 첫 번째 사진이 대표예요 (배경은 무료로 지워요) · 장당 15MB</div>
+        <div class="drop-s">여러 장을 한 번에 골라도 돼요 · 첫 번째 사진이 대표예요 (배경은 무료로 지워요) · 큰 사진은 자동으로 줄여요 (장당 80MB까지)</div>
         <div class="drop-paste">📋 캡처 후 이 화면에서 <b>Ctrl+V</b> 로 붙여넣기도 됩니다</div>
       </div>
     </div>
@@ -76,12 +76,27 @@
     <div class="nk-guard" id="guardBox"></div>
   </section>
 
+  <!-- ============ 촬영기획서 넣기 ============ -->
+  <section class="step" id="briefStep">
+    <div class="step-head">
+      <div class="step-t">촬영기획서 넣기 <span class="nk-cnt" id="brCount"></span></div>
+      <div class="step-hint">단락마다 필요한 이미지를 적은 기획서를 넣으면 컷 목록이 만들어져요 · 무료</div>
+    </div>
+    <div class="nk-br-in">
+      <div class="nk-br-drop" id="brDrop"><b>기획서 파일을 끌어다 놓거나 골라 주세요</b><span>워드(docx), PDF, txt, md, csv. 이 브라우저 안에서만 읽어요</span><button type="button" class="nk-br-b main" id="brFile">기획서 파일 고르기</button><input type="file" id="brInput" accept=".txt,.md,.csv,.tsv,.docx,.pdf" hidden></div>
+      <div class="nk-br-paste"><label for="brText">또는 붙여넣기</label><textarea id="brText" rows="6" placeholder="표를 그대로 복사해 붙여넣거나, 이렇게 적어도 돼요&#10;컷 1. 첫 화면&#10;목적: 한눈에 무엇인지&#10;구도: 정면&#10;배경: 침실 협탁"></textarea><div><button type="button" class="nk-br-b" id="brGo">컷 목록 만들기</button><button type="button" class="mini-link" id="brSample">샘플 기획서로 해보기</button></div></div>
+    </div>
+    <p class="nk-br-msg" id="brMsg" role="status" hidden></p>
+    <div id="brList"></div>
+  </section>
+
   <!-- ============ 3. 컨셉 선택 ============ -->
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">3</span><span class="step-dot">·</span> 컷 정하기 <span class="nk-cnt" id="conceptCount"></span></div>
-      <div class="seg" id="set8Seg"><button type="button" class="seg-btn on" data-s8="1">상세페이지 8컷</button><button type="button" class="seg-btn" data-s8="0">컨셉 직접 고르기</button></div>
+      <div class="seg" id="set8Seg"><button type="button" class="seg-btn on" data-s8="1">상세페이지 8컷</button><button type="button" class="seg-btn" data-s8="0">컨셉 직접 고르기</button><button type="button" class="seg-btn" data-s8="b" id="segBrief" hidden>촬영기획서 컷</button></div>
     </div>
+    <div id="briefSet" class="nk-br-set" hidden></div>
     <div id="set8Box"><p class="nk-8d" id="dir8"></p><div class="nk-8s" id="set8"></div></div>
     <div id="conceptBox" hidden>
       <div class="concepts-quick">
@@ -231,17 +246,22 @@
   </div>
 </div>
 
-<script src="pricing.js?v=20261226u"></script>
-<script src="guard.js?v=20261226u"></script>
-<script src="criteria.js?v=20261226u"></script>
-<script src="product.js?v=20261226u"></script>
-<script src="plan.js?v=20261226u"></script>
-<script src="cutcheck.js?v=20261226u"></script>
-<script src="plates.js?v=20261226u"></script>
-<script src="higgs.js?v=20261226u"></script>
-<script src="studio-api.js?v=20261226u"></script>
-<script src="vm-shared.js?v=20261226u"></script>
-<script src="handoff.js?v=20261226u"></script>
-<script src="nukki.js?v=20261226u"></script>
+<script src="pricing.js?v=20261227n"></script>
+<script src="guard.js?v=20261227n"></script>
+<script src="brief.js?v=20261227n"></script>
+<script src="market.js?v=20261227n"></script>
+<script src="interview.js?v=20261227n"></script>
+<script src="filetext.js?v=20261227n"></script>
+<script src="criteria.js?v=20261227n"></script>
+<script src="product.js?v=20261227n"></script>
+<script src="plan.js?v=20261227n"></script>
+<script src="cutcheck.js?v=20261227n"></script>
+<script src="plates.js?v=20261227n"></script>
+<script src="higgs.js?v=20261227n"></script>
+<script src="studio-api.js?v=20261227n"></script>
+<script src="vm-shared.js?v=20261227n"></script>
+<script src="photoin.js?v=20261227n"></script>
+<script src="handoff.js?v=20261227n"></script>
+<script src="nukki.js?v=20261227n"></script>
 </body>
 </html>
