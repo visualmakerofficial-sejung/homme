@@ -66,6 +66,45 @@
       truth: 'cut, stitching, pattern repeat, hardware, sole and strap shape, logo position', need: ['whole', 'angle', 'detail', 'use'], fit: ['hero', 'life', 'macro', 'mono', 'float', 'bind', 'm_look', 'm_floor'], off: ['water', 'bubble', 'lab', 'pour', 'texture', 'ingredient'], style: 'glint', matter: 'threads and fine dust in the light' },
     living: { ko: '생활용품·기타', re: /./, place: 'the real place where it is used every day', scale: 'as given', truth: 'silhouette, number of parts, lid, handle and joint shapes, logo and printed text', need: ['whole', 'angle', 'detail', 'package'], fit: ['hero', 'life', 'mood', 'macro', 'pedestal', 'season', 'flatlay', 'hand'], ok: ALL_SMALL, style: 'fall' },
   };
+  /* ---------- 상세페이지 8컷: 목적을 고정하고, 컨셉은 제품군에 맞게 ---------- */
+  const PURPOSES = {
+    hero:    { ko: '대표 히어로', msg: '무엇인지 한눈에', en: 'KEY VISUAL: one glance must tell what the product is. The whole product and its name are the clear hero.' },
+    life:    { ko: '라이프스타일', msg: '내 생활에 놓인 모습', en: 'LIFESTYLE: show the product living in the real place where it is used. The place tells who it is for.' },
+    detail:  { ko: '핵심 디테일', msg: '가까이 봐야 아는 완성도', en: 'KEY DETAIL: show the one construction detail that proves quality, exactly as in the close-up reference.' },
+    use:     { ko: '사용 장면', msg: '이렇게 써요', en: 'IN USE: the exact moment of real use, correct grip and correct product-to-body size.' },
+    size:    { ko: '구성·크기 비교', msg: '받는 것과 실제 크기', en: 'CONTENTS AND TRUE SIZE: show only the parts seen in the references, laid out so that true size is easy to judge. Never invent an accessory and never print numbers.' },
+    texture: { ko: '소재·질감', msg: '손에 닿는 느낌', en: 'MATERIAL: the viewer must almost feel the surface. Light explains the material; a different part or distance than a normal close-up.' },
+    mood:    { ko: '분위기 확장', msg: '브랜드의 분위기', en: 'BRAND WORLD: widen the mood around the product; the product may be smaller but still readable.' },
+    end:     { ko: '마무리·CTA', msg: '마지막으로 기억할 한 장', en: 'CLOSING SHOT: calm and confident, the complete product at rest. Keep one large quiet area for a headline and button that a designer adds later. Do not draw any text or button.' },
+  };
+  // 목적마다 쓸 컨셉 후보. 앞이 기본
+  const SET8 = {
+    beauty:    { hero: ['mono', 'hero'], life: ['life'], detail: ['macro'], use: ['m_hands', 'hand'], size: ['pack', 'flatlay'], texture: ['texture', 'ingredient'], mood: ['water', 'mood', 'nature'], end: ['pedestal', 'gift'] },
+    food:      { hero: ['hero', 'pop'], life: ['life'], detail: ['macro'], use: ['hand', 'm_hands'], size: ['pack', 'flatlay'], texture: ['ingredient'], mood: ['season', 'mood'], end: ['pedestal', 'mono'] },
+    device:    { hero: ['hero', 'mono'], life: ['life'], detail: ['macro'], use: ['m_look', 'hand'], size: ['set', 'flatlay'], texture: ['noir'], mood: ['mood', 'pop'], end: ['pedestal', 'mono'] },
+    fashion:   { hero: ['hero', 'mono'], life: ['m_look', 'life'], detail: ['macro'], use: ['m_pose', 'hand'], size: ['flatlay', 'pack'], texture: ['bind', 'noir'], mood: ['mood', 'float'], end: ['pedestal', 'mono'] },
+    living:    { hero: ['hero', 'mono'], life: ['life'], detail: ['macro'], use: ['hand', 'm_hands'], size: ['set', 'flatlay'], texture: ['noir', 'ingredient'], mood: ['mood', 'nature'], end: ['pedestal', 'season'] },
+    furniture: { hero: ['hero', 'mono'], life: ['life'], detail: ['macro'], use: ['m_look', 'm_floor'], size: ['set', 'pop'], texture: ['noir'], mood: ['mood', 'season'], end: ['pedestal'] },
+    camp:      { hero: ['hero', 'pop'], life: ['life'], detail: ['macro'], use: ['m_look', 'm_floor'], size: ['set', 'pack'], texture: ['noir'], mood: ['nature', 'season'], end: ['pedestal', 'mood'] },
+    bike:      { hero: ['hero', 'pop'], life: ['life'], detail: ['macro'], use: ['m_look', 'm_floor'], size: ['set', 'mono'], texture: ['noir'], mood: ['mood', 'nature'], end: ['pedestal', 'season'] },
+  };
+  // 제품군별 배경·빛 우선순위와 소품·주의점 (CutPlan 의 배경·빛 이름)
+  const DIR = {
+    beauty:    { bg: ['tonal', 'pale', 'cream', 'water'], light: ['through', 'halo', 'strip'], prop: 'at most two: the real ingredient, water or one smooth form', care: 'no before/after, no changed skin condition, no medical look; liquid color and fill level as in the reference', ko: '투명한 빛 · 원료와 물 · 전후 비교와 의료 느낌 금지' },
+    food:      { bg: ['cream', 'warm', 'linen', 'stone'], light: ['window', 'rake', 'sun'], prop: 'only ingredients that are really in it, a plain dish or board', care: 'portion, filling and color as in the reference; never add toppings that are not included', ko: '창가 빛 · 실제 원재료만 · 양과 속재료 부풀리기 금지' },
+    device:    { bg: ['silver', 'black', 'deep', 'room'], light: ['strip', 'spot', 'rake'], prop: 'at most one everyday object for scale', care: 'ports, buttons and screen exactly as in the reference; no invented interface, sparks or performance effects', ko: '긴 띠 빛 · 크기 비교 소품 1개 · 가짜 화면과 성능 효과 금지' },
+    fashion:   { bg: ['contrast', 'silver', 'warm', 'linen'], light: ['sun', 'window', 'flash'], prop: 'clothing of the wearer or one simple block', care: 'pattern repeat, stitching, hardware count and logo position unchanged; true wearable size', ko: '또렷한 그림자 · 봉제선·장식 개수 유지 · 착용 크기 유지' },
+    living:    { bg: ['linen', 'room', 'cream', 'side'], light: ['window', 'sun', 'halo'], prop: 'things that really stand next to it at home', care: 'true size against known objects; show no effect that was not confirmed', ko: '집 안 햇빛 · 실제로 옆에 두는 물건 · 확인 안 된 효과 금지' },
+    furniture: { bg: ['room', 'linen', 'stone', 'cream'], light: ['window', 'rake', 'sun'], prop: 'one rug, plant or book at true size', care: 'legs, joints and proportions unchanged; all legs touch the floor', ko: '방 안 낮은 햇빛 · 소품 1개 · 다리 수와 비율 유지' },
+    camp:      { bg: ['green', 'sky', 'night', 'stone'], light: ['rake', 'through', 'spot'], prop: 'one real camping item at true size', care: 'pole count, seams and panels unchanged; no fire near fabric', ko: '새벽·해질녘 야외 · 폴대와 봉제선 유지 · 천 옆 불 금지' },
+    bike:      { bg: ['room', 'sky', 'stone', 'silver'], light: ['sun', 'rake', 'strip'], prop: 'none, or a helmet at true size', care: 'spokes, chain and cables complete; it is supported believably; riders wear a helmet', ko: '이른 아침 길 · 바퀴살과 체인 유지 · 타는 사람은 헬멧' },
+  };
+  // 이 제품의 8컷. 사진이 없어 증명할 수 없는 컷은 컨셉을 바꾸고, 그래도 안 되면 shoot(실제 촬영)로 표시
+  function set8(kind, photos = [], size = '', choice = {}) {
+    const K = SET8[kind] ? kind : 'living', have = new Set(photos.map(p => p.role)), NEED = { pack: 'package', set: 'parts' }, used = new Set();
+    return Object.keys(PURPOSES).map(id => { const all = SET8[K][id], can = all.filter(c => !NEED[c] || have.has(NEED[c])), pickC = can.includes(choice[id]) ? choice[id] : can.find(c => !used.has(c)) || can[0]; used.add(pickC);
+      const why = id === 'size' ? !pickC ? '구성품 사진이 있어야 해요' : !size ? '실제 크기를 적어야 해요' : '' : id === 'detail' && photos.length && !have.has('detail') ? '디테일 사진이 없어서 지어낼 수 있어요' : ''; return { id, ...PURPOSES[id], concept: pickC || all[0], options: can.length ? can : all, shoot: why }; });
+  }
   const BIG_USE = { key: '{model} is really using the {type} in {place}, whole body in frame at correct relative size, caught in the middle of a natural movement; the product is complete, sharp and unobstructed.', act: '{model} continues the natural movement of using the {type} with real weight and balance; hair and clothes move, the product reacts physically correctly and never changes shape.' };
   for (const k of Object.values(KINDS)) if (k.big) { k.film.wear = k.film.grab = BIG_USE; k.film.glide = k.film.hook; k.film.spin = k.film.rise; k.film.bloom = k.film.land; k.fit = BIG_FIT; k.scene = { ...BIG, ...k.scene }; k.only = new Set([...BIG_FIT, ...BIG_OK]); }
   const guessKind = text => { const t = String(text || '').trim(); return !t ? 'living' : Object.keys(KINDS).find(k => KINDS[k].re.test(t)) || 'living'; };
@@ -117,5 +156,5 @@
   // 분석 결과를 사진에 적용 (직접 고른 역할·메모는 그대로)
   function applyRoles(photos, an) { an.photos.forEach((a, i) => { const p = photos[i]; if (!p) return; if (a.role && !p.touched) p.role = a.role; if (a.shows && !p.noted) p.note = a.shows; }); if (photos.length && !photos.some(p => p.role === 'whole')) photos[0].role = 'whole'; }
   const kindOptions = sel => `<option value="">자동 (제품 종류로 판단)</option>` + Object.entries(KINDS).map(([k, x]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${x.ko}</option>`).join('');
-  return { MAX, ROLES, KINDS, guessRole, guessKind, unfit, pick, refText, facts, missing, RULES, SCHEMA, normalize, roleUI, bindRole, applyRoles, kindOptions };
+  return { PURPOSES, SET8, DIR, set8, MAX, ROLES, KINDS, guessRole, guessKind, unfit, pick, refText, facts, missing, RULES, SCHEMA, normalize, roleUI, bindRole, applyRoles, kindOptions };
 });

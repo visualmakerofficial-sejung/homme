@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 제품 영상</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@200;300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261225b">
-<link rel="stylesheet" href="nukki.css?v=20261225b">
-<link rel="stylesheet" href="video.css?v=20261225b">
+<link rel="stylesheet" href="studio.css?v=20261226n">
+<link rel="stylesheet" href="nukki.css?v=20261226n">
+<link rel="stylesheet" href="video.css?v=20261226n">
 </head>
 <body>
 <div class="stu nk vd v916">
   <header class="stu-top">
     <div class="stu-brand">
-      <h1>VISUAL MAKER <span class="stu-badge">제품 영상</span></h1>
+      <h1>VISUAL MAKER <span class="stu-badge">연출 스튜디오 · 영상</span></h1>
       <p>제품 사진으로 만드는 <b>3~5초 제품 필름</b>. 소재가 터지고 떨어지는 매크로로 시작해서, 제품 이름이 읽히는 장면으로 끝나요. 첫 장면을 확인한 컷만 영상으로 넘어가니 버리는 비용이 적어요.</p>
     </div>
     <div class="stu-top-actions">
-      <a class="tbtn ghost" href="nukki.html">🪄 누끼 연출</a>
+      <a class="tbtn ghost" href="nukki.html">사진 만들기</a>
       <a class="tbtn ghost" href="studio.html">← 스튜디오</a>
     </div>
   </header>
@@ -47,9 +47,10 @@
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">2</span><span class="step-dot">·</span> 제품 브리프</div>
-      <button type="button" class="link-btn" id="btnAutoFill">사진 보고 자동 채우기</button>
+      <div><button type="button" class="link-btn" id="btnHandoff">기획 양식 붙여넣기</button> <button type="button" class="link-btn" id="btnAutoFill">사진 보고 자동 채우기</button></div>
     </div>
     <div class="nk-brief">
+      <div class="nk-ask nk-wide" id="askBox" hidden></div>
       <label class="nk-f">제품명<input id="bName" placeholder="예: 비누온 커피 그라인더"></label>
       <label class="nk-f">제품 종류<input id="bType" placeholder="예: 전동 커피 그라인더, 아이섀도 팔레트"></label>
       <label class="nk-f">제품군 <span class="nk-kind" id="kindNow"></span><select id="bKind"></select></label>
@@ -100,6 +101,14 @@
         <div class="vd-cost" id="costBox"></div>
       </div>
       <div class="nk-opt">
+        <div class="nk-opt-t">쓰임</div>
+        <div class="seg" id="useSeg">
+          <button type="button" class="seg-btn on" data-u="reels">릴스 · 숏폼</button>
+          <button type="button" class="seg-btn" data-u="detail">상세페이지</button>
+        </div>
+        <div class="nk-opt-s" id="useNote">자막과 로고를 릴스 버튼에 가리지 않는 자리(위 14%, 아래 35% 제외)에 넣어요.</div>
+      </div>
+      <div class="nk-opt">
         <div class="nk-opt-t">비율</div>
         <div class="seg" id="arSeg">
           <button type="button" class="seg-btn" data-ar="16:9">16:9 가로</button>
@@ -139,18 +148,20 @@
       </div>
     </div>
     <div class="nk-qa-guide">첫 장면은 <b>정지 이미지</b>예요. 제품 <b>모양·라벨</b>이 원본과 같은 컷만 영상으로 넘기세요. 영상은 자동으로 움직임을 검사해서, 카메라만 움직인 컷에는 경고가 붙어요.</div>
+    <label class="nk-check" style="margin-bottom:10px"><input type="checkbox" id="rightsOk"> 사진·상표를 써도 되는 권리를 확인했어요</label>
     <div class="vd-cuts" id="cuts"></div>
     <div class="vd-final" id="finalBox" hidden></div>
   </section>
 </div>
 
-<script src="pricing.js?v=20261225b"></script>
-<script src="criteria.js?v=20261225b"></script>
-<script src="product.js?v=20261225b"></script>
-<script src="cutcheck.js?v=20261225b"></script>
-<script src="sound.js?v=20261225b"></script>
-<script src="studio-api.js?v=20261225b"></script>
-<script src="vm-shared.js?v=20261225b"></script>
-<script src="video.js?v=20261225b"></script>
+<script src="pricing.js?v=20261226n"></script>
+<script src="criteria.js?v=20261226n"></script>
+<script src="product.js?v=20261226n"></script>
+<script src="cutcheck.js?v=20261226n"></script>
+<script src="sound.js?v=20261226n"></script>
+<script src="studio-api.js?v=20261226n"></script>
+<script src="vm-shared.js?v=20261226n"></script>
+<script src="handoff.js?v=20261226n"></script>
+<script src="video.js?v=20261226n"></script>
 </body>
 </html>

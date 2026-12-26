@@ -235,6 +235,8 @@
     mode: 'ai', aspect: '4:5', size: '2K', variants: 1,
     jobs: [],               // { id, c, plan(컷 설계), variant, prompt, mode, size, status, result, err, near(비슷한 컷), m(무료 측정), review, qa }
     autoSet: true,          // 컨셉을 직접 고르기 전까지는 제품 종류에 맞는 추천을 따라감
+    set8: true, pick8: {}, msg8: {}, off8: new Set(), // 상세페이지 8컷: 목적 고정, 컨셉만 바꿈
+    rights: false, handoff: null,   // 사용 권리 확인 · 받은 기획 원본
     seed: 1, plans: new Map(), // 만들기 전 컷 설계표: 'id#시안번호' → 설계
   };
   let jobSeq = 0;
@@ -253,7 +255,7 @@
     const K = kindOf(), place = K.place;
     const sz = SEASONS[S.season] || SEASONS['연말·겨울'];
     return {
-      place, facts: v('bFacts'), name: v('bName'), type: v('bType') || 'product', benefit: v('bBenefit'), target: v('bTarget') || 'the target customer',
+      place, dir: Product.DIR[kindId()], facts: v('bFacts'), name: v('bName'), type: v('bType') || 'product', benefit: v('bBenefit'), target: v('bTarget') || 'the target customer',
       size: v('bSize'), mood: MOOD_EN[v('bMood')] || 'minimal and premium', c1: el('bColor1').value, c2: el('bColor2').value,
       avoid: v('bAvoid'), season: sz.en, seasonProps: sz.props,
     };
@@ -277,20 +279,23 @@
       `You are the lead photographer of a top Seoul advertising studio shooting the key visual of a brand campaign ("${c.t}"). Make ONE finished photograph that would sit in the studio's portfolio.${b.benefit ? ` What it must make people feel: ${b.benefit}.` : ''}`,
       `PRODUCT: ${b.name ? `"${b.name}", ` : ''}a ${b.type}.`,
       Product.refText(o.refs), Product.facts(kindId(), b),
+      ...(o.purpose ? [`PURPOSE OF THIS CUT (it wins over style): ${o.purpose.en}${o.purpose.message ? ` The one thing it must say, without any text in the picture (may be in Korean): ${o.purpose.message}.` : ''}`] : []),
       `KEEP THE PRODUCT IDENTICAL: same silhouette, proportions, materials, colors, parts, logo, label layout and every printed letter. Only its angle, lighting and reflections may change to fit the scene. ${c.multi ? 'Every unit is an exact copy of this one product.' : 'Show it once.'} True real-world scale.`,
+      ...(b.dir ? [`PRODUCT GROUP RULES: props: ${b.dir.prop}. Caution: ${b.dir.care}. Never show a spec, effect, accessory, award or certificate that is not visible in the references.`] : []),
       ...(o.styles ? [`STYLE REFERENCE: the last ${o.styles} image(s) are for lighting, palette and mood only. Never copy their products, logos, text or people.`] : []),
       `SCENE: ${fill(sceneOf(c), v2)}${extra ? ` Also: ${extra}.` : ''}`,
       ...(p ? [CutPlan.en(p, { person: c.person && !c.noFace })] : []),
       ...(c.light && sceneOf(c) === c.scene && PLAN_LIGHT(c, p) ? [`LIGHT DETAIL: ${fill(c.light, v2)}.`] : []),
       `COLOR & MOOD: ${b.mood}. One controlled color world built on the backdrop above; the product keeps its own exact colors and separates clearly: the area right behind it is noticeably lighter or darker than the product. No stray colors.`,
-      `COMPOSITION: ${c.noFace ? 'a tight still-life crop where hands and product fill the frame, no face visible' : c.person ? 'fashion-editorial framing, the arms or the gaze draw one clear line to the product' : 'one dominant diagonal or one strong axis, something out of focus in front and something behind for depth'}; few elements, each cropped, touching or leaning on purpose.${o.copySpace && !c.top ? ' Keep one calm, uncluttered area near the top for a headline to be added later.' : ''}`,
+      `COMPOSITION: ${c.noFace ? 'a tight still-life crop where hands and product fill the frame, no face visible' : c.person ? 'fashion-editorial framing, the arms or the gaze draw one clear line to the product' : 'one dominant diagonal or one strong axis, something out of focus in front and something behind for depth'}; few elements, each cropped, touching or leaning on purpose.${(o.copySpace || o.purpose && o.purpose.id === 'end') && !c.top ? ' Keep one calm, uncluttered area near the top for a headline to be added later.' : ''}`,
       `FINISH: ${FINISH}${c.noFace || c.id === 'hand' ? ' Hands: five correct fingers, real skin texture, knuckle lines and natural nails.' : c.person ? ' ' + FINISH_PERSON : ''} The product label is tack sharp. ${c.float ? 'The shadow and light on the floating product match its surroundings.' : 'Gravity is believable: every tilted, hung or stacked object is visibly held by something, with correct contact shadows and reflections.'}`,
       `AVOID: ${avoidFor(c)}${b.avoid ? `, ${b.avoid}` : ''}.`,
       `Aspect ratio ${o.aspect}. No text other than what is printed on the product.`,
     ].join('\n');
   }
-  function aiPrompt(c, b, extra, plan) {
-    return buildPrompt(c, b, { plan, refs: refsFor(c), styles: S.styleRefs.length, aspect: S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra);
+  // purpose: 8컷 목적 { id, en, message }
+  function aiPrompt(c, b, extra, plan, purpose) {
+    return buildPrompt(c, b, { plan, purpose, refs: refsFor(c), styles: S.styleRefs.length, aspect: S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra);
   }
   // 라벨 보존: 설계표의 크기·위치를 실제 합성 자리로 옮김
   function planAnchor(c, p) {
@@ -298,7 +303,7 @@
     const h = Math.min(0.74, CutPlan.SIZE[p.size].h), cx = CutPlan.POS[p.pos].x;
     return c.top ? { cx, cy: c.anchor.cy, h } : { cx, by: Math.min(0.93, p.pos === 'low' ? 0.92 : Math.max(c.anchor.by, h + 0.12)), h };
   }
-  function platePrompt(c, b, p) {
+  function platePrompt(c, b, p, purpose) {
     const a = planAnchor(c, p); if (p && c.id !== 'mono') b = { ...b, c1: p.hex };
     const where = c.top
       ? 'Leave a large, completely empty and flat area in the center of the frame'
@@ -308,7 +313,7 @@
       `SCENE: ${kindOf().big ? `An empty full-size set or location for a ${b.type}: ${fill(['life', 'mood', 'season', 'nature'].includes(c.id) ? '{place}' : 'a large seamless studio cyclorama', b)}, real floor or ground in the foreground, room-scale perspective` : fill(c.plate, b)}`,
       `${where}. Match the camera to a straight-on, front-facing packshot${c.top ? ' (top-down)' : ' (slightly above eye level)'} so the composited product looks natural.`,
       ...(p ? [`BACKDROP: ${CutPlan.BG[p.bg].en.replace('{x}', p.hex)}. LIGHT: ${CutPlan.LIGHT[p.light].en}. (Light the empty set exactly this way.)`] : []),
-      `MOOD & COLOR: ${b.mood}. Tight palette built on ${b.c1} and ${b.c2}.${el('copySpace').checked && !c.top ? ' Keep the top quarter calm and empty for a headline.' : ''}`,
+      `MOOD & COLOR: ${b.mood}. Tight palette built on ${b.c1} and ${b.c2}.${(el('copySpace').checked || purpose && purpose.id === 'end') && !c.top ? ' Keep the top quarter calm and empty for a headline.' : ''}`,
       ...(S.styleRefs.length ? [`STYLE REFERENCE: the attached image(s) are style references only. Match their lighting, palette, set design and polish, but leave the product area empty and never copy their products, logos, text or people.`] : []),
       `PHOTOGRAPHY: ${FINISH}`,
       `AVOID: any product, bottle, box, packaging, device or object in the empty area, any text, logos or watermarks, clutter.`,
@@ -331,21 +336,24 @@
     const cu = customConcept(); if (cu) list.push(cu);
     return list;
   }
+  // 상세페이지 8컷: 사진과 크기에 따라 '실제 촬영'으로 빠지는 컷이 생김
+  const rows8 = () => Product.set8(kindId(), S.cutouts, v('bSize'), S.pick8).map(r => ({ ...r, c: CONCEPTS.find(c => c.id === r.concept), message: S.msg8[r.id] || '' }));
+  const on8 = r => r.c && !S.off8.has(r.id) && !(r.id === 'size' && r.shoot);
   const jobMode = c => (S.mode === 'keep' && !c.keep) ? 'ai' : S.mode;
   // 지금 고른 컷 목록 (시안 수 포함)
-  function cutList() { const out = []; selectedConcepts().forEach(c => { for (let i = 1; i <= S.variants; i++) out.push({ key: `${c.id}#${i}`, c, variant: i, mode: jobMode(c) }); }); return out; }
+  function cutList() { const out = []; if (S.set8) { rows8().filter(on8).forEach(r => { for (let i = 1; i <= S.variants; i++) out.push({ key: `${r.id}:${r.c.id}#${i}`, c: r.c, purpose: { id: r.id, ko: r.ko, en: r.en, message: r.message }, variant: i, mode: jobMode(r.c) }); }); return out; } selectedConcepts().forEach(c => { for (let i = 1; i <= S.variants; i++) out.push({ key: `${c.id}#${i}`, c, variant: i, mode: jobMode(c) }); }); return out; }
   // 컷 설계표: 이미 만든 컷과도 겹치지 않게 배정. 고른 컷·색·방식이 바뀌면 다시 짬
   let planSig = '';
   function ensurePlans(force) {
     const list = cutList(), b = brief(), done = S.jobs.filter(j => j.status === 'done' && j.plan).map(j => j.plan).slice(0, 12);
-    const sig = JSON.stringify([list.map(x => x.key + x.mode), b.c1, b.c2, S.seed, done.length]);
+    const sig = JSON.stringify([list.map(x => x.key + x.mode), b.c1, b.c2, S.seed, done.length, kindId()]);
     if (!force && sig === planSig) return list;
     planSig = sig; S.plans = new Map();
     if (list.length) CutPlan.make(list.map(x => ({ id: x.c.id, keep: x.mode === 'keep' })), b, S.seed, done).forEach((p, i) => S.plans.set(list[i].key, p));
     return list;
   }
-  function makeJob(c, variant, mode, size, plan) {
-    return { id: ++jobSeq, c, variant, mode, size, plan, status: 'wait', result: '', err: '', prompt: '', qa: { shape: false, logo: false, color: false } };
+  function makeJob(c, variant, mode, size, plan, purpose) {
+    return { id: ++jobSeq, purpose, marks: {}, kills: [], c, variant, mode, size, plan, status: 'wait', result: '', err: '', prompt: '', qa: { shape: false, logo: false, color: false } };
   }
   const refCount = (mode, c) => mode === 'keep' ? S.styleRefs.length : (S.cutouts.length ? refsFor(c).length : 1) + S.styleRefs.length;
   const costItem = j => ({ t: 'image', model: el('modelSel').value, size: j.size, refs: refCount(j.mode === 'keep' && j.c.keep ? 'keep' : 'ai', j.c) });
@@ -358,10 +366,10 @@
     const opts = { aspect: S.aspect, size: job.size, model: el('modelSel').value, title: `${job.c.t} 1장을 만들까요?`, onMeta: m => { job.meta = m; job.usd += m.usd || 0; } };
     try {
       if (job.mode === 'keep' && job.c.keep) {
-        job.prompt = platePrompt(job.c, b, job.plan);
+        job.prompt = platePrompt(job.c, b, job.plan, job.purpose);
         job.result = await composite(await StudioAPI.geminiImage(job.prompt, S.styleRefs.slice(), opts), job.c, job.plan);
       } else {
-        job.prompt = aiPrompt(job.c, b, job.extra, job.plan);
+        job.prompt = aiPrompt(job.c, b, job.extra, job.plan, job.purpose);
         const refs = [...refsFor(job.c).map(refOf), ...S.styleRefs];
         job.result = await StudioAPI.geminiImage(job.prompt, refs, opts);
         if (autoFix) await selfFix(job, b, refs, opts);
@@ -378,7 +386,7 @@
   function markNear() {
     const done = S.jobs.filter(j => j.status === 'done' && j.f);
     done.forEach(j => {
-      let top = null; done.forEach(k => { if (k === j) return; const s = CutCheck.similarity(j.f, k.f).score; if (!top || s > top.s) top = { s, k }; });
+      let top = null; done.forEach(k => { if (k === j) return; const s = CutCheck.similarity(j.f, k.f).score; if (!top || s > top.s) top = { s, k }; }); j.alike = top ? top.s : null;
       const was = j.near && j.near.k; j.near = top && top.s >= CutCheck.NEAR ? top : null;
       if ((j.near && j.near.k) !== was) renderCard(j);
     });
@@ -391,7 +399,7 @@
       const first = await StudioAPI.reviewImage(product, job.result, info); job.usd += first.usd || 0; job.review = first;
       if (first.pass || !first.fix) return;
       job.phase = `보정 중 (${first.total}점)…`; renderCard(job);
-      const img = await StudioAPI.geminiImage(aiPrompt(job.c, b, `fix these weaknesses of the previous attempt: ${first.fix}`, job.plan), refs, opts);
+      const img = await StudioAPI.geminiImage(aiPrompt(job.c, b, `fix these weaknesses of the previous attempt: ${first.fix}`, job.plan, job.purpose), refs, opts);
       const second = await StudioAPI.reviewImage(product, img, info); job.usd += second.usd || 0;
       if (second.scores.identity >= first.scores.identity && second.total >= first.total) { job.result = img; job.review = { ...second, before: first.total }; }
     } catch (e) { console.log('[selfFix]', e.message); }
@@ -406,16 +414,16 @@
     const st = StudioAPI.status('image');
     if (!st.ok && st.code !== 'LOGIN') { toast(st.reason); return; }
     if (!S.cutouts.length) { toast('제품 사진을 먼저 올려주세요'); return; }
-    const lack = selectedConcepts().find(c => c.needs && !S.cutouts.some(p => p.role === c.needs)); if (lack) { toast(`'${lack.t}' 컷은 ${Product.ROLES[lack.needs].ko} 사진이 있어야 해요. 사진을 넣고 역할을 골라주세요`); return; }
+    const lack = !S.set8 && selectedConcepts().find(c => c.needs && !S.cutouts.some(p => p.role === c.needs)); if (lack) { toast(`'${lack.t}' 컷은 ${Product.ROLES[lack.needs].ko} 사진이 있어야 해요. 사진을 넣고 역할을 골라주세요`); return; }
     if (S.cutouts.some(c => c.busy)) { toast('배경을 지우는 중이에요. 끝나면 다시 눌러주세요'); return; }
     const list = ensurePlans(); if (!list.length) { toast('컨셉을 하나 이상 골라주세요'); return; }
     if (!st.ok && !await StudioAPI.login()) return;
     const fix = el('autoFix').checked && StudioAPI.canReview();
-    const jobs = list.map(x => makeJob(x.c, x.variant, x.mode, S.size, S.plans.get(x.key)));
+    const jobs = list.map(x => makeJob(x.c, x.variant, x.mode, S.size, S.plans.get(x.key), x.purpose));
     el('btnGen').disabled = true;
     try {
       const ok = await StudioAPI.confirmCost(jobs.flatMap(j => [costItem(j), ...fixItems(j)]), { title: `연출컷 ${jobs.length}장을 만들까요?`, note: fix ? '자동 보정을 켜서, 컷마다 채점 2번과 재생성 1장까지 최대로 잡은 금액이에요.' : '' });
-      if (!ok) { toast('만들지 않았어요. 비용은 없어요'); return; }
+      if (!ok) { toast('만들지 않았어요. 비용은 없어요'); return; } jobs.forEach(j => { j.paid = true; });
       S.jobs.unshift(...jobs);
       el('results').hidden = false;
       renderGallery();
@@ -435,7 +443,16 @@
     updateResCount();
   }
   function visibleJobs() { return el('onlyPassed').checked ? S.jobs.filter(passed) : S.jobs; }
-  const passed = j => j.status === 'done' && j.qa.shape && j.qa.logo && j.qa.color;
+  // 100점 검수표: 사람이 매긴 점수 > AI 제안. 다양성과 비용은 자동
+  const scoresOf = j => ({ ...(j.review ? Criteria.suggest(j.review.scores) : {}), ...j.marks, variety: Criteria.variety(j.alike) });
+  const gradeOf = j => Criteria.grade({ scores: scoresOf(j), kills: [...j.kills, ...(j.usd > 0 && !j.paid ? ['cost'] : [])], confirmed: j.qa.shape && j.qa.logo && j.qa.color, rights: S.rights });
+  const passed = j => j.status === 'done' && gradeOf(j).state === 'pass', GS = { out: '즉시 탈락', wait: '검수 전', low: '보완 필요', pass: '합격' };
+  function rubric(j) {
+    const g = gradeOf(j), s = scoresOf(j), ai = j.review ? Criteria.suggest(j.review.scores) : {};
+    return `<details class="nk-rub ${g.state}" ${j.open ? 'open' : ''}><summary><b>${GS[g.state]}</b>${g.total != null ? ` ${g.total}점` : ''} <span>${g.kills.length ? g.kills.join(', ') : g.state === 'wait' ? `남은 것: ${g.todo.join(', ')}` : g.low.length ? `기준 미달: ${g.low.join(', ')}` : `기준 ${Criteria.PASS}점`}</span></summary>
+      ${Criteria.RUBRIC.filter(r => !r.video).map(r => `<label title="${r.d}"><span>${r.ko} <i>${r.w}</i>${!r.auto && ai[r.id] != null && j.marks[r.id] == null ? ' <em>AI 제안</em>' : ''}</span>${r.auto ? `<b>${s.variety} 자동</b>` : `<select data-mark="${r.id}" aria-label="${r.ko} 점수"><option value="">점수</option>${[10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(n => `<option ${s[r.id] === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`}</label>`).join('')}
+      <div class="nk-kill"><b>하나라도 있으면 즉시 탈락</b>${Object.entries(Criteria.KILLS).filter(([k]) => k !== 'cost').map(([k, t]) => `<label><input type="checkbox" data-kill="${k}" ${j.kills.includes(k) ? 'checked' : ''}>${t}</label>`).join('')}</div></details>`;
+  }
   function updateResCount() {
     const done = S.jobs.filter(j => j.status === 'done').length;
     const near = S.jobs.filter(j => j.near).length, usd = S.jobs.reduce((t, j) => t + (j.usd || 0), 0);
@@ -454,7 +471,7 @@
       <div class="nk-card-img" data-act="view">${img}
         ${j.status === 'done' ? `<span class="nk-card-badge">${modeTag} · ${j.size}</span>` : ''}</div>
       <div class="nk-card-body">
-        <div><div class="nk-card-t">${j.c.ic} ${j.c.t}${S.variants > 1 || j.variant > 1 ? ` #${j.variant}` : ''}</div><div class="nk-card-u">${j.c.u}</div></div>
+        <div><div class="nk-card-t">${j.purpose ? `${j.purpose.ko} <small>${j.c.t}</small>` : `${j.c.ic} ${j.c.t}`}${S.variants > 1 || j.variant > 1 ? ` #${j.variant}` : ''}</div><div class="nk-card-u">${escapeHtml(j.purpose && j.purpose.message || j.c.u)}</div></div>
         ${plan ? `<div class="nk-card-plan">${plan}</div>` : ''}
         ${j.status === 'done' ? `<div class="nk-card-meta" title="${j.meta && j.meta.usage ? escapeHtml(JSON.stringify(j.meta.usage)) : ''}"><b>실제 생성</b> · ${escapeHtml((j.meta && j.meta.model) || '')}<br>${j.sec.toFixed(1)}초 · 예상 ${U(j.usd)} · ${j.px}</div>` : ''}
         ${j.near ? `<div class="nk-near">'${escapeHtml(j.near.k.c.t)}${j.near.k.variant > 1 ? ' #' + j.near.k.variant : ''}' 컷과 비슷해요 (${Math.round(j.near.s * 100)}%)</div>` : ''}
@@ -464,7 +481,7 @@
         ${j.status === 'done' ? `<div class="nk-qa">
           <label><input type="checkbox" data-qa="shape" ${j.qa.shape ? 'checked' : ''}>모양</label>
           <label><input type="checkbox" data-qa="logo" ${j.qa.logo ? 'checked' : ''}>로고·글자</label>
-          <label><input type="checkbox" data-qa="color" ${j.qa.color ? 'checked' : ''}>색</label></div>` : ''}
+          <label><input type="checkbox" data-qa="color" ${j.qa.color ? 'checked' : ''}>색</label></div>${rubric(j)}` : ''}
         <div class="nk-card-acts">
           ${j.status === 'done' ? `<button class="nk-btn pri" data-act="dl">⬇ 저장</button>` : ''}
           ${j.status !== 'run' && j.status !== 'wait' ? `<button class="nk-btn" data-act="diff" title="배경·빛·각도를 다른 컷과 겹치지 않게 새로 정해서 만들기">다르게 다시 ${one}</button><button class="nk-btn" data-act="redo" title="같은 설계로 다시">같은 설계로 ${one}</button>` : ''}
@@ -474,7 +491,10 @@
           ${j.prompt ? `<button class="nk-btn" data-act="copy">📋 프롬프트</button>` : ''}
         </div>
       </div>`;
-    box.querySelectorAll('[data-qa]').forEach(cb => cb.onchange = () => { j.qa[cb.dataset.qa] = cb.checked; box.classList.toggle('passed', passed(j)); updateResCount(); });
+    box.querySelectorAll('[data-qa]').forEach(cb => cb.onchange = () => { j.qa[cb.dataset.qa] = cb.checked; renderCard(j); updateResCount(); });
+    const dt = box.querySelector('.nk-rub'); if (dt) dt.ontoggle = () => { j.open = dt.open; };
+    box.querySelectorAll('[data-mark]').forEach(q => q.onchange = () => { if (q.value === '') delete j.marks[q.dataset.mark]; else j.marks[q.dataset.mark] = +q.value; renderCard(j); updateResCount(); });
+    box.querySelectorAll('[data-kill]').forEach(q => q.onchange = () => { j.kills = j.kills.filter(k => k !== q.dataset.kill); if (q.checked) j.kills.push(q.dataset.kill); renderCard(j); updateResCount(); });
     box.querySelectorAll('[data-act]').forEach(btn => btn.onclick = () => cardAction(j, btn.dataset.act));
   }
   function fileName(j, ext = 'png') {
@@ -496,17 +516,17 @@
       // 새 카드로 만들어서 원래 컷은 남겨 둠
       const others = S.jobs.filter(k => k.plan && k.status === 'done').map(k => k.plan);
       const plan = act === 'diff' ? CutPlan.make([{ id: j.c.id, keep: j.mode === 'keep' }], brief(), ++S.seed, [...others, ...(j.plan ? [j.plan, j.plan] : [])])[0] : j.plan;
-      return addJob(j, makeJob(j.c, j.variant, j.mode, j.size, plan));
+      return addJob(j, makeJob(j.c, j.variant, j.mode, j.size, plan, j.purpose));
     }
     if (act === 'keep' || act === '4k') {
       const keep = act === 'keep' || j.mode === 'keep';
-      return addJob(j, makeJob(j.c, j.variant, keep ? 'keep' : j.mode, act === '4k' ? '4K' : j.size, act === 'keep' ? CutPlan.make([{ id: j.c.id, keep: true }], brief(), ++S.seed)[0] : j.plan));
+      return addJob(j, makeJob(j.c, j.variant, keep ? 'keep' : j.mode, act === '4k' ? '4K' : j.size, act === 'keep' ? CutPlan.make([{ id: j.c.id, keep: true }], brief(), ++S.seed)[0] : j.plan, j.purpose));
     }
   }
 
   async function addJob(from, nj) {
     if (!S.cutouts.length) return toast('제품 사진을 먼저 올려주세요');
-    try { if (!await StudioAPI.confirmCost([costItem(nj)], { title: `${nj.c.t} 1장을 만들까요?` })) return toast('만들지 않았어요. 비용은 없어요'); } catch (e) { return toast(e.message); }
+    try { if (!await StudioAPI.confirmCost([costItem(nj)], { title: `${nj.c.t} 1장을 만들까요?` })) return toast('만들지 않았어요. 비용은 없어요'); nj.paid = true; } catch (e) { return toast(e.message); }
     S.jobs.splice(S.jobs.indexOf(from), 0, nj); renderGallery(); await runJob(nj); StudioAPI.dropApprovals();
   }
 
@@ -515,14 +535,34 @@
       tool: 'VISUAL MAKER STUDIO · 누끼 연출', created: new Date().toISOString(),
       brief: { 제품명: v('bName'), 종류: v('bType'), 장점: v('bBenefit'), 타깃: v('bTarget'), 크기: v('bSize'), 무드: v('bMood'), 제품군: kindOf().ko, 구조: v('bFacts'), 사진: S.cutouts.map(c => ({ 역할: Product.ROLES[c.role].ko, 메모: c.note })), 컬러: [el('bColor1').value, el('bColor2').value], 피할것: v('bAvoid') },
       settings: { 비율: S.aspect, 모델: el('modelSel').value, 시즌: S.season },
-      cuts: jobs.map(j => ({ file: fileName(j), 컨셉: j.c.t, 용도: j.c.u, 방식: j.mode === 'keep' && j.c.keep ? '라벨 보존(AI 배경 + 누끼 합성)' : 'AI 생성', 설계: j.plan ? CutPlan.ko(j.plan) : null, 생성모델: j.meta && j.meta.model, 걸린초: j.sec && +j.sec.toFixed(1), 예상비용USD: j.usd, 해상도: j.size, 비슷한컷: j.near ? j.near.k.c.t : null, 채점: j.review ? j.review.scores : null, 검수통과: passed(j), prompt: j.prompt })),
+      cuts: jobs.map(j => ({ file: fileName(j), 목적: j.purpose ? j.purpose.ko : null, 컨셉: j.c.t, 용도: j.c.u, 방식: j.mode === 'keep' && j.c.keep ? '라벨 보존(AI 배경 + 누끼 합성)' : 'AI 생성', 설계: j.plan ? CutPlan.ko(j.plan) : null, 생성모델: j.meta && j.meta.model, 걸린초: j.sec && +j.sec.toFixed(1), 예상비용USD: j.usd, 해상도: j.size, 비슷한컷: j.near ? j.near.k.c.t : null, 채점: j.review ? j.review.scores : null, 검수: (g => ({ 결과: GS[g.state], 총점: g.total, 즉시탈락: g.kills, 남은것: g.todo }))(gradeOf(j)), 검수통과: passed(j), prompt: j.prompt })),
     };
+  }
+  // 전달 파일: 받은 원본은 그대로 두고 컷별 프롬프트·설계·검수만 더함. 이미지를 만들지 않아도 저장됨
+  function handoffYaml() {
+    const b = brief(), list = ensurePlans(), h = S.handoff, form = { product_name: v('bName'), category: v('bType'), main_benefit: v('bBenefit'), target_customer: v('bTarget'), size: v('bSize'), fixed_parts: v('bFacts'), avoid: v('bAvoid') }, U = Handoff.UNKNOWN;
+    const cuts = list.map((x, i) => { const p = S.plans.get(x.key), keep = x.mode === 'keep' && x.c.keep; return { n: i + 1, purpose: x.purpose ? x.purpose.id : 'free', purpose_ko: x.purpose ? x.purpose.ko : x.c.t, message: x.purpose && x.purpose.message || U, concept: x.c.t, layout: p ? CutPlan.ko(p) : {}, aspect: S.aspect, method: keep ? '배경만 AI, 제품은 실제 누끼 합성' : 'AI 생성', final_prompt: keep ? platePrompt(x.c, b, p, x.purpose) : aiPrompt(x.c, b, '', p, x.purpose), negative_prompt: [avoidFor(x.c), b.avoid].filter(Boolean).join(', '), generated: S.jobs.some(j => j.status === 'done' && j.c.id === x.c.id && (j.purpose || {}).id === (x.purpose || {}).id) }; });
+    const add = { made: today(), note: '프롬프트와 설계. generated 가 true 인 컷만 실제로 만든 이미지가 있음', product_group: kindOf().ko, group_rules: Product.DIR[kindId()].ko, need_check: h ? h.ask : Handoff.FIELDS.filter(([k, , m]) => m && k in form && !form[k]).map(([, t]) => `${t.replace(/\s*\(.*$/, '')}: ${U}`), changed_in_form: h ? Object.keys(form).filter(k => h.ok[k] && form[k] !== h.ok[k].replace(/\n/g, k === 'fixed_parts' ? '\n' : ' ')).map(k => `${k}: ${form[k] || '비움'}`) : [], must_shoot: S.set8 ? rows8().filter(r => r.shoot).map(r => `${r.ko}: ${r.shoot}`) : [], cuts, reviews: S.jobs.filter(j => j.status === 'done').map(j => { const g = gradeOf(j); return { file: fileName(j), purpose: j.purpose ? j.purpose.ko : j.c.t, result: GS[g.state], total: g.total == null ? U : g.total, kills: g.kills, todo: g.todo }; }), estimated_cost_usd: +S.jobs.reduce((t, j) => t + (j.usd || 0), 0).toFixed(4) };
+    return Handoff.attach(h ? h.raw : '', add);
+  }
+  function applyHandoff(h) {
+    S.handoff = h; const o = h.ok, put = (id, t) => { if (t) { el(id).value = t; } }; put('bName', o.product_name); put('bType', o.category); put('bBenefit', o.main_benefit); put('bTarget', o.target_customer); put('bSize', o.size); put('bFacts', [o.fixed_parts, o.label_text && `라벨 글자: ${o.label_text}`].filter(Boolean).join('\n')); put('bAvoid', o.avoid);
+    const m = [...el('bMood').options].find(x => x.value === o.mood); if (m) { el('bMood').value = m.value; el('bMood').dataset.touched = '1'; } const cs = (o.colors || '').match(/#[0-9a-f]{6}\b/gi) || []; if (cs[0]) { el('bColor1').value = cs[0].toLowerCase(); colorTouched = true; } if (cs[1]) el('bColor2').value = cs[1].toLowerCase();
+    el('bKind').value = Handoff.kind(o, Product.guessKind); el('bKind').dataset.touched = '1'; S.msg8 = Object.fromEntries(Object.entries(h.cuts).filter(([k, t]) => Product.PURPOSES[k] && t)); S.set8 = true; S.rights = h.rights.photo && h.rights.logo; el('rightsOk').checked = S.rights; showAsk(); syncKind(); render8(); updateGenInfo(); renderGallery(); toast(h.ask.length ? `칸에 넣었어요. 확인할 것이 ${h.ask.length}개 있어요` : '칸에 넣었어요');
+  }
+  function showAsk() { const a = S.handoff ? S.handoff.ask : [], q = el('askBox'); q.hidden = !a.length; q.innerHTML = a.length ? `<b>확인 필요 ${a.length}개</b><ul>${a.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''; }
+  /* ---------------- 상세페이지 8컷 ---------------- */
+  function render8() {
+    el('set8Box').hidden = !S.set8; el('conceptBox').hidden = el('customRow').hidden = S.set8; el('set8Seg').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', (b.dataset.s8 === '1') === S.set8)); if (!S.set8) { renderConcepts(); return; } const L = rows8(); el('conceptCount').textContent = `${L.filter(on8).length}컷`; el('dir8').textContent = `${kindOf().ko}: ${Product.DIR[kindId()].ko}`;
+    el('set8').innerHTML = L.map((r, i) => `<div class="nk-8 ${on8(r) ? '' : 'off'}" data-id="${r.id}"><label class="nk-8t"><input type="checkbox" data-on ${S.off8.has(r.id) ? '' : 'checked'}><b>${i + 1}. ${r.ko}</b></label><select data-c aria-label="${r.ko} 컨셉">${r.options.map(id => { const c = CONCEPTS.find(x => x.id === id); return `<option value="${id}" ${id === r.concept ? 'selected' : ''}>${c.t}</option>`; }).join('')}</select><input data-m maxlength="160" value="${escapeHtml(r.message)}" placeholder="이 컷이 할 말 하나 (예: ${r.msg})" aria-label="${r.ko} 할 말">${r.shoot ? `<span class="nk-8w">${r.id === 'size' ? '실제 촬영으로 남겨요' : '주의'}: ${r.shoot}</span>` : ''}</div>`).join('');
+    el('set8').querySelectorAll('.nk-8').forEach(d => { const id = d.dataset.id; d.querySelector('[data-on]').onchange = e => { e.target.checked ? S.off8.delete(id) : S.off8.add(id); render8(); updateGenInfo(); }; d.querySelector('[data-c]').onchange = e => { S.pick8[id] = e.target.value; render8(); updateGenInfo(); }; d.querySelector('[data-m]').onchange = e => { S.msg8[id] = e.target.value.trim(); }; });
   }
   function exportZip() {
     const jobs = (el('onlyPassed').checked ? S.jobs.filter(passed) : S.jobs.filter(j => j.status === 'done'));
     if (!jobs.length) { toast(el('onlyPassed').checked ? '검수 통과한 컷이 없어요' : '완료된 컷이 없어요'); return; }
     const files = jobs.map(j => ({ name: fileName(j), data: dataURLBytes(j.result) }));
     files.push({ name: `${today()}_${safeName(v('bName') || '제품')}_프롬프트_설정.json`, data: new TextEncoder().encode(JSON.stringify(projectJson(jobs), null, 2)) });
+    files.push({ name: `${today()}_${safeName(v('bName') || '제품')}_전달양식.yaml`, data: new TextEncoder().encode(handoffYaml()) });
     files.push({ name: `원본누끼_${safeName(v('bName') || '제품')}.png`, data: dataURLBytes(S.cutouts[0].src) });
     VM.downloadBlob(makeZip(files), `${today()}_${safeName(v('bName') || '제품')}_연출컷.zip`);
   }
@@ -548,7 +588,7 @@
         S.cutouts.push(c); added.push(c);
       } catch (e) { toast(`${f.name}: 열 수 없는 이미지예요 (JPG·PNG·WEBP로 바꿔주세요)`); }
     }
-    renderCutouts(); photoTip(''); renderConcepts(); updateGenInfo();
+    renderCutouts(); photoTip(''); render8(); updateGenInfo();
     if (!added.length) return;
     if (first) {
       tone = ''; applyColors();
@@ -581,7 +621,7 @@
         ${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button class="nk-cut-x" title="삭제">×</button>
         <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : i === 0 ? '<span class="warn">배경 있음</span>' : '참고 사진'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.err ? `<br><span class="warn">${escapeHtml(c.err)}</span>` : ''}</div>
         ${Product.roleUI(c)}${c.busy ? '' : c.transparent ? '<button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : `<button class="nk-cut-fix" data-a="cut">${i ? '배경 지우기' : '배경 다시 지우기'}</button>`}`;
-      d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(S.cutouts.indexOf(c), 1); renderCutouts(); photoTip(''); renderConcepts(); updateGenInfo(); if (i === 0) applyColors(); };
+      d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(S.cutouts.indexOf(c), 1); renderCutouts(); photoTip(''); render8(); updateGenInfo(); if (i === 0) applyColors(); };
       Product.bindRole(d, c, () => { renderConcepts(); updateGenInfo(); photoTip(); });
       const fix = d.querySelector('.nk-cut-fix');
       if (fix) fix.onclick = () => fix.dataset.a === 'save' ? VM.download(c.src, `${today()}_${safeName(v('bName') || '제품')}_누끼${i ? '_' + (i + 1) : ''}.png`) : cutBackground(c);
@@ -597,7 +637,7 @@
   let lastKind = '';
   function syncKind() {
     const k = kindId(); el('kindNow').textContent = v('bKind') ? '' : `지금: ${kindOf().ko}`;
-    if (k !== lastKind) { lastKind = k; if (S.autoSet) S.concepts = new Set(kindOf().fit.filter(id => { const c = CONCEPTS.find(x => x.id === id); return c && (!c.needs || S.cutouts.some(p => p.role === c.needs)); })); renderConcepts(); }
+    if (k !== lastKind) { lastKind = k; if (S.autoSet) S.concepts = new Set(kindOf().fit.filter(id => { const c = CONCEPTS.find(x => x.id === id); return c && (!c.needs || S.cutouts.some(p => p.role === c.needs)); })); } render8();
     photoTip(); updateGenInfo();
   }
   function renderConcepts() {
@@ -646,8 +686,8 @@
   function renderPlan(list) {
     const box = el('planBox'); box.hidden = !list.length; if (!list.length) return;
     const ps = list.map(x => S.plans.get(x.key)), w = CutPlan.worst(ps);
-    el('planSum').textContent = ps.length < 2 ? '' : w.score < 0.45 ? `${ps.length}컷 모두 다르게 배정됨` : `'${list[w.pair[0]].c.t}'와 '${list[w.pair[1]].c.t}'는 조금 겹쳐요`;
-    el('planTable').innerHTML = `<tr><th></th><th>컷</th><th>배경</th><th>빛</th><th>카메라</th><th>제품 크기</th><th>위치</th></tr>` + list.map((x, i) => { const k = CutPlan.ko(ps[i]); return `<tr><td><i style="background:${ps[i].hex}"></i></td><td><b>${x.c.t}${S.variants > 1 ? ' #' + x.variant : ''}</b></td>${Object.values(k).map(t => `<td>${t}</td>`).join('')}</tr>`; }).join('');
+    el('planSum').textContent = ps.length < 2 ? '' : w.score < 0.45 ? `${ps.length}컷 모두 다르게 배정됨` : `'${(list[w.pair[0]].purpose || {}).ko || list[w.pair[0]].c.t}'와 '${(list[w.pair[1]].purpose || {}).ko || list[w.pair[1]].c.t}'는 조금 겹쳐요`;
+    el('planTable').innerHTML = `<tr><th></th><th>컷</th><th>배경</th><th>빛</th><th>카메라</th><th>제품 크기</th><th>위치</th></tr>` + list.map((x, i) => { const k = CutPlan.ko(ps[i]); return `<tr><td><i style="background:${ps[i].hex}"></i></td><td><b>${x.purpose ? x.purpose.ko : x.c.t}${S.variants > 1 ? ' #' + x.variant : ''}</b></td>${Object.values(k).map(t => `<td>${t}</td>`).join('')}</tr>`; }).join('');
   }
   function bindSeg(id, attr, fn) {
     el(id).querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
@@ -712,9 +752,12 @@
     document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
 
     StudioAPI.onChange(connBanner);
+    el('set8Seg').querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { S.set8 = b.dataset.s8 === '1'; render8(); updateGenInfo(); });
+    el('btnHandoff').onclick = () => Handoff.open(applyHandoff, S.handoff ? S.handoff.raw : ''); el('btnYaml').onclick = () => { VM.downloadBlob(new Blob([handoffYaml()], { type: 'text/yaml' }), `${today()}_${safeName(v('bName') || '제품')}_전달양식.yaml`); };
+    el('rightsOk').onchange = e => { S.rights = e.target.checked; renderGallery(); }; el('bSize').addEventListener('change', () => { render8(); updateGenInfo(); });
     el('btnReplan').onclick = () => { S.seed++; updateGenInfo(); };
     el('modelSel').onchange = el('autoFix').onchange = updateGenInfo;
-    bindSeg('modeSeg', 'mode', m => { S.mode = m; renderConcepts(); });
+    bindSeg('modeSeg', 'mode', m => { S.mode = m; render8(); });
     bindSeg('arSeg', 'ar', a => { S.aspect = a; });
     bindSeg('sizeSeg', 'size', s => { S.size = s; });
     bindSeg('varSeg', 'v', n => { S.variants = parseInt(n, 10); });
@@ -751,6 +794,7 @@
     document.querySelectorAll('.modal-ov').forEach(m => m.onclick = e => { if (e.target === m) m.classList.remove('open'); });
 
     syncKind(); connBanner(); StudioAPI.init();
+    window.__nk = { S, rows8, cutList, gradeOf, handoffYaml, applyHandoff, aiPrompt, brief, ensurePlans, CONCEPTS, renderGallery };
   }
   document.addEventListener('DOMContentLoaded', init);
 })();
