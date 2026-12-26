@@ -176,3 +176,8 @@ dialog.nk-ed-dlg { width: min(560px, 96vw); max-height: 94vh; overflow: auto; pa
 #planTable:has(.nk-th) { min-width: 0; width: 100%; }
 
 .nk-ask select{border-color:#c77700;background:#fff6e5;font-weight:700}
+
+/* 사진 넣기·배경 지우기 실패 안내 */
+.nk-cut.stop, .nk-fail { width: 300px; border-color: #d9a441; } .nk-fail { border: 1px solid #d9a441; border-radius: 12px; background: var(--panel); padding: 10px; } .nk-fail-n { font-size: 12px; font-weight: 700; margin: 0 0 6px; overflow-wrap: anywhere; }
+.nk-why { font-size: 13px; line-height: 1.5; padding: 10px; background: #fff7e6; color: #3a2c12; border-radius: 8px; margin: 6px; } .nk-fail .nk-why { margin: 0; } .nk-why p { margin: 0 0 4px; } .nk-why-d { font-size: 11px; color: #7a6a4a; overflow-wrap: anywhere; } .nk-why div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .nk-why button { border: 1px solid #c9b27c; background: #fff; color: #3a2c12; border-radius: 8px; padding: 8px 10px; font: inherit; font-weight: 700; cursor: pointer; min-height: 38px; } .nk-why button:first-child { background: #d9452b; border-color: #d9452b; color: #fff; }
+@media (max-width: 480px) { .nk-cut.stop, .nk-fail { width: 100%; } }

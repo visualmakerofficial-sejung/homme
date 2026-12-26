@@ -635,21 +635,25 @@
 
   /* ---------------- 입력 UI ---------------- */
   // 사진을 올리면: 바로 목록에 보임 → 배경 제거(브라우저 안 AI) + 제품 분석이 같이 자동 실행
-  async function addFiles(files) {
+  // 실패하면 어느 단계인지, 왜 그런지, 다음에 무엇을 하면 되는지 카드로 남김 (photoin.js)
+  let addQ = Promise.resolve(); const wait = [], fails = [];   // wait: 여는 중 · fails: 못 연 사진
+  function addFiles(files) { const L = [...(files || [])]; addQ = addQ.then(() => addNow(L)).catch(e => { fails.push({ id: ++cutSeq, name: '', e: PhotoIn.asErr(e, 'open', 'CRASH') }); renderCutouts(); }); return addQ; }
+  async function putPhoto(o, name) {
+    const orig0 = o.url, dim = await screenOff(orig0), orig = dim || orig0;
+    const c = { id: ++cutSeq, orig, orig0, dim, lit: !!dim, off: !!dim, busy: '', err: null, name, note0: [o.small && `${o.w0}×${o.h0}px에서 자동으로 줄였어요`, o.cutoff && '파일이 덜 받아진 것 같아요. 아래쪽이 비었는지 보세요'].filter(Boolean).join('. '), role: Product.guessRole(name, S.cutouts.length), note: '', refJ: await VM.refJpeg(orig), ...(await prepCutout(orig)) };
+    S.cutouts.push(c); return c;
+  }
+  async function addNow(files) {
     const room = Product.MAX - S.cutouts.length;
-    const imgs = [...files].filter(f => /^image\//.test(f.type)).slice(0, room);
-    if (!imgs.length) { toast(room <= 0 ? `제품 사진은 최대 ${Product.MAX}장까지예요` : '이미지 파일만 넣을 수 있어요'); return; }
-    const first = !S.cutouts.length, added = [];
-    for (const f of imgs) {
-      if (f.size > 15 * 1024 * 1024) { toast(`${f.name}: 15MB를 넘어요`); continue; }
-      try {
-        const orig0 = await fileToDataURL(f), dim = await screenOff(orig0), orig = dim || orig0;
-        const c = { id: ++cutSeq, orig, orig0, dim, lit: !!dim, off: !!dim, busy: '', err: '', role: Product.guessRole(f.name, S.cutouts.length), note: '', refJ: await VM.refJpeg(orig), ...(await prepCutout(orig)) };
-        if (!c.transparent && !S.cutouts.length) c.busy = '준비 중…';
-        S.cutouts.push(c); added.push(c);
-      } catch (e) { toast(`${f.name}: 열 수 없는 이미지예요 (JPG·PNG·WEBP로 바꿔주세요)`); }
+    if (!files.length) return; if (room <= 0) { toast(`제품 사진은 최대 ${Product.MAX}장까지예요`); return; } if (files.length > room) toast(`${Product.MAX}장까지라 ${files.length - room}장은 넣지 않았어요`);
+    const first = !S.cutouts.length, added = [], L = files.slice(0, room).map(f => ({ id: ++cutSeq, f, name: f.name || '사진', text: '기다리는 중…' })); wait.push(...L); renderCutouts();
+    for (const w of L) {
+      const say = t => { w.text = t; const n = el('cutouts').querySelector(`[data-busy="${w.id}"]`); if (n) n.textContent = t; };
+      try { const o = await PhotoIn.open(w.f, say); say('마무리 중…'); let c; try { c = await putPhoto(o, w.name); } catch (e) { throw PhotoIn.asErr(e, 'open', 'MEMORY'); } if (!c.transparent && S.cutouts.length === 1) c.busy = '준비 중…'; added.push(c); }
+      catch (e) { fails.push({ id: w.id, f: w.f, name: w.name, e: PhotoIn.asErr(e, 'open', 'BROKEN') }); }
+      wait.splice(wait.indexOf(w), 1); renderCutouts();
     }
-    renderCutouts(); photoTip(''); render8(); updateGenInfo();
+    photoTip(''); render8(); updateGenInfo();
     if (!added.length) return;
     if (first) {
       tone = ''; applyColors();
@@ -659,21 +663,31 @@
     if (first && !added[0].transparent) await cutBackground(added[0]);   // 대표 사진만 배경을 지움. 나머지는 원본 그대로 참고용
   }
   let cutSeq = 0;
-  async function cutBackground(c) {
+  // easy: AI 없이 한 가지 색 배경만 지움
+  async function cutBackground(c, easy) {
     const alive = () => S.cutouts.includes(c);
     if (!alive()) return;
     const say = t => { c.busy = t; const n = el('cutouts').querySelector(`[data-busy="${c.id}"]`); if (n) n.textContent = t; };
-    c.err = ''; c.busy = '준비 중…'; renderCutouts(); updateGenInfo();
+    c.err = null; c.busy = '준비 중…'; renderCutouts(); updateGenInfo();
+    // 브라우저가 멈춰도 사진을 되살릴 수 있게 적어 둠
+    if (!easy) await PhotoIn.guard(S.cutouts.map(x => ({ name: x.name || '사진', url: x.orig0, role: x.role, note: x.note, main: x === c })));
     try {
-      const out = await VM.cutout(c.orig, m => say(m.step === 'load' ? `누끼 AI 불러오는 중 ${m.p}%` : '배경 지우는 중…'));
-      Object.assign(c, await prepCutout(out));
-      if (!c.transparent) c.err = '배경을 구분하지 못했어요'; else { c.thin = await thinInside(c.src); c.raw = c.thin > 0.06; if (c.raw) toast('제품과 배경 색이 비슷해서 누끼가 제품까지 지웠어요. 배경째 보내도록 바꿨어요'); }
-    } catch (e) { c.err = e.message || String(e); }
+      const out = easy ? await PhotoIn.simple(c.orig) : await PhotoIn.cutout(c.orig, m => say(m.step === 'load' ? `누끼 AI 받는 중 ${m.p}% (처음 한 번, 약 72MB)` : m.step === 'start' ? '누끼 AI 켜는 중…' : '배경 지우는 중…'));
+      let d; try { d = await prepCutout(out); } catch (e) { throw PhotoIn.err('cut', 'MEMORY', e && e.message); } if (!d.transparent) throw PhotoIn.err('cut', 'FULL'); Object.assign(c, d);
+      c.thin = await thinInside(c.src).catch(() => 0); c.raw = c.thin > 0.06; if (c.raw) toast('제품과 배경 색이 비슷해서 누끼가 제품까지 지웠어요. 배경째 보내도록 바꿨어요');
+    } catch (e) { c.err = PhotoIn.asErr(e, 'cut', 'CRASH'); }
+    if (!easy) await PhotoIn.clear();
     c.busy = '';
     if (!alive()) return;
     renderCutouts(); updateGenInfo();
     if (S.cutouts[0] === c) applyColors();
   }
+  // 지난번에 배경을 지우다 브라우저가 멈췄으면: 사진을 되살리고, 이번에는 자동으로 돌리지 않음
+  async function comeBack() {
+    const L = await PhotoIn.recover(); if (!L || S.cutouts.length) return;
+    for (const x of L) { try { const c = await putPhoto({ url: x.url }, x.name); c.role = x.role || c.role; c.note = x.note || ''; if (x.main) c.err = PhotoIn.err('cut', 'STOPPED'); } catch (e) { /* 다음 사진 */ } } if (S.cutouts.length) { renderCutouts(); photoTip(''); render8(); updateGenInfo(); applyColors(); }
+  }
+  const why = (e, acts) => `<div class="nk-why" role="alert"><p><b>${escapeHtml(e.where)} 단계에서 멈췄어요</b></p><p>${escapeHtml(e.title)}.</p><p>${escapeHtml(e.fix)}.</p>${e.detail && !/[가-힣]/.test(e.detail) ? `<p class="nk-why-d">${escapeHtml(e.detail)}</p>` : ''}<div>${acts}</div></div>`;
   // 제품 안쪽이 반투명해진 비율. 흰 배경의 흰 제품은 누끼가 몸통까지 깎음
   async function thinInside(src) {
     const g = await VM.loadImg(src), k = Math.min(1, 480 / Math.max(g.width, g.height)), w = Math.round(g.width * k), h = Math.round(g.height * k), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(g, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data, A = (i, j) => i < 0 || j < 0 || i >= w || j >= h ? 0 : d[(j * w + i) * 4 + 3], r = Math.max(3, Math.round(Math.max(w, h) * .025)); let n = 0, t = 0;
@@ -681,20 +695,23 @@
   }
   function renderCutouts() {
     const box = el('cutouts'); box.innerHTML = '';
+    fails.forEach(x => { const d = document.createElement('div'); d.className = 'nk-fail'; d.innerHTML = `<p class="nk-fail-n">${escapeHtml(x.name)}</p>` + why(x.e, `${x.f ? '<button type="button" data-r>다시 시도</button>' : ''}<button type="button" data-n>다른 사진 고르기</button><button type="button" data-x>닫기</button>`); const off = () => { fails.splice(fails.indexOf(x), 1); renderCutouts(); }, q = d.querySelector('[data-r]'); if (q) q.onclick = () => { off(); addFiles([x.f]); }; d.querySelector('[data-n]').onclick = () => { off(); el('fileInput').click(); }; d.querySelector('[data-x]').onclick = off; box.appendChild(d); });
     S.cutouts.forEach((c, i) => {
-      const d = document.createElement('div'); d.className = 'nk-cut' + (i === 0 ? ' main' : '') + (c.busy ? ' busy' : '');
+      const d = document.createElement('div'); d.className = 'nk-cut' + (i === 0 ? ' main' : '') + (c.busy ? ' busy' : '') + (c.err ? ' stop' : '');
       d.innerHTML = `<div class="nk-cut-img nk-checker"><img src="${c.src}" alt="제품 사진 ${i + 1}">${c.busy ? `<div class="nk-cut-busy"><div class="nk-spin"></div><span data-busy="${c.id}">${escapeHtml(c.busy)}</span></div>` : ''}</div>
         ${i === 0 ? '<span class="nk-cut-tag">대표</span>' : ''}<button class="nk-cut-x" title="삭제">×</button>
-        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? c.thin > 0.06 ? '<span class="warn">누끼가 제품까지 지웠어요</span>' : '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : i === 0 ? '<span class="warn">배경 있음</span>' : '참고 사진'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.err ? `<br><span class="warn">${escapeHtml(c.err)}</span>` : ''}</div>
-        ${Product.roleUI(c)}${c.lit && !c.busy ? `<label class="nk-cut-raw"><input type="checkbox" data-off ${c.off ? 'checked' : ''}> 화면 끄고 보내기</label>` : ''}${c.busy ? '' : c.transparent ? '<label class="nk-cut-raw"><input type="checkbox" data-raw> 배경째 보내기</label><button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : `<button class="nk-cut-fix" data-a="cut">${i ? '배경 지우기' : '배경 다시 지우기'}</button>`}`;
+        <div class="nk-cut-meta"><b>${c.w}×${c.h}px</b><br>${c.transparent ? c.thin > 0.06 ? '<span class="warn">누끼가 제품까지 지웠어요</span>' : '<span class="ok">누끼 완료 ✓</span>' : c.busy ? '배경 제거 중' : i === 0 ? '<span class="warn">배경 있음</span>' : '참고 사진'}${Math.max(c.w, c.h) < 1200 ? '<br><span class="warn">해상도 낮음</span>' : ''}${c.note0 ? `<br>${escapeHtml(c.note0)}` : ''}</div>${c.err && !c.busy ? why(c.err, '<button type="button" data-c="ai">다시 시도</button><button type="button" data-c="easy">간단히 지우기</button><button type="button" data-c="raw">배경째 쓰기</button>') : ''}
+        ${Product.roleUI(c)}${c.lit && !c.busy ? `<label class="nk-cut-raw"><input type="checkbox" data-off ${c.off ? 'checked' : ''}> 화면 끄고 보내기</label>` : ''}${c.busy || c.err ? '' : c.transparent ? '<label class="nk-cut-raw"><input type="checkbox" data-raw> 배경째 보내기</label><button class="nk-cut-fix" data-a="save">누끼 PNG 저장</button>' : `<button class="nk-cut-fix" data-a="cut">${i ? '배경 지우기' : '배경 다시 지우기'}</button>`}`;
       d.querySelector('.nk-cut-x').onclick = () => { S.cutouts.splice(S.cutouts.indexOf(c), 1); renderCutouts(); photoTip(''); render8(); updateGenInfo(); if (i === 0) applyColors(); };
       Product.bindRole(d, c, () => { render8(); updateGenInfo(); photoTip(); renderGuard(); });
       const raw = d.querySelector('[data-raw]'); if (raw) { raw.checked = !!c.raw; raw.onchange = () => { c.raw = raw.checked; }; }
       const of = d.querySelector('[data-off]'); if (of) of.onchange = async () => { c.off = of.checked; c.orig = c.off ? c.dim : c.orig0; c.refJ = await VM.refJpeg(c.orig); const t = c.transparent; Object.assign(c, await prepCutout(c.orig)); renderGuard(); if (t) await cutBackground(c); else renderCutouts(); };
+      d.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { if (b.dataset.c === 'raw') { c.err = null; c.raw = true; renderCutouts(); updateGenInfo(); } else cutBackground(c, b.dataset.c === 'easy'); });
       const fix = d.querySelector('.nk-cut-fix');
       if (fix) fix.onclick = () => fix.dataset.a === 'save' ? VM.download(c.src, `${today()}_${safeName(v('bName') || '제품')}_누끼${i ? '_' + (i + 1) : ''}.png`) : cutBackground(c);
       box.appendChild(d);
     });
+    wait.forEach(w => { const d = document.createElement('div'); d.className = 'nk-cut busy'; d.innerHTML = `<div class="nk-cut-img nk-checker"><div class="nk-cut-busy"><div class="nk-spin"></div><span data-busy="${w.id}">${escapeHtml(w.text)}</span></div></div><div class="nk-cut-meta">${escapeHtml(w.name)}</div>`; box.appendChild(d); });
   }
   function photoTip(unseen) {
     if (unseen != null) S.unseen = unseen;
@@ -850,7 +867,7 @@
     dz.onclick = () => fi.click();
     el('btnSample').onclick = async e => {
       e.stopPropagation(); el('btnSample').disabled = true;
-      try { const r = await fetch('sample/cup.jpg'); if (!r.ok) throw new Error(r.status); addFiles([new File([await r.blob()], '예시_커피잔.jpg', { type: 'image/jpeg' })]); }
+      try { const r = await fetch('sample/cup.jpg'); if (!r.ok) throw new Error(r.status); await addFiles([new File([await r.blob()], '예시_커피잔.jpg', { type: 'image/jpeg' })]); }
       catch (err) { toast('예시 사진을 못 불러왔어요 (' + err.message + ')'); }
       el('btnSample').disabled = false;
     };
@@ -861,7 +878,7 @@
     dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); addFiles(e.dataTransfer.files); };
     document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
 
-    renderLog(); fetch('lessons.json').then(r => r.json()).then(d => { S.seedLog = Guard.merge(d.items || []); renderLog(); render8(); updateGenInfo(); }).catch(() => {});
+    comeBack(); renderLog(); fetch('lessons.json').then(r => r.json()).then(d => { S.seedLog = Guard.merge(d.items || []); renderLog(); render8(); updateGenInfo(); }).catch(() => {});
     ['bBenefit', 'bFacts'].forEach(id => el(id).addEventListener('change', () => { render8(); updateGenInfo(); }));
     StudioAPI.onChange(connBanner);
     el('set8Seg').querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { S.set8 = b.dataset.s8 === '1'; render8(); updateGenInfo(); });
@@ -877,9 +894,9 @@
     el('bKind').innerHTML = Product.kindOptions(''); el('bKind').onchange = () => { el('bKind').dataset.touched = '1'; syncKind(); }; ['bType', 'bName'].forEach(id => el(id).addEventListener('change', syncKind));
     el('btnStyleRef').onclick = () => el('styleInput').click();
     el('styleInput').onchange = async e => {
-      for (const f of [...e.target.files].filter(f => /^image\//.test(f.type))) {
+      for (const f of [...e.target.files]) {
         if (S.styleRefs.length >= 2) { toast('스타일 참고 이미지는 2장까지예요'); break; }
-        S.styleRefs.push(await VM.shrink(await fileToDataURL(f), 1536));
+        try { S.styleRefs.push(await VM.shrink((await PhotoIn.open(f)).url, 1536)); } catch (x) { x = PhotoIn.asErr(x, 'open', 'BROKEN'); toast(`${f.name}: ${x.title}. ${x.fix}`); }
       }
       e.target.value = ''; renderStyleRefs(); updateGenInfo();
     };
