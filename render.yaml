@@ -18,9 +18,9 @@ services:
       # 필수: 생성 기능 비밀번호 (8자 이상). 없으면 생성이 전부 잠김
       - key: APP_PASSWORD
         sync: false
-      # 하루에 쓸 수 있는 예상 금액(달러)
+      # 하루에 쓸 수 있는 예상 금액(달러). 0 = 유료 생성 잠금
       - key: DAILY_LIMIT_USD
-        value: "3"
+        value: "0"
       # 선택: Kling 4.0 · Seedance 2.5 (힉스필드 API, "키ID:시크릿")
       - key: HIGGSFIELD_API_KEY
         sync: false

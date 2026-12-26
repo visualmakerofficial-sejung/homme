@@ -40,7 +40,7 @@ const CFG = {
   falKey:        process.env.FAL_KEY || '',                       // 선택: Kling·Seedance (fal.ai)
   higgsKey:      (process.env.HIGGSFIELD_API_KEY || '').trim(),   // 선택: Kling·Seedance (힉스필드 API) "키ID:시크릿"
   password:      process.env.APP_PASSWORD || '',                  // 없으면 생성 기능 전체 잠금
-  dailyUsd:      Number.isFinite(+process.env.DAILY_LIMIT_USD) && process.env.DAILY_LIMIT_USD !== '' && process.env.DAILY_LIMIT_USD != null ? Math.max(0, +process.env.DAILY_LIMIT_USD) : 3,
+  dailyUsd:      Number.isFinite(+process.env.DAILY_LIMIT_USD) && process.env.DAILY_LIMIT_USD !== '' && process.env.DAILY_LIMIT_USD != null ? Math.max(0, +process.env.DAILY_LIMIT_USD) : Pricing.DEFAULT_LIMIT,
 };
 
 /* ---------- 유틸 ---------- */
@@ -612,7 +612,8 @@ const server = http.createServer(async (req, res) => {
   // 정적 파일
   let pathname;
   try { pathname = decodeURIComponent(u.pathname); } catch (e) { res.writeHead(400); return res.end('bad request'); }
-  if (pathname === '/') pathname = '/studio.html';
+  if (pathname === '/') pathname = process.env.SITE === 'page' ? '/page.html' : '/studio.html';   // SITE=page: 상세페이지 메이커만 여는 별도 서비스
+  if (pathname === '/studio' || pathname === '/studio/') { res.writeHead(302, { Location: '/nukki.html' }); return res.end(); }   // A 연출 스튜디오
   if (pathname === '/page' || pathname === '/page/') { res.writeHead(302, { Location: '/page.html' }); return res.end(); }
   const filePath = path.join(__dirname, path.normalize(pathname));
   const rel = path.relative(__dirname, filePath);

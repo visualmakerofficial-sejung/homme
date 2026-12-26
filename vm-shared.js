@@ -8,7 +8,7 @@ const VM = (() => {
   function fileToDataURL(f) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); }
   function toast(msg) {
     let t = document.getElementById('vmToast');
-    if (!t) { t = document.createElement('div'); t.id = 'vmToast'; t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#221c19;color:#fff;font-size:13px;padding:10px 16px;border-radius:10px;z-index:999;opacity:0;transition:.2s;max-width:90vw'; document.body.appendChild(t); }
+    if (!t) { t = document.createElement('div'); t.id = 'vmToast'; t.style.cssText = 'pointer-events:none;position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#221c19;color:#fff;font-size:13px;padding:10px 16px;border-radius:10px;z-index:999;opacity:0;transition:.2s;max-width:90vw'; document.body.appendChild(t); }
     t.textContent = msg; t.style.opacity = '1'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.opacity = '0'; }, 2600);
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
