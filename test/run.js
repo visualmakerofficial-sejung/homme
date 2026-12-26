@@ -97,6 +97,12 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     ok('지시문: 미리 막는 말 없음', !/표현을 쓰지 않는다/.test(S2.planPrompt(b, 'wadiz', 'short', [], { cat: 'home', hook: n3[0] }))); ok('사례 3개: 모든 카테고리', Object.keys(W2.CATS).every(c => W2.cases({ price: 39000, cost: 9000, fee: 12 }, c).length === 3 && W2.cases({ price: 39000, cost: 9000, fee: 12, adds: '리필 5000/800' }, c).length === 3));
     ok('촬영: 시연·메이커는 실제 촬영', ['demo', 'maker'].every(t => K.way(S2.section({ type: t }), null, {}).k === 'shoot')); ok('촬영: 모든 섹션 그림', Object.keys(S2.TYPES).every(t => /^<svg[\s\S]*<\/svg>$/.test(K.sketch(S2.section({ type: t }), { cat: 'home' })) && !/NaN|undefined/.test(K.sketch(S2.section({ type: t }), { cat: 'home' }))));
   }
+  { // 디자인 시안 · 글자 움직임
+    const T = require('../textfx.js'), S3 = require('../story.js'); const th = Object.keys(S3.THEMES || {});
+    ok('시안: 늘 서로 다른 3개', [[], T.pick('clean', [])].every(sk => new Set(T.pick('clean', sk)).size === 3)); ok('시안: 다른 3안은 안 겹침', !T.pick('clean', T.pick('clean', [])).some(k => T.pick('clean', []).includes(k)));
+    ok('시안: 글꼴·움직임이 모두 있는 것', Object.values(T.LOOKS).every(l => T.FONTS[l.f] && T.MARKS[l.hs] && Object.values(l.fx).every(k => T.ANIMS[k]))); ok('시안: 글꼴이 다 다름', new Set(Object.values(T.LOOKS).map(l => l.f)).size === Object.keys(T.LOOKS).length);
+    console.log('   글꼴', Object.keys(T.FONTS).length, '움직임', Object.keys(T.ANIMS).length, '시안', Object.keys(T.LOOKS).length);
+  }
   await boot(X, async c => {
     ok('기획: 로그인 전 401', (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 401); await c('POST', '/api/login', { password: E.APP_PASSWORD }); const n = nCalls();
     ok('기획: 확인 없이 402, 호출 0', (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 402 && nCalls() === n); ok('기획: 모르는 종류 400', (await c('POST', '/api/text', { kind: 'zzz', prompt: 'x' })).s === 400);
