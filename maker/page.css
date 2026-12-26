@@ -129,3 +129,5 @@ details.box > summary { font-weight: 700; cursor: pointer; font-size: 16px; } de
 .sr{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.sr .f{margin-bottom:8px}.sr .wide{grid-column:1/-1}.sf{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.sf .f:has(textarea){grid-column:1/-1}.mkn{margin-top:8px;font-size:13px;color:var(--sub)}
 .gapb{border-color:#d99a3a}.gr{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0;margin-top:6px}.gr .btn{flex:none}
 @media(max-width:560px){.sr .g2,.sf{grid-template-columns:1fr}}
+/* 보관함 */
+.boxl { max-height: 420px; overflow-y: auto; } .kept .row { flex: none; flex-wrap: nowrap; } .kept > span:first-child { min-width: 0; overflow-wrap: anywhere; }
