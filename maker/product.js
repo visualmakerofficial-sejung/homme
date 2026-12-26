@@ -39,7 +39,7 @@
   const KINDS = {
     beauty: { ko: '화장품·뷰티', re: /크림|세럼|앰플|화장|로션|토너|향수|립스틱|섀도|쿠션|샴푸|스킨|마스크팩|오일|뷰티/, place: 'a bright bathroom or dressing table', scale: 'palm-sized, 3 to 20 cm tall',
       truth: 'cap shape, glass thickness, label layout and every printed line', need: ['whole', 'angle', 'detail', 'package'], fit: ['hero', 'life', 'mood', 'macro', 'ingredient', 'water', 'texture', 'hand'], ok: ALL_SMALL, style: 'liquid' },
-    device: { ko: '노트북·전자기기', re: /노트북|태블릿|모니터|키보드|마우스|이어폰|헤드폰|스피커|카메라|충전|가전|마사지|EMS|드라이|그라인더|청소기|컴퓨터|스마트|워치|기기|로봇|프로젝터/i, place: 'a calm, tidy desk or studio by a window', scale: 'as given; a laptop is about 30 to 36 cm wide',
+    device: { ko: '노트북·전자기기', re: /노트북|태블릿|모니터|키보드|마우스|이어폰|헤드폰|스피커|카메라|충전|가전|마사지|EMS|드라이|그라인더|청소기|컴퓨터|스마트|워치|기기|로봇|프로젝터/i, place: 'a calm, tidy desk or studio by a window', scale: 'as given; a phone is about 15 cm tall and a laptop 30 to 36 cm wide',
       truth: 'number, order and position of ports, keys, buttons, lenses, vents and hinges; screen size, bezel and thickness. The screen is either switched off or shows a plain abstract gradient, never invented software or text', need: ['whole', 'angle', 'detail', 'state', 'package'],
       fit: ['hero', 'life', 'macro', 'pedestal', 'mono', 'noir', 'flatlay', 'm_look'], off: ['water', 'bubble', 'ingredient', 'nature', 'pour', 'texture', 'kitsch', 'bind', 'gift'], style: 'glint', matter: 'fine dust in a beam of light and thin metal shavings',
       scene: { life: 'An editorial photograph in {place}. The product is in its real working position, one cable at most, two personal objects cropped by the frame, late sun across the surface.', mood: 'A quiet evening desk: the product half in shade, one warm lamp, a window with blue dusk behind it.' } },
