@@ -52,7 +52,7 @@
 
   /* ---------- 믿게 하기 ---------- */
   t('bars', 'trust', '시험 결과 막대', '같은 단위 숫자가 둘 이상 있을 때', s('proof', 'bars', '같은 조건에서 재 봤어요', '차이는 **막대로** 보세요', '*시험한 곳과 조건을 여기에 적어요', [['00분', '기존 방식'], ['00분', '이 제품']]), { at: 'proof' });
-  t('cert', 'trust', '받은 인증·시험', '실제 서류가 있을 때만', s('proof', 'cards', '서류로 확인하세요', '말 대신 **번호**를 적어 둘게요', '', [['인증 이름', '인증 번호와 받은 날짜'], ['시험 이름', '시험한 곳, 결과, 조건']]), { at: 'proof', alt: ['proof'] });
+  t('cert', 'trust', '받은 인증·시험', '실제 서류가 있을 때만', s('proof', 'cards', '서류로 확인하세요', '말 대신 **번호**를 적어 둘게요', '', [['인증 이름', '인증 번호와 받은 날짜'], ['시험 이름', '시험한 곳, 결과, 조건']]), { at: 'proof', has: 'proof', alt: ['proof'] });
   t('fail', 'trust', '실패한 시제품', '만드는 과정이 길었을 때', s('making', 'steps', '한 번에 되지 않았어요', '**버린 것들**이 말해 줘요', '', [['첫 번째', '너무 무거워서 접었어요'], ['두 번째', '가벼워졌지만 쉽게 휘었어요'], ['세 번째', '지금 모양이 나왔어요']], 'photo', '시제품들을 순서대로 늘어놓은 컷', '위에서, 왼쪽부터 오래된 순서'), { at: 'proof' });
   t('test', 'trust', '일부러 괴롭혀 봤어요', '튼튼함·방수처럼 실험이 되는 장점', s('demo', 'top', '고장 내려고 해 봤어요', '**그래도** 멀쩡할까요?', '같은 자리에서 처음부터 끝까지 끊지 않고 찍었어요.', [], 'gif', '물을 붓거나 떨어뜨리는 실험을 끊지 않고', '카메라 고정, 배경에 자나 시계'), { at: 'proof', alt: ['set_hard'] });
   t('review', 'trust', '받은 후기', '실제 후기를 그대로 옮길 때', s('review', 'quotes', '먼저 써 본 분들', '적어 주신 **그대로** 옮겼어요', '', [['이름 일부 · 쓴 기간', '여기에 받은 후기를 고치지 말고 붙여넣으세요'], ['이름 일부 · 쓴 기간', '여기에 두 번째 후기를 붙여넣으세요']]), { at: 'proof', has: 'review' });
@@ -117,14 +117,14 @@
   // 빈 틀의 칸마다 같은 종류의 예시를 하나씩 (같은 예시는 두 번 안 씀)
   function dress(secs, b) {
     const pool = {}; L.filter(T => T.g !== 'set').concat(L.filter(T => T.g === 'set')).forEach(T => T.secs.forEach(x => (pool[x.type] = pool[x.type] || []).push([x, T])));
-    return secs.map(q => { const P = pool[q.type]; if (!P || !P.length) return q; const [x, T] = P.shift(), n = one(x, T, b); return { ...n, goal: q.goal, id: q.id }; });
+    return secs.map(q => { const P = pool[q.type]; if (!P || !P.length || q.mk) return q; const [x, T] = P.shift(), n = one(x, T, b); return { ...n, goal: q.goal, id: q.id }; });
   }
   /* ---------- 늘리기 ----------  어떤 단락을 어느 자리에 권할지. 앞에 있을수록 먼저 */
   const ORDER = ['pair', 'gifline', 'turn1', 'pain_list', 'full', 'forwho', 'band1', 'zoom', 'set_hard', 'compare', 'set_place', 'size', 'choose', 'band2', 'set_steps', 'gif', 'test', 'howto', 'worry', 'pain_chat', 'material', 'twist', 'bars', 'set_steps', 'fail', 'honest', 'colors', 'package', 'turn2', 'pain_why', 'inside', 'use_cover', 'set_hard', 'guide', 'care', 'place3', 'cert', 'tip', 'pain_morning', 'nums', 'event', 'pain_cost'];
   // alt: 같은 이야기를 되풀이하는 단락. 둘 중 앞의 것만 권함
   const suggest = secs => { const used = new Set(secs.map(q => q.tpl)), types = new Set(secs.map(q => q.type)); return ORDER.map(get).filter(T => { if (!T || used.has(T.k) || T.k === 'turn1' && secs.some(q => q.layout === 'turn') || T.has && types.has(T.has) || (T.alt || []).some(k => used.has(k))) return false; used.add(T.k); return true; }); };
   function slot(at, secs, n) {   // 돌려주는 값: 이 번호 뒤에 넣음 (-1 이면 맨 앞)
-    const F = f => secs.findIndex(f), last = (ty, lim) => { let r = -1; secs.forEach((q, i) => { if (i < lim && ty.includes(q.type)) r = i; }); return r; }, end = (() => { const i = F(q => ['reward', 'choose', 'spec', 'why', 'ship', 'maker', 'faq', 'cta', 'notice'].includes(q.type)); return i < 0 ? secs.length : i; })(), hero = Math.max(0, F(q => q.type === 'hero')), sol = F(q => ['solution', 'points', 'point', 'demo', 'lineup', 'detail'].includes(q.type)), pain = sol > hero ? sol - 1 : hero;
+    const F = f => secs.findIndex(f), last = (ty, lim) => { let r = -1; secs.forEach((q, i) => { if (i < lim && ty.includes(q.type)) r = i; }); return r; }, end = (() => { const i = F(q => ['reward', 'rwset', 'choose', 'spec', 'why', 'ship', 'maker', 'faq', 'cta', 'notice', 'price', 'package', 'review'].includes(q.type)); return i < 0 ? secs.length : i; })(), hero = Math.max(0, F(q => q.type === 'hero')), sol = F(q => ['solution', 'points', 'point', 'demo', 'lineup', 'detail'].includes(q.type)), pain = sol > hero ? sol - 1 : hero;
     if (at === 'hero') return hero; if (at === 'pain') return pain; if (at === 'sol') return Math.min(end - 1, Math.max(sol, pain)); if (at === 'point') { const P = secs.map((q, i) => i < end && ['point', 'points', 'detail', 'solution'].includes(q.type) ? i : -1).filter(i => i >= 0); return P.length ? P[n % P.length] : pain; }
     if (at === 'use') { const u = last(['usecase', 'howto', 'moment'], end); return u >= 0 ? u : end - 1; } if (at === 'proof') { const u = last(['proof', 'compare', 'demo', 'myth'], end); return u >= 0 ? u : end - 1; } if (at === 'breward') { const i = F(q => q.type === 'reward'); return i > 0 ? i - 1 : end - 1; }
     if (at === 'reward') { const u = last(['reward', 'choose', 'event', 'lineup', 'package'], secs.length); return u >= 0 ? u : end - 1; } return end - 1;

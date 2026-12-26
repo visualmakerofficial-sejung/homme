@@ -122,3 +122,8 @@ details.box > summary { font-weight: 700; cursor: pointer; font-size: 16px; } de
 .gpv { max-width: 420px; margin: 12px auto; } .gpv canvas { max-height: 36vh; object-fit: contain; background: var(--soft); }
 .gpv { position: sticky; bottom: 0; z-index: 3; background: #fff; padding: 8px 0; box-shadow: 0 -8px 14px -10px rgba(0,0,0,.25); }
 .gpv canvas { display: block; margin: 0 auto; max-width: 100%; max-height: 28vh; border-radius: 10px; }
+
+.sell .sg{border-top:1px solid var(--line);padding:4px 0}.sell .sg>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;cursor:pointer;font-size:15px;list-style:none}.sell .sg>summary::-webkit-details-marker{display:none}.sell .sg>summary::before{content:'+';font-weight:900;color:var(--accent);width:16px;flex:none}.sell .sg[open]>summary::before{content:'−'}.sell .sg>summary b{flex:1}.sell .sg[open]{padding-bottom:16px}
+.sr{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.sr .f{margin-bottom:8px}.sr .wide{grid-column:1/-1}.sf{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.sf .f:has(textarea){grid-column:1/-1}.mkn{margin-top:8px;font-size:13px;color:var(--sub)}
+.gapb{border-color:#d99a3a}.gr{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0;margin-top:6px}.gr .btn{flex:none}
+@media(max-width:560px){.sr .g2,.sf{grid-template-columns:1fr}}
