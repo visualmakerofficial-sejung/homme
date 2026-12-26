@@ -147,6 +147,40 @@ ${visRule(mode === 'wadiz' ? 5 : 2, mode === 'wadiz')}
 ${data(b)}
 </입력>`;
   }
+  // 예시 단락 → 이 제품 문장. L: [{ s, when }]
+  function fillPrompt(b, mode, plan, L, photos, o = {}) {
+    const skip = new Set(L.map(x => x.s.id));
+    return `당신은 한국 ${MODES[mode].ko} 기획자다. 템플릿에서 끼워 넣은 단락 ${L.length}개를 이 제품 이야기로 바꾼다. JSON 객체 {"list":[{"n":1,"fit":true,"why":"","eyebrow":"","headline":"","body":"","items":[{"t":"","d":""}],"desc":"","how":"","link":""}]} 하나로만 답한다.
+
+${TRUTH}
+
+핵심 메시지: ${plan.strategy.message}
+이미 쓴 제목 (같은 말을 되풀이하지 않는다): ${plan.sections.filter(x => !skip.has(x.id)).map(x => plain(x.headline)).filter(Boolean).join(' / ')}
+말투: ${b.tone || TONES[0]}
+
+바꿀 단락:
+${L.map((x, i) => { const at = plan.sections.findIndex(q => q.id === x.s.id), A0 = plan.sections[at - 1], Z = plan.sections[at + 1]; return `${i + 1}번. ${TYPES[x.s.type].ko} · 쓰는 때: ${x.when || TYPES[x.s.type].goal} · 앞 제목 "${A0 ? plain(A0.headline) : ''}" · 뒤 제목 "${Z ? plain(Z.headline) : ''}"\n예시: ${JSON.stringify({ eyebrow: x.s.eyebrow, headline: x.s.headline, body: x.s.body, items: x.s.items, desc: x.s.visual.desc, how: x.s.visual.how, link: x.s.link || '' })}`; }).join('\n')}
+
+규칙:
+- 예시는 짜임만 참고하고 문장은 새로 쓴다. 비어 있는 칸은 비워 둔다. items 개수는 예시와 비슷하게.
+- 비교 단락의 d 는 "기존 | 이 제품" 모양을, "X " 로 시작하는 항목은 그 모양을 지킨다.
+- 이 제품에 맞지 않는 단락은 억지로 쓰지 말고 fit 을 false 로 하고 why 에 이유를 한 문장으로 적는다.
+- 후기 단락은 <실제 후기> 가 없으면 fit 을 false 로 한다.
+- desc 는 실제로 찍을 장면 한 문장, how 는 찍는 법 한 문장.
+
+${COPY}
+
+첨부 사진: ${photos.map((p, n) => `${n + 1}번 ${p.role}`).join(', ') || '없음'}
+
+<입력>
+${data(b)}
+</입력>`;
+  }
+  // 답을 단락에 넣음. 돌려주는 값: { done, skip: [이유] }
+  function applyFill(L, d) {
+    const R = { done: 0, skip: [] }; list(d && d.list, 40).forEach(x => { const q = L[Math.round(+x.n) - 1]; if (!q) return; const s = q.s; if (x.fit === false || !str(x.headline, 120) && s.headline) { s.nofit = str(x.why, 120) || '이 제품에는 안 맞을 수 있어요'; R.skip.push(s.nofit); return; }
+      s.eyebrow = str(x.eyebrow, 40); s.headline = str(x.headline, 120); s.body = str(x.body, 900); if (s.items.length) s.items = list(x.items, 12).map(i => ({ t: str(i && i.t, 120), d: str(i && i.d, 300) })).filter(i => i.t || i.d); if (str(x.desc, 400)) s.visual.desc = str(x.desc, 400); if (str(x.how, 200)) s.visual.how = str(x.how, 200); if (s.link) s.link = str(x.link, 60); delete s.sm; delete s.nofit; R.done++; }); return R;
+  }
   function checkPrompt(b, mode, plan, o = {}) {
     return `당신은 까다로운 ${mode === 'wadiz' ? '와디즈 심사 담당자이자 서포터' : '구매 전환을 책임지는 마케팅 디렉터'}다. 아래 상세페이지 원고를 검수한다. 칭찬은 하지 않는다. {"score":0,"verdict":"","issues":[{"n":0,"level":"","what":"","fix":""}]} 모양의 JSON 객체 하나로만 답한다.
 - 과장되거나 심의에 걸릴 말은 level 을 "ad" 로 하고, what 에 그 말을 그대로 따옴표로 적고, fix 에 센 느낌을 살린 대체 문장을 적는다. 점수는 깎지 않는다.
@@ -169,6 +203,7 @@ ${data(b)}
     hooks: OBJ({ hooks: ARR(OBJ({ type: STR, small: STR, big: STR, sub: STR, next: ARR(STR), thumbSmall: STR, thumbBig: STR, scene: STR, why: STR, need: STR })) }),
     plan: OBJ({ strategy: OBJ({ situation: STR, message: STR, arc: STR, arcWhy: STR, spine: OBJ({ key: STR, problem: STR, reason: STR, turn: STR, second: STR, end: STR }), hooks: ARR(STR), titles: ARR(STR), thumbs: ARR(OBJ({ small: STR, big: STR, photo: STR })), launch: ARR(OBJ({ when: STR, text: STR })), usps: ARR(OBJ({ t: STR, why: STR, proof: STR })), objections: ARR(OBJ({ q: STR, a: STR })), missing: ARR(STR) }, ['situation', 'message', 'titles', 'usps', 'objections', 'missing']), sections: ARR(SEC) }),
     section: OBJ({ section: SEC }),
+    fill: OBJ({ list: ARR(OBJ({ n: { type: 'INTEGER' }, fit: { type: 'BOOLEAN' }, why: STR, eyebrow: STR, headline: STR, body: STR, items: ARR(OBJ({ t: STR, d: STR })), desc: STR, how: STR, link: STR })) }),
     check: OBJ({ score: { type: 'INTEGER' }, verdict: STR, issues: ARR(OBJ({ n: { type: 'INTEGER' }, level: STR, what: STR, fix: STR })) }),
   };
 
@@ -237,6 +272,8 @@ ${data(b)}
   function risks(text, b, o = {}) {
     const t = plain(text), out = []; for (const [re, lv, what, fix] of [...lawFor(b, o, o.wz), ...BAD]) { if (lv === 'low') continue; for (const m of t.matchAll(new RegExp(re.source, re.flags.replace('g', '') + 'g'))) { const k = m[0].trim(); if (k && !out.some(x => x.k === k || x.i <= m.index && x.i + x.k.length >= m.index + k.length)) out.push({ k, i: m.index + m[0].indexOf(k), what, fix, level: lv }); } } return out.sort((x, y) => x.i - y.i);
   }
+  // 템플릿 예시 문장 가운데 아직 그대로인 것
+  const left = s => { if (!Array.isArray(s.sm)) return []; const now = new Set([s.headline, s.body, ...s.items.map(i => i.d || i.t)]); return s.sm.filter(t => t && now.has(t)); };
   const secText = s => [s.eyebrow, s.headline, s.body, ...s.items.flatMap(i => [i.t, i.d]), s.link].map(plain).join('\n');
   function audit(plan, b, imgOf, o = {}) {   // o: { round, cat, rw }
     const out = [], add = (n, level, what, fix) => out.push({ n, level, what, fix }), known = data(b).replace(/,/g, ''), nums = new Set((known.match(/\d+(?:\.\d+)?/g) || [])), pairs = [...known.matchAll(/(\d+(?:\.\d+)?)\s*(?:[~∼-]\s*(\d+(?:\.\d+)?)\s*)?([가-힣A-Za-z%℃]{1,3})/g)].flatMap(m => [m[1], m[2]].filter(Boolean).map(v => [+v, m[3]])),
@@ -251,8 +288,9 @@ ${data(b)}
       if (odd.length) add(n, 'high', `${w0}입력한 자료에 없는 숫자예요: ${[...new Set(odd.map(x => x.trim()))].slice(0, 4).join(', ')}`, '근거를 1단계 "근거 자료"에 넣거나 숫자를 빼세요');
     };
     T.forEach((s, i) => {
-      const n = i + 1, t = secText(s), im = imgOf(s); scan(n, s.type === 'reward' ? t.replace(/\(1개 [\d,]+원\)|\d+\s*(주|개월|일|년)분/g, '') : t);
+      const n = i + 1, t = secText(s), im = imgOf(s), old = left(s); if (old.length) add(n, 'high', `예시 문장이 그대로 있어요: "${plain(old[0]).slice(0, 30)}"${old.length > 1 ? ` 외 ${old.length - 1}곳` : ''}`, '내 제품 이야기로 바꾸세요. 사실 그대로라면 4단계에서 "이대로 쓰기"를 누르세요'); else scan(n, s.type === 'reward' ? t.replace(/\(1개 [\d,]+원\)|\d+\s*(주|개월|일|년)분/g, '') : t);
       if (!plain(s.headline)) add(n, 'mid', '제목이 비어 있어요', '한 문장으로 채우세요'); else { const k = plain(s.headline).replace(/\s/g, ''); if (heads[k]) add(n, 'mid', `${heads[k]}번 섹션과 제목이 같아요`, '하나는 바꾸세요'); heads[k] = n; if (k.length > 34) add(n, 'low', `제목이 길어요 (${k.length}자)`, '휴대폰에서 두 줄 안에 들어오게 줄이세요'); }
+      if (s.layout === 'pair' && s.visual.kind !== 'none' && im && !imgOf({ img: s.img2 })) add(n, 'high', '나란히 놓을 두 번째 사진이 없어요', '4단계에서 오른쪽 사진을 넣으세요');
       if (s.visual.kind !== 'none' && !im) add(n, TYPES[s.type].real || wadiz ? 'high' : 'mid', '이미지가 아직 없어요', '3단계에서 넣거나 "이미지 없음"으로 바꾸세요. 그냥 저장하면 촬영 시안 그림이 그대로 들어가요');
       if (TYPES[s.type].real && im && im.src === 'gen') add(n, 'high', '메이커 사진에 AI 이미지를 쓰면 안 돼요', '실제 인물 사진으로 바꾸세요');
       if (['record', 'review', 'again', 'hero'].includes(s.type) && /누적|평점|별점|만족도|\d위\b|앵콜|앙코르/.test(t) && /\d/.test(t) && !/기준|\d{4}\s*[.년-]/.test(t)) add(n, 'mid', '누적·평점·순위에 기준일이 없어요', '"2026년 12월 기준"처럼 언제 숫자인지 붙이세요');
@@ -310,5 +348,5 @@ ${data(b)}
     for (const [k, re, w] of MOOD) { const n = new Set((t.match(new RegExp(re.source, re.flags + 'g')) || [])).size; if (n) up(k, Math.min(2.4, .9 * n), w); } if (o.accent && o.colorSet) { const l = lumOf(o.accent), s = satOf(o.accent); if (l > .62 && s < .55) up('soft', .7, '제품 색이 밝고 부드러움'); if (l < .28) up('night', .8, '제품 색이 짙음'); if (s > .7 && l < .62) up('impact', .5, '제품 색이 또렷함'); } if (o.hook && HM[o.hook]) up(HM[o.hook], .6, '고른 후킹의 말투');
     const k = Object.keys(sc).sort((a, c) => sc[c] - sc[a])[0]; return { theme: k, why: [...new Set(why[k])].slice(0, 2).join(', ') };
   }
-  return { mood, risks, riskMd, hooksPrompt, applyHook, TYPES, MODES, TONES, FIELDS, SCHEMA, planPrompt, sectionPrompt, checkPrompt, normalize, section, blank, imagePrompt, motionPrompt, audit, toMd, plain };
+  return { left, fillPrompt, applyFill, mood, risks, riskMd, hooksPrompt, applyHook, TYPES, MODES, TONES, FIELDS, SCHEMA, planPrompt, sectionPrompt, checkPrompt, normalize, section, blank, imagePrompt, motionPrompt, audit, toMd, plain };
 });
