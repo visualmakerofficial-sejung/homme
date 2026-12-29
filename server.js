@@ -3,7 +3,9 @@
    · 정적 파일 서빙 + 실제 생성 API 프록시 + ffmpeg 편집
    · 키는 환경변수(.env)로만 보관 — 코드/프론트에 노출하지 않음
    · 사진: Gemini 이미지 모델   · 영상: Gemini Omni (선택: fal Seedance)
-   · 유료 호출은 모두 [비밀번호 로그인 → 견적 → 확인] 을 거친 항목만, 하루 한도 안에서 실행
+   · 유료 호출은 모두 [견적 → 확인] 을 거친 항목만, 하루 한도 안에서 실행
+   · 연출 스튜디오의 사진·영상은 비밀번호 없이 열려 있고 하루 한도(DAILY_LIMIT_USD)와 주소당 횟수로만 막음
+     글 생성·사진 분석·채점은 비밀번호 로그인이 있어야 함 (상세페이지 메이커)
    실행:  node server.js       (환경변수는 .env 파일 자동 로드)
    ============================================================ */
 'use strict';
@@ -64,12 +66,12 @@ function fail(status, msg, code) { const e = new Error(msg); e.status = status; 
    ============================================================ */
 const PW_MIN = 8, SESSION_MS = 12 * 3600 * 1000, QUOTE_MS = 3 * 3600 * 1000;
 const authReady = () => CFG.password.length >= PW_MIN;
-const SIGN_KEY = authReady() ? crypto.scryptSync(CFG.password, 'vm-studio-session-v1', 32) : null;
+const SIGN_KEY = crypto.scryptSync(authReady() ? CFG.password : CFG.geminiKey || crypto.randomBytes(32), 'vm-studio-session-v1', 32);   // 비밀번호가 없어도 사용액 쿠키에는 서명함
 const sign = v => crypto.createHmac('sha256', SIGN_KEY).update(v).digest('base64url');
 const same = (a, b) => { const h = x => crypto.createHash('sha256').update(String(x)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
 function cookies(req) { return Object.fromEntries((req.headers.cookie || '').split(/;\s*/).filter(Boolean).map(p => { const i = p.indexOf('='); return [p.slice(0, i), p.slice(i + 1)]; })); }
 function seal(kind, value) { const v = `${kind}.${value}`; return `${value}.${sign(v)}`; }
-function unseal(kind, raw) { if (!SIGN_KEY) return null; const i = (raw || '').lastIndexOf('.'); if (i < 1) return null; const v = raw.slice(0, i); return same(raw.slice(i + 1), sign(`${kind}.${v}`)) ? v : null; }
+function unseal(kind, raw) { const i = (raw || '').lastIndexOf('.'); if (i < 1) return null; const v = raw.slice(0, i); return same(raw.slice(i + 1), sign(`${kind}.${v}`)) ? v : null; }
 const isHttps = req => (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
 function setCookie(req, res, name, val, maxAge) {
   const prev = res.getHeader('Set-Cookie') || [];
@@ -97,13 +99,30 @@ async function login(req, res, body) {
 // 하루 사용액 (한국 날짜 기준). 무료 서버는 쉬면 기억이 지워져서, 서명한 쿠키에도 같이 적어 둠
 const kstDay = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 let ledger = { day: '', usd: 0 };
+// 서버가 다시 켜져도 이어지게 파일에도 적음. 무료 Render는 쉬면 임시 폴더까지 지워지므로 /var/data 디스크가 있어야 확실함
+const LEDGER_DIR = (() => { try { fs.accessSync('/var/data', fs.constants.W_OK); return '/var/data'; } catch (e) { return process.env.RENDER ? require('os').tmpdir() : ''; } })(), LEDGER_FILE = LEDGER_DIR && path.join(LEDGER_DIR, 'vm-ledger.json');
+try { const j = LEDGER_FILE && JSON.parse(fs.readFileSync(LEDGER_FILE, 'utf8')); if (j && typeof j.day === 'string' && j.usd >= 0) ledger = { day: j.day, usd: +j.usd }; } catch (e) { /* 처음 */ }
 function spent(req) {
   const day = kstDay(); if (ledger.day !== day) ledger = { day, usd: 0 };
   const c = req && unseal('l', cookies(req).vm_l); if (c) { const [d, u] = c.split('_'); if (d === day && +u > ledger.usd) ledger.usd = +u; }
   return ledger.usd;
 }
-function charge(req, res, usd) { ledger.usd = Math.round((spent(req) + usd) * 1e4) / 1e4; setCookie(req, res, 'vm_l', seal('l', `${ledger.day}_${ledger.usd}`), 172800); }
+function charge(req, res, usd) { ledger.usd = Math.round((spent(req) + usd) * 1e4) / 1e4; setCookie(req, res, 'vm_l', seal('l', `${ledger.day}_${ledger.usd}`), 172800); if (LEDGER_FILE) try { fs.writeFileSync(LEDGER_FILE, JSON.stringify(ledger)); } catch (e) { /* 메모리와 쿠키로 이어감 */ } }
 function refund(req, res, usd) { charge(req, res, -Math.min(usd, spent(req))); }
+
+// 비밀번호 없이 쓰는 손님(연출 스튜디오): 사진·영상 생성과 편집만. 같은 사이트 화면에서 온 요청만 받고, 주소당 횟수를 제한
+const OPEN = ['POST /api/quote', 'POST /api/approve', 'POST /api/photo', 'POST /api/video2', 'GET /api/video2/status', 'GET /api/video2/file', 'POST /api/clip', 'POST /api/assemble'];
+const OPEN_ITEM = it => !!it && (it.t === 'image' || it.t === 'video'), PAID = { n: 60, ms: 3600e3 }, FREE = { n: 60, ms: 600e3 }, hits = new Map();
+function guestHit(req, kind, lim) {
+  const k = `${kind}|${req.headers['cf-connecting-ip'] || clientIp(req)}`, now = Date.now(), mine = (hits.get(k) || []).filter(t => now - t < lim.ms);
+  if (mine.length >= lim.n) throw fail(429, `한 곳에서 너무 많이 요청했어요. ${Math.ceil((mine[0] + lim.ms - now) / 60000)}분 뒤에 다시 해주세요`, 'TOO_MANY');
+  mine.push(now); if (hits.size > 5000) hits.clear(); hits.set(k, mine);
+}
+function guest(req, at) {
+  if (!OPEN.includes(at)) return false;
+  if (req.method === 'POST') { if (!req.headers.origin) throw fail(403, '화면에서만 만들 수 있어요'); guestHit(req, /photo|video2/.test(at) ? 'paid' : 'free', /photo|video2/.test(at) ? PAID : FREE); }
+  return true;
+}
 
 // 견적 → 사용자가 확인 → 확인된 항목만 1번씩 사용
 const quotes = new Map();
@@ -581,6 +600,7 @@ const server = http.createServer(async (req, res) => {
           version: '2026-12-25c', auth: { ready: authReady(), ok: on }, gemini: !!CFG.geminiKey, review: true,
           video2: { engines: Object.fromEntries(Object.entries(Pricing.VIDEO).map(([k, m]) => [k, hasKey(m.key)])), ffmpeg: HAS_FFMPEG },
           share: { durable: SHARE_KEEP, days: SHARE.days },
+          open: { spent: spent(req), limit: CFG.dailyUsd },   // 연출 스튜디오: 비밀번호 없이 쓰는 사진·영상의 오늘 사용액과 한도
           ...(on ? { usage: { spent: spent(req), limit: CFG.dailyUsd } } : {}),
         });
       }
@@ -589,10 +609,11 @@ const server = http.createServer(async (req, res) => {
       if (at === 'POST /api/share') return sendJson(res, 200, await sharePut(req));
       const sh = /^\/api\/share\/([0-9a-f]{32})$/.exec(u.pathname); if (sh && (req.method === 'GET' || req.method === 'HEAD')) return shareGet(req, res, sh[1]);
       if (at === 'POST /api/login') return sendJson(res, 200, await login(req, res, await readBody(req, 4096)));
-      if (!authReady()) throw fail(503, `서버에 비밀번호가 없어서 생성 기능을 잠가 뒀어요. Render 환경변수 APP_PASSWORD를 ${PW_MIN}자 이상으로 넣어주세요`, 'NO_PASSWORD');
-      if (!loggedIn(req)) throw fail(401, '비밀번호를 먼저 입력해주세요', 'LOGIN');
+      const on = loggedIn(req), open = !on && guest(req, at);
+      if (!open && !authReady()) throw fail(503, `서버에 비밀번호가 없어서 생성 기능을 잠가 뒀어요. Render 환경변수 APP_PASSWORD를 ${PW_MIN}자 이상으로 넣어주세요`, 'NO_PASSWORD');
+      if (!on && !open) throw fail(401, '비밀번호를 먼저 입력해주세요', 'LOGIN');
       if (at === 'POST /api/logout') { setCookie(req, res, 'vm_s', '', 0); return sendJson(res, 200, { ok: true }); }
-      if (at === 'POST /api/quote') return sendJson(res, 200, makeQuote(req, await readBody(req, 65536)));
+      if (at === 'POST /api/quote') { const b = await readBody(req, 65536); if (open && !(Array.isArray(b.items) && b.items.every(OPEN_ITEM))) throw fail(401, '비밀번호를 먼저 입력해주세요', 'LOGIN'); return sendJson(res, 200, makeQuote(req, b)); }
       if (at === 'POST /api/approve') return sendJson(res, 200, approveQuote(req, await readBody(req, 4096)));
 
       if (at === 'POST /api/photo') {
@@ -665,5 +686,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`\n  VISUAL MAKER STUDIO ▶  http://localhost:${PORT}\n`);
-  console.log(`  Gemini 키: ${CFG.geminiKey ? '있음' : '없음'} · 비밀번호: ${authReady() ? '설정됨' : '없음 → 생성 잠금'} · 하루 한도: ${Pricing.usd(CFG.dailyUsd)} · ffmpeg: ${HAS_FFMPEG ? '있음' : '없음'}\n`);
+  console.log(`  Gemini 키: ${CFG.geminiKey ? '있음' : '없음'} · 비밀번호: ${authReady() ? '설정됨' : '없음 → 글 생성 잠금'} · 하루 한도: ${Pricing.usd(CFG.dailyUsd)} · ffmpeg: ${HAS_FFMPEG ? '있음' : '없음'}\n`);
 });

@@ -15,14 +15,16 @@ const IMG = { t: 'image', model: 'gemini-nano-banana-3', size: '2K', refs: 1 }, 
 const photo = (o = {}) => ({ prompt: 'x', productImages: [cup], imageSize: '2K', model: IMG.model, aspect: '4:5', ...o });
 const K = { GEMINI_API_KEY: 'fake', APP_PASSWORD: 'test-password', DAILY_LIMIT_USD: '1' };
 const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }], ['/api/review', {}], ['/api/video2', { prompt: 'x', image: cup }], ['/api/quote', { items: [IMG] }], ['/api/assemble', {}], ['/api/video', {}]];
+// 비밀번호 없이 열린 주소(사진·영상·편집)는 화면(같은 사이트)에서 온 요청만 받음 → 여기처럼 출처가 없으면 403. 나머지는 비밀번호가 있어야 함
+const NOPW = ['/api/photo', '/api/video2', '/api/quote', '/api/assemble'], shut = (u, s, want) => s === (NOPW.includes(u) ? 403 : want);
 (async () => {
-  await boot({ GEMINI_API_KEY: 'fake' }, async c => { let all = true; for (const [u, b] of PAID) all = all && (await c('POST', u, b)).s === 503; ok('비밀번호 없는 서버: 모든 생성 주소 503 잠금', all); ok('  → config 에 ready:false', (await c('GET', '/api/config')).j.auth.ready === false); });
-  await boot({ GEMINI_API_KEY: 'fake', APP_PASSWORD: 'short' }, async c => ok('8자 미만 비밀번호도 잠금', (await c('POST', '/api/quote', { items: [IMG] })).s === 503));
+  await boot({ GEMINI_API_KEY: 'fake' }, async c => { let all = true; for (const [u, b] of PAID) all = all && shut(u, (await c('POST', u, b)).s, 503); ok('비밀번호 없는 서버: 화면 밖에서 온 요청은 전부 잠김', all && nCalls() === 0); ok('  → config 에 ready:false', (await c('GET', '/api/config')).j.auth.ready === false); });
+  await boot({ GEMINI_API_KEY: 'fake', APP_PASSWORD: 'short' }, async c => ok('8자 미만 비밀번호도 잠금', (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 503));
   await boot(K, async c => {
-    let all = true; for (const [u, b] of PAID) all = all && (await c('POST', u, b)).s === 401; ok('로그인 전: 모든 생성 주소 401', all);
+    let all = true; for (const [u, b] of PAID) all = all && shut(u, (await c('POST', u, b)).s, 401); ok('로그인 전: 화면 밖에서 온 요청은 전부 거절', all && nCalls() === 0);
     ok('로그인 전 config 에 사용액이 안 보임', !(await c('GET', '/api/config')).j.usage);
     ok('틀린 비밀번호 401', (await c('POST', '/api/login', { password: 'nope' })).s === 401);
-    c.jar({ vm_s: `${Date.now() + 1e9}.forged` }); ok('위조 쿠키 401', (await c('POST', '/api/quote', { items: [IMG] })).s === 401); c.jar({});
+    c.jar({ vm_s: `${Date.now() + 1e9}.forged` }); ok('위조 쿠키 401', (await c('POST', '/api/analyze', { productImages: [cup] })).s === 401); c.jar({});
     ok('다른 사이트에서 보낸 요청 403', (await c('POST', '/api/login', { password: K.APP_PASSWORD }, { origin: 'https://evil.example' })).s === 403);
     const l = await c('POST', '/api/login', { password: K.APP_PASSWORD }); ok('맞는 비밀번호 → HttpOnly·SameSite 쿠키', l.s === 200 && /HttpOnly; SameSite=Strict/.test(l.h.get('set-cookie')));
     ok('https 뒤에서는 Secure 쿠키', /Secure/.test((await c('POST', '/api/login', { password: K.APP_PASSWORD }, { 'x-forwarded-proto': 'https' })).h.get('set-cookie')));
@@ -225,14 +227,27 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     const g = { visual: { kind: 'gif', desc: '' }, type: 'usecase' }; ok('예상 크레딧: 이미지 0.75, GIF 8.25, 고화질 13.25', Cu.cost(p.sections[0]) === .75 && Cu.cost(g) === 8.25 && Cu.cost(g, 'high') === 13.25); ok('이미지 분류: 직접 고른 종류가 먼저', Cu.cls({ ...p.sections[0], cl: 'shoot' }).k === 'shoot' && Cu.cls({ ...p.sections[0], cl: 'constructor' }).k === 'ai');
     const m = Cu.md(L, b, { today: '2026-12-27', cat: 'home', item: '텀블러' }), R = require('../brief.js').parse(m).cuts; ok('촬영기획서: 연출 스튜디오가 그대로 읽음', R.length === Z.film && R.every(c => c.comp && c.bg && c.props && c.ratio && c.ban && c.mark === '실제 촬영'));
   }
-  { // 연출 스튜디오 화면: 유료 생성을 부르는 길이 없음
-    const fs = require('fs'), path = require('path'), rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); let hit = 0; const f = async () => { hit++; return true; };
-    const api = { status: () => ({ ok: true, via: 'server' }), sandboxed: () => false, getServer: () => ({ available: true }) }; ['login', 'confirmCost', 'confirmCredits', 'geminiImage', 'geminiPhoto', 'reviewImage', 'askJson', 'videoStart', 'clipUpload', 'assemble', 'analyzeProduct'].forEach(k => { api[k] = f; });
-    const hg = { image: f, init: f }; new Function('StudioAPI', 'Higgs', 'module', rd('handmade.js'))(api, hg, undefined); let no = 0; for (const k of ['confirmCost', 'confirmCredits', 'geminiImage', 'geminiPhoto', 'reviewImage', 'askJson', 'videoStart', 'clipUpload', 'assemble', 'analyzeProduct']) await api[k]({}).catch(() => { no++; }); await hg.image().catch(() => { no++; });
-    ok('연출 스튜디오: 유료 함수 11개 모두 거절, 실제 호출 0', no === 11 && !hit && !await api.login() && !hit && !api.status('image').ok && !api.status('video').ok);
+  { // 연출 스튜디오 화면: 사진·영상만 열고 나머지 유료 기능은 막음
+    const fs = require('fs'), path = require('path'), rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), PR = require('../pricing.js'); let hit = 0, sv = { available: true }; const f = async () => { hit++; return true; };
+    const api = { useOpen: () => {}, status: () => ({ ok: true, via: 'server' }), sandboxed: () => false, getServer: () => sv }; ['login', 'confirmCredits', 'reviewImage', 'askJson', 'analyzeProduct'].forEach(k => { api[k] = f; });
+    const hg = { image: f, init: f }, mod = {}; new Function('StudioAPI', 'Higgs', 'module', 'Pricing', rd('handmade.js'))(api, hg, mod, PR); const H = mod.exports; let no = 0; for (const k of ['confirmCredits', 'reviewImage', 'askJson', 'analyzeProduct']) await api[k]({}).catch(() => { no++; }); await hg.image().catch(() => { no++; });
+    ok('연출 스튜디오: 쓰지 않는 유료 기능 5개 거절, 로그인창 없음', no === 5 && !await api.login() && !hit); ok('연출 스튜디오: 사진·영상만 열림', api.status('image').ok && api.status('video').ok && !api.status('text').ok && !api.canReview());
+    sv = { available: false }; ok('연출 스튜디오: 서버 없는 주소에서는 이유를 알려줌', !H.gen('image').ok && H.gen('image').code === 'NO_SERVER' && !api.status('image').ok);
+    const w = (m, c) => H.why(Object.assign(new Error(m), { code: c })); ok('실패 이유: 사람 말로 바꾸고, 나머지도 안 되는 이유는 멈춤', /사용량 제한/.test(w('Gemini 429: x').t) && w('Gemini 429: x').end && /키를 구글이 거절/.test(w('Gemini 403: x').t) && w('한도', 'LIMIT').end && /연결이 끊겼/.test(w('Failed to fetch').t) && !w('Gemini: 이미지가 반환되지 않음').end && /잠깐 안 돼요/.test(w('Gemini 503: x').t));
     ok('연출 스튜디오: 키·비밀번호 입력칸과 잠금 문구 없음', ['nukki.html', 'video.html'].every(p => { const h = rd(p); return !/type="password"|API 연결|생성 잠김/.test(h) && h.indexOf('studio-api.js') < h.indexOf('handmade.js') && h.indexOf('handmade.js') < h.indexOf('vm-shared.js'); }) && ['nukki.js', 'video.js'].every(p => !/생성 잠김|비밀번호 입력/.test(rd(p))));
-    ok('상세페이지 메이커에는 적용 안 됨', !/handmade/.test(rd('page.html')));
+    ok('상세페이지 메이커에는 적용 안 됨', !/handmade|useOpen/.test(rd('page.html') + rd('page.js')));
   }
+  // 비밀번호 없는 손님: 사진·영상만, 하루 한도 안에서만
+  const scr = c => (m, u, d, h) => c(m, u, d, { origin: c.base, ...h }), guest = async (c0, items) => { const c = scr(c0); const q = await c('POST', '/api/quote', { items }); return q.s !== 200 ? { q } : { q, a: await c('POST', '/api/approve', { id: q.j.id }) }; };
+  await boot({ ...E, DAILY_LIMIT_USD: '0.12' }, async raw => { const c = scr(raw);
+    const I = { t: 'image', model: 'gemini-nano-banana-3', size: '2K', refs: 1 }, P = id => ({ prompt: 'x', productImages: ['data:image/png;base64,AAAA'], aspect: '4:5', imageSize: '2K', model: I.model, approval: id }), cf = (await c('GET', '/api/config')).j; ok('손님: 설정에 오늘 사용액과 한도', cf.open && cf.open.limit === .12 && cf.open.spent === 0 && !cf.auth.ok);
+    const n = nCalls(); ok('손님: 확인 없이는 생성 안 됨', (await c('POST', '/api/photo', P(''))).s === 402 && nCalls() === n); const g = await guest(raw, [I, I]), r1 = await c('POST', '/api/photo', P(g.q.j.id)); ok('손님: 비밀번호 없이 사진 생성, 장당 0.0524달러', g.a.s === 200 && r1.s === 200 && /^data:image/.test(r1.j.image) && r1.j.usd === .0524, r1.j);
+    ok('손님: 2장째까지 한도 안', (await c('POST', '/api/photo', P(g.q.j.id))).s === 200); const m = nCalls(), g2 = await guest(raw, [I]); ok('손님: 한도를 넘으면 거절, 외부 호출 0', g2.q.j.over && g2.a.s === 402 && (await c('POST', '/api/photo', P(g2.q.j.id))).s === 402 && nCalls() === m);
+    ok('손님: 글·분석·채점은 비밀번호 필요', (await c('POST', '/api/quote', { items: [{ t: 'plan' }] })).s === 401 && (await c('POST', '/api/quote', { items: [I, { t: 'review' }] })).s === 401 && (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 401 && (await c('POST', '/api/analyze', {})).s === 401 && (await c('POST', '/api/review', {})).s === 401);
+    ok('손님: 다른 사이트 요청 403', (await c('POST', '/api/quote', { items: [I] }, { origin: 'https://evil.example' })).s === 403);
+  });
+  await boot({ ...E, DAILY_LIMIT_USD: '0', APP_PASSWORD: '' }, async raw => { const c = scr(raw); const n = nCalls(), g = await guest(raw, [{ t: 'image', model: 'gemini-nano-banana-3', size: '2K', refs: 1 }]); ok('손님: 한도 0이면 비밀번호가 없어도 잠김', g.q.j.over && g.a.s === 402 && nCalls() === n && (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 503); });
+  await boot({ ...E, DAILY_LIMIT_USD: '100' }, async raw => { const c = scr(raw); let s = 0; for (let i = 0; i < 62; i++) s = (await c('POST', '/api/photo', { prompt: 'x' })).s; ok('손님: 한 곳에서 한 시간 60번 넘으면 429', s === 429); });
   { // 제작 요청 → 결과물 넣기
     const O = require('../order.js'), C = [{ id: 'a', n: 1, t: '첫 화면' }, { id: 'b', n: 2, t: '구성품' }, { id: 'c', n: 12, t: '마무리' }, { id: 'f', n: 0, t: '편집 완성본' }], m = n => O.match(n, C);
     ok('결과물: 파일 이름으로 컷 찾기', m('01_첫_화면.png') === 'a' && m('2.png') === 'b' && m('컷 12 최종.jpg') === 'c' && m('구성품_수정.png') === 'b' && m('편집_완성본.mp4') === 'f' && m('첫 화면.png'.normalize('NFD')) === 'a');

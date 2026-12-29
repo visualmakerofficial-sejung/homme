@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 제품 영상</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@200;300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261229b">
-<link rel="stylesheet" href="nukki.css?v=20261229b">
-<link rel="stylesheet" href="video.css?v=20261229b">
+<link rel="stylesheet" href="studio.css?v=20261229c">
+<link rel="stylesheet" href="nukki.css?v=20261229c">
+<link rel="stylesheet" href="video.css?v=20261229c">
 </head>
 <body>
 <div class="stu nk vd v916">
@@ -91,14 +91,15 @@
     </div>
     <div class="nk-opts">
       <div class="nk-opt vd-wide">
-        <div class="vd-engines" id="engSeg" hidden></div>
-        <div class="nk-opt-t">화질</div>
+        <div class="nk-opt-t">영상 AI</div>
+        <div class="vd-engines" id="engSeg"></div>
+        <div class="nk-opt-t" style="margin-top:14px">화질</div>
         <div class="seg" id="qSeg">
           <button type="button" class="seg-btn on" data-q="720p">초안 720p</button>
           <button type="button" class="seg-btn" data-q="1080p">납품 1080p</button>
         </div>
-        <div class="nk-opt-s" id="qNote" hidden></div>
-        <div class="vd-cost" id="costBox" hidden></div>
+        <div class="nk-opt-s" id="qNote"></div>
+        <div class="vd-cost" id="costBox"></div>
       </div>
       <div class="nk-opt">
         <div class="nk-opt-t">쓰임</div>
@@ -134,18 +135,15 @@
   </section>
 
   <div class="gen-bar">
-    <button class="gen-btn" id="btnKey" hidden>① 첫 장면</button>
-    <button class="gen-btn alt" id="btnAnimate" disabled hidden>② 영상</button>
     <button type="button" class="gen-btn od-go" id="btnAsk">영상 생성</button>
+    <button type="button" class="tbtn" id="btnReq">제작 요청 파일로 맡기기</button>
     <button type="button" class="mini-link" id="btnPlan">영상 구성만 저장</button>
     <div class="gen-info" id="genInfo"></div>
   </div>
 
-  <section class="step" id="orderBox"></section>
-
   <section class="results" id="results" hidden>
     <div class="nk-res-head">
-      <div class="result-label">🎞️ 컷 <span id="resCount"></span></div>
+      <div class="result-label">첫 장면 · 영상 만들기 <span id="resCount"></span></div>
       <div class="nk-res-acts">
         <button class="tbtn" id="btnAssemble">자막·전환·소리 넣어 편집 (무료)</button>
         <button class="tbtn" id="btnZip">⬇ 편집 소스 ZIP</button>
@@ -156,19 +154,21 @@
     <div class="vd-cuts" id="cuts"></div>
     <div class="vd-final" id="finalBox" hidden></div>
   </section>
+
+  <section class="step" id="orderBox"></section>
 </div>
 
-<script src="pricing.js?v=20261229b"></script>
-<script src="guard.js?v=20261229b"></script>
-<script src="criteria.js?v=20261229b"></script>
-<script src="product.js?v=20261229b"></script>
-<script src="cutcheck.js?v=20261229b"></script>
-<script src="sound.js?v=20261229b"></script>
-<script src="studio-api.js?v=20261229b"></script>
-<script src="handmade.js?v=20261229b"></script>
-<script src="vm-shared.js?v=20261229b"></script>
-<script src="handoff.js?v=20261229b"></script>
-<script src="order.js?v=20261229b"></script>
-<script src="video.js?v=20261229b"></script>
+<script src="pricing.js?v=20261229c"></script>
+<script src="guard.js?v=20261229c"></script>
+<script src="criteria.js?v=20261229c"></script>
+<script src="product.js?v=20261229c"></script>
+<script src="cutcheck.js?v=20261229c"></script>
+<script src="sound.js?v=20261229c"></script>
+<script src="studio-api.js?v=20261229c"></script>
+<script src="handmade.js?v=20261229c"></script>
+<script src="vm-shared.js?v=20261229c"></script>
+<script src="handoff.js?v=20261229c"></script>
+<script src="order.js?v=20261229c"></script>
+<script src="video.js?v=20261229c"></script>
 </body>
 </html>
