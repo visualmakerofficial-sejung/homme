@@ -2,20 +2,20 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
 <title>VISUAL MAKER STUDIO — 제품 영상</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@200;300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261226u">
-<link rel="stylesheet" href="nukki.css?v=20261226u">
-<link rel="stylesheet" href="video.css?v=20261226u">
+<link rel="stylesheet" href="studio.css?v=20261229a">
+<link rel="stylesheet" href="nukki.css?v=20261229a">
+<link rel="stylesheet" href="video.css?v=20261229a">
 </head>
 <body>
 <div class="stu nk vd v916">
   <header class="stu-top">
     <div class="stu-brand">
       <h1>VISUAL MAKER <span class="stu-badge">연출 스튜디오 · 영상</span></h1>
-      <p>제품 사진으로 만드는 <b>3~5초 제품 필름</b>. 소재가 터지고 떨어지는 매크로로 시작해서, 제품 이름이 읽히는 장면으로 끝나요. 첫 장면을 확인한 컷만 영상으로 넘어가니 버리는 비용이 적어요.</p>
+      <p>제품 사진으로 만드는 <b>3~5초 제품 필름</b>. 소재가 터지고 떨어지는 매크로로 시작해서, 제품 이름이 읽히는 장면으로 끝나요. 사진을 넣고 구성과 자막을 정하면 담당자가 만들어 드려요.</p>
     </div>
     <div class="stu-top-actions">
       <a class="tbtn ghost" href="nukki.html">사진 만들기</a>
@@ -48,7 +48,7 @@
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">2</span><span class="step-dot">·</span> 제품 브리프</div>
-      <div><button type="button" class="link-btn" id="btnHandoff">기획 양식 붙여넣기</button> <button type="button" class="link-btn" id="btnAutoFill">사진 보고 자동 채우기</button></div>
+      <div><button type="button" class="link-btn" id="btnHandoff">기획 양식 붙여넣기</button> <button type="button" class="link-btn" id="btnAutoFill" hidden>사진 보고 자동 채우기</button></div>
     </div>
     <div class="nk-brief">
       <div class="nk-ask nk-wide" id="askBox" hidden></div>
@@ -57,7 +57,7 @@
       <label class="nk-f">제품군 <span class="nk-kind" id="kindNow"></span><select id="bKind"></select></label>
       <label class="nk-f nk-wide">함께 움직일 소재 <input id="bMaterial" placeholder="예: 커피 원두, 섀도 가루, 물, 오일, 꽃잎 (비우면 스타일에 맞게 정해요)"></label>
       <label class="nk-f nk-wide">가장 큰 장점 (가운데 컷 자막)<input id="bBenefit" maxlength="40" placeholder="예: 한 번에 밀착되는 발색"></label>
-      <label class="nk-f nk-wide">틀리면 안 되는 구조<textarea id="bFacts" rows="3" maxlength="500" placeholder="예: 다리 4개, 등받이 세로 살 7개, 좌판은 베이지 패브릭 · 자동 채우기를 누르면 사진에서 읽어요"></textarea></label>
+      <label class="nk-f nk-wide">틀리면 안 되는 구조<textarea id="bFacts" rows="3" maxlength="500" placeholder="예: 다리 4개, 등받이 세로 살 7개, 좌판은 베이지 패브릭"></textarea></label>
       <label class="nk-f">무드
         <select id="bMood">
           <option>미니멀 프리미엄</option><option>따뜻한 내추럴</option><option>모던 시크</option>
@@ -91,15 +91,14 @@
     </div>
     <div class="nk-opts">
       <div class="nk-opt vd-wide">
-        <div class="nk-opt-t">영상 AI</div>
-        <div class="vd-engines" id="engSeg"></div>
-        <div class="nk-opt-t" style="margin-top:14px">화질</div>
+        <div class="vd-engines" id="engSeg" hidden></div>
+        <div class="nk-opt-t">화질</div>
         <div class="seg" id="qSeg">
           <button type="button" class="seg-btn on" data-q="720p">초안 720p</button>
           <button type="button" class="seg-btn" data-q="1080p">납품 1080p</button>
         </div>
-        <div class="nk-opt-s" id="qNote"></div>
-        <div class="vd-cost" id="costBox"></div>
+        <div class="nk-opt-s" id="qNote" hidden></div>
+        <div class="vd-cost" id="costBox" hidden></div>
       </div>
       <div class="nk-opt">
         <div class="nk-opt-t">쓰임</div>
@@ -135,8 +134,9 @@
   </section>
 
   <div class="gen-bar">
-    <button class="gen-btn" id="btnKey">① 첫 장면</button>
-    <button class="gen-btn alt" id="btnAnimate" disabled>② 영상</button>
+    <button class="gen-btn" id="btnKey" hidden>① 첫 장면</button>
+    <button class="gen-btn alt" id="btnAnimate" disabled hidden>② 영상</button>
+    <button type="button" class="gen-btn" id="btnPlan">영상 구성 저장 (무료)</button>
     <div class="gen-info" id="genInfo"></div>
   </div>
 
@@ -155,15 +155,16 @@
   </section>
 </div>
 
-<script src="pricing.js?v=20261226u"></script>
-<script src="guard.js?v=20261226u"></script>
-<script src="criteria.js?v=20261226u"></script>
-<script src="product.js?v=20261226u"></script>
-<script src="cutcheck.js?v=20261226u"></script>
-<script src="sound.js?v=20261226u"></script>
-<script src="studio-api.js?v=20261226u"></script>
-<script src="vm-shared.js?v=20261226u"></script>
-<script src="handoff.js?v=20261226u"></script>
-<script src="video.js?v=20261226u"></script>
+<script src="pricing.js?v=20261229a"></script>
+<script src="guard.js?v=20261229a"></script>
+<script src="criteria.js?v=20261229a"></script>
+<script src="product.js?v=20261229a"></script>
+<script src="cutcheck.js?v=20261229a"></script>
+<script src="sound.js?v=20261229a"></script>
+<script src="studio-api.js?v=20261229a"></script>
+<script src="handmade.js?v=20261229a"></script>
+<script src="vm-shared.js?v=20261229a"></script>
+<script src="handoff.js?v=20261229a"></script>
+<script src="video.js?v=20261229a"></script>
 </body>
 </html>

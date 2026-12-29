@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex">
 <title>연출 스튜디오 · 연출 사진 | VISUAL MAKER</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261227n">
-<link rel="stylesheet" href="nukki.css?v=20261227n">
+<link rel="stylesheet" href="studio.css?v=20261229a">
+<link rel="stylesheet" href="nukki.css?v=20261229a">
 </head>
 <body>
 <div class="stu nk">
@@ -15,10 +15,9 @@
   <header class="stu-top">
     <div class="stu-brand">
       <h1>VISUAL MAKER <span class="stu-badge">연출 스튜디오 · 사진</span></h1>
-      <p>제품 사진 <b>여러 장</b>을 합쳐 이해해서 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 한 번에. 컷마다 원본과 비교해 검수하고, 통과한 컷만 고화질로 내려받으세요.</p>
+      <p>제품 사진 <b>여러 장</b>을 합쳐 이해해서 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 준비하는 곳이에요. 사진과 촬영기획서를 넣고 컷을 정하면 담당자가 만들어 드려요.</p>
     </div>
     <div class="stu-top-actions">
-      <button class="tbtn" id="btnSettings">🔑 API 연결</button>
       <a class="tbtn ghost" href="video.html">영상 만들기</a>
       <a class="tbtn ghost" href="studio.html">← 스튜디오</a>
     </div>
@@ -50,7 +49,7 @@
   <section class="step">
     <div class="step-head">
       <div class="step-t"><span class="step-n">2</span><span class="step-dot">·</span> 제품 브리프</div>
-      <div><button type="button" class="link-btn" id="btnHandoff">기획 양식 붙여넣기</button> <button type="button" class="link-btn" id="btnAutoFill">🧠 이미지로 자동 채우기</button></div>
+      <div><button type="button" class="link-btn" id="btnHandoff">기획 양식 붙여넣기</button> <button type="button" class="link-btn" id="btnAutoFill" hidden>🧠 이미지로 자동 채우기</button></div>
     </div>
     <div class="nk-brief-st" id="briefStatus" role="status" hidden></div>
     <div class="nk-ask" id="askBox" hidden></div>
@@ -70,7 +69,7 @@
       <label class="nk-f">브랜드 컬러
         <div class="nk-colors"><input type="color" id="bColor1" value="#e8553a"><input type="color" id="bColor2" value="#f4ede9"><button type="button" class="mini-link" id="btnPickColor">누끼에서 추출</button></div>
       </label>
-      <label class="nk-f nk-wide">틀리면 안 되는 구조<textarea id="bFacts" rows="3" maxlength="500" placeholder="예: 다리 4개, 등받이 세로 살 7개, 좌판은 베이지 패브릭 · 자동 채우기를 누르면 사진에서 읽어요"></textarea></label>
+      <label class="nk-f nk-wide">틀리면 안 되는 구조<textarea id="bFacts" rows="3" maxlength="500" placeholder="예: 다리 4개, 등받이 세로 살 7개, 좌판은 베이지 패브릭"></textarea></label>
       <label class="nk-f nk-wide">피할 것 (추가)<input id="bAvoid" placeholder="예: 물방울 연출 금지, 꽃 소품 금지"></label>
     </div>
     <div class="nk-guard" id="guardBox"></div>
@@ -149,7 +148,7 @@
           <button type="button" class="seg-btn" data-size="4K">4K 인쇄·확대</button>
         </div>
       </div>
-      <div class="nk-opt">
+      <div class="nk-opt" hidden>
         <div class="nk-opt-t">이미지 모델</div>
         <select id="modelSel" class="nk-sel">
           <option value="gemini-nano-banana-3">Nano Banana 3 (추천 · 최신)</option>
@@ -170,7 +169,7 @@
           <option>한국 여성 20대</option><option>한국 여성 30~40대</option><option>한국 남성 20~30대</option><option>글로벌 여성</option>
         </select>
       </div>
-      <div class="nk-opt">
+      <div class="nk-opt" hidden>
         <div class="nk-opt-t">자동 품질 보정</div>
         <label class="nk-check"><input type="checkbox" id="autoFix"> 화보 기준으로 채점하고 부족하면 한 번 다시 만들기 (기본 꺼짐 · 켜면 예상 금액이 2배 남짓)</label>
       </div>
@@ -192,9 +191,9 @@
 
   <!-- ============ 생성 ============ -->
   <div class="gen-bar">
-    <button class="gen-btn" id="btnGen">연출컷 만들기</button>
+    <button class="gen-btn" id="btnGen" hidden>연출컷 만들기</button>
     <div class="gen-info" id="genInfo"></div>
-    <button type="button" class="tbtn" id="btnYaml">전달 양식 저장 (프롬프트 포함 · 무료)</button>
+    <button type="button" class="gen-btn" id="btnYaml">전달 양식 저장 (무료)</button>
   </div>
 
   <!-- ============ 결과 ============ -->
@@ -214,24 +213,6 @@
   </section>
 </div>
 
-<!-- ============ API 연결 모달 ============ -->
-<div class="modal-ov" id="settingsModal">
-  <div class="modal">
-    <div class="modal-head">
-      <div class="modal-t">🔑 API 연결</div>
-      <button class="modal-x" data-close="settingsModal">×</button>
-    </div>
-    <div class="modal-body">
-      <p class="nk-modal-p" id="keyNote">서버에 키가 있으면 서버로 생성하고, 없으면 여기 넣은 키로 이 브라우저에서 바로 생성해요. 키는 이 브라우저에만 저장돼요. 둘 다 없으면 생성 버튼이 잠겨요.</p>
-      <label class="nk-f nk-wide">Gemini API 키<input id="setKey" type="password" placeholder="AIza..."></label>
-      <div class="nk-modal-acts">
-        <button class="tbtn" id="btnSaveKey">저장</button>
-        <button class="tbtn ghost" id="btnClearKey">키 지우기</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- ============ 크게 보기 / 원본 비교 ============ -->
 <div class="modal-ov" id="viewModal">
   <div class="modal nk-view">
@@ -246,22 +227,23 @@
   </div>
 </div>
 
-<script src="pricing.js?v=20261227n"></script>
-<script src="guard.js?v=20261227n"></script>
-<script src="brief.js?v=20261227n"></script>
-<script src="market.js?v=20261227n"></script>
-<script src="interview.js?v=20261227n"></script>
-<script src="filetext.js?v=20261227n"></script>
-<script src="criteria.js?v=20261227n"></script>
-<script src="product.js?v=20261227n"></script>
-<script src="plan.js?v=20261227n"></script>
-<script src="cutcheck.js?v=20261227n"></script>
-<script src="plates.js?v=20261227n"></script>
-<script src="higgs.js?v=20261227n"></script>
-<script src="studio-api.js?v=20261227n"></script>
-<script src="vm-shared.js?v=20261227n"></script>
-<script src="photoin.js?v=20261227n"></script>
-<script src="handoff.js?v=20261227n"></script>
-<script src="nukki.js?v=20261227n"></script>
+<script src="pricing.js?v=20261229a"></script>
+<script src="guard.js?v=20261229a"></script>
+<script src="brief.js?v=20261229a"></script>
+<script src="market.js?v=20261229a"></script>
+<script src="interview.js?v=20261229a"></script>
+<script src="filetext.js?v=20261229a"></script>
+<script src="criteria.js?v=20261229a"></script>
+<script src="product.js?v=20261229a"></script>
+<script src="plan.js?v=20261229a"></script>
+<script src="cutcheck.js?v=20261229a"></script>
+<script src="plates.js?v=20261229a"></script>
+<script src="higgs.js?v=20261229a"></script>
+<script src="studio-api.js?v=20261229a"></script>
+<script src="handmade.js?v=20261229a"></script>
+<script src="vm-shared.js?v=20261229a"></script>
+<script src="photoin.js?v=20261229a"></script>
+<script src="handoff.js?v=20261229a"></script>
+<script src="nukki.js?v=20261229a"></script>
 </body>
 </html>
