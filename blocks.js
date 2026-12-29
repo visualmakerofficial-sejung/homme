@@ -11,7 +11,7 @@
   const L = [], I = a => (a || []).map(x => Array.isArray(x) ? { t: x[0], d: x[1] || '' } : { t: x, d: '' });
   // 한 단락: 종류, 배치, 작은 제목, 제목, 본문, 항목, 그림(photo|gif|none), 장면, 찍는 법, 그 밖
   const s = (type, layout, eyebrow, headline, body, items, vis, desc, how, x = {}) => ({ type, layout, eyebrow, headline, body: body || '', items: I(items), vis: vis || 'none', desc: desc || '', how: how || '', ...x });
-  // at: 늘리기에서 들어갈 자리 · has: 이 종류가 이미 있으면 늘리기에서 뺌 · free: 고치지 않고 써도 거짓이 되지 않는 말
+  // at: 어울리는 자리 · has: 같은 이야기를 하는 종류 (둘 다 참고용) · free: 고치지 않고 써도 거짓이 되지 않는 말
   const t = (k, g, ko, when, secs, x = {}) => L.push({ k, g, ko, when, secs: Array.isArray(secs) ? secs : [secs], ...x });
 
   /* ---------- 시작하기 ---------- */
@@ -144,18 +144,5 @@
     let pt = 0; const pool = {}; L.filter(T => T.g !== 'set').concat(L.filter(T => T.g === 'set')).forEach(T => T.secs.forEach(x => (pool[x.type] = pool[x.type] || []).push([x, T])));
     return secs.map(q => { const P = pool[q.type]; if (!P || !P.length || q.mk) return q; const [x, T] = P.shift(), n = one(x, T, b, q.type === 'point' ? pt++ : undefined); return { ...n, goal: q.goal, id: q.id }; });
   }
-  /* ---------- 늘리기 ----------  어떤 단락을 어느 자리에 권할지. 앞에 있을수록 먼저 */
-  const ORDER = ['pair', 'gifline', 'turn1', 'pain_list', 'full', 'forwho', 'band1', 'zoom', 'set_hard', 'compare', 'set_place', 'size', 'choose', 'band2', 'set_steps', 'gif', 'test', 'howto', 'worry', 'pain_chat', 'material', 'twist', 'bars', 'set_steps', 'fail', 'honest', 'colors', 'package', 'turn2', 'pain_why', 'inside', 'use_cover', 'set_hard', 'guide', 'care', 'place3', 'cert', 'tip', 'pain_morning', 'nums', 'event', 'pain_cost'];
-  // alt: 같은 이야기를 되풀이하는 단락. 둘 중 앞의 것만 권함
-  const suggest = (secs, b, deep) => { const used = new Set(secs.map(q => q.tpl)), types = new Set(secs.map(q => q.type)), D = b ? dives(b) : []; return [...(deep ? D : []), ...ORDER.map(k => get(k)), ...(deep ? [] : D)].filter(T => { if (!T || used.has(T.k) || T.k === 'turn1' && secs.some(q => q.layout === 'turn') || T.has && types.has(T.has) || (T.alt || []).some(k => used.has(k))) return false; used.add(T.k); return true; }); };
-  function slot(at, secs, n) {   // 돌려주는 값: 이 번호 뒤에 넣음 (-1 이면 맨 앞)
-    const F = f => secs.findIndex(f), last = (ty, lim) => { let r = -1; secs.forEach((q, i) => { if (i < lim && ty.includes(q.type)) r = i; }); return r; }, end = (() => { const i = F(q => ['reward', 'rwset', 'choose', 'spec', 'why', 'ship', 'maker', 'faq', 'cta', 'notice', 'price', 'package', 'review'].includes(q.type)); return i < 0 ? secs.length : i; })(), hero = Math.max(0, F(q => q.type === 'hero')), sol = F(q => ['solution', 'points', 'point', 'demo', 'lineup', 'detail'].includes(q.type)), pain = sol > hero ? sol - 1 : hero;
-    if (at === 'hero') return hero; if (at === 'pain') return pain; if (at === 'sol') return Math.min(end - 1, Math.max(sol, pain)); if (at === 'point') { const P = secs.map((q, i) => i < end && ['point', 'points', 'detail', 'solution'].includes(q.type) ? i : -1).filter(i => i >= 0); return P.length ? P[n % P.length] : pain; }
-    if (at === 'dive') { const u = last(['point', 'points', 'solution'], end); return u >= 0 ? u : pain; }
-    if (at === 'use') { const u = last(['usecase', 'howto', 'moment'], end); return u >= 0 ? u : end - 1; } if (at === 'proof') { const u = last(['proof', 'compare', 'demo', 'myth'], end); return u >= 0 ? u : end - 1; } if (at === 'breward') { const i = F(q => q.type === 'reward'); return i > 0 ? i - 1 : end - 1; }
-    if (at === 'reward') { const u = last(['reward', 'choose', 'event', 'lineup', 'package'], secs.length); return u >= 0 ? u : end - 1; } return end - 1;
-  }
-  // 고른 단락들을 제자리에. 원래 단락의 순서는 그대로 둠
-  function spread(secs, keys, b) { const by = {}, cnt = {}, add = []; keys.map(k => get(k, b)).filter(Boolean).forEach(T => { const a = T.at || 'end', i = slot(a, secs, cnt[a] = (cnt[a] || 0) + 1), n = make(T.k, b); add.push(...n); (by[i] = by[i] || []).push([T.o || 5, n]); }); const out = []; secs.forEach((q, i) => { out.push(q, ...(by[i] || []).sort((x, y) => x[0] - y[0]).flatMap(x => x[1])); }); return { list: out, add }; }
-  return { dives, GROUPS, LIST: L, ORDER, get, make, dress, suggest, spread, word, put };
+  return { dives, GROUPS, LIST: L, get, make, dress, word, put };
 });
