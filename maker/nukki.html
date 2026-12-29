@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex">
 <title>연출 스튜디오 · 연출 사진 | VISUAL MAKER</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261229a">
-<link rel="stylesheet" href="nukki.css?v=20261229a">
+<link rel="stylesheet" href="studio.css?v=20261229b">
+<link rel="stylesheet" href="nukki.css?v=20261229b">
 </head>
 <body>
 <div class="stu nk">
@@ -15,9 +15,10 @@
   <header class="stu-top">
     <div class="stu-brand">
       <h1>VISUAL MAKER <span class="stu-badge">연출 스튜디오 · 사진</span></h1>
-      <p>제품 사진 <b>여러 장</b>을 합쳐 이해해서 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 준비하는 곳이에요. 사진과 촬영기획서를 넣고 컷을 정하면 담당자가 만들어 드려요.</p>
+      <p>제품 사진 <b>여러 장</b>을 합쳐 이해해서 와디즈·상세페이지에 바로 쓰는 <b>컨셉 연출컷</b>을 준비하는 곳이에요. 컷을 정해 이미지 생성을 누르고, 완성본을 원본과 비교해 고화질로 내려받으세요.</p>
     </div>
     <div class="stu-top-actions">
+      <button type="button" class="tbtn od-top" id="btnAskTop">이미지 생성</button>
       <a class="tbtn ghost" href="video.html">영상 만들기</a>
       <a class="tbtn ghost" href="studio.html">← 스튜디오</a>
     </div>
@@ -191,15 +192,19 @@
 
   <!-- ============ 생성 ============ -->
   <div class="gen-bar">
-    <button class="gen-btn" id="btnGen" hidden>연출컷 만들기</button>
+    <button type="button" class="gen-btn od-go" id="btnAsk">이미지 생성</button>
+    <button class="gen-btn ghost" id="btnGen" hidden>배경 합성해 보기</button>
     <div class="gen-info" id="genInfo"></div>
-    <button type="button" class="gen-btn" id="btnYaml">전달 양식 저장 (무료)</button>
+    <button type="button" class="mini-link" id="btnYaml">전달 양식만 저장</button>
   </div>
 
-  <!-- ============ 결과 ============ -->
+  <!-- ============ 결과물 넣기 (order.js) ============ -->
+  <section class="step" id="orderBox"></section>
+
+  <!-- ============ 결과 (배경 합성) ============ -->
   <section class="results" id="results" hidden>
     <div class="nk-res-head">
-      <div class="result-label">🖼️ 연출 결과 <span id="resCount"></span></div>
+      <div class="result-label">배경 합성 결과 <span id="resCount"></span></div>
       <div class="nk-res-acts">
         <label class="nk-check"><input type="checkbox" id="onlyPassed"> 합격만</label>
         <button class="tbtn" id="btnZip">⬇ ZIP 다운로드</button>
@@ -227,23 +232,24 @@
   </div>
 </div>
 
-<script src="pricing.js?v=20261229a"></script>
-<script src="guard.js?v=20261229a"></script>
-<script src="brief.js?v=20261229a"></script>
-<script src="market.js?v=20261229a"></script>
-<script src="interview.js?v=20261229a"></script>
-<script src="filetext.js?v=20261229a"></script>
-<script src="criteria.js?v=20261229a"></script>
-<script src="product.js?v=20261229a"></script>
-<script src="plan.js?v=20261229a"></script>
-<script src="cutcheck.js?v=20261229a"></script>
-<script src="plates.js?v=20261229a"></script>
-<script src="higgs.js?v=20261229a"></script>
-<script src="studio-api.js?v=20261229a"></script>
-<script src="handmade.js?v=20261229a"></script>
-<script src="vm-shared.js?v=20261229a"></script>
-<script src="photoin.js?v=20261229a"></script>
-<script src="handoff.js?v=20261229a"></script>
-<script src="nukki.js?v=20261229a"></script>
+<script src="pricing.js?v=20261229b"></script>
+<script src="guard.js?v=20261229b"></script>
+<script src="brief.js?v=20261229b"></script>
+<script src="market.js?v=20261229b"></script>
+<script src="interview.js?v=20261229b"></script>
+<script src="filetext.js?v=20261229b"></script>
+<script src="criteria.js?v=20261229b"></script>
+<script src="product.js?v=20261229b"></script>
+<script src="plan.js?v=20261229b"></script>
+<script src="cutcheck.js?v=20261229b"></script>
+<script src="plates.js?v=20261229b"></script>
+<script src="higgs.js?v=20261229b"></script>
+<script src="studio-api.js?v=20261229b"></script>
+<script src="handmade.js?v=20261229b"></script>
+<script src="vm-shared.js?v=20261229b"></script>
+<script src="photoin.js?v=20261229b"></script>
+<script src="handoff.js?v=20261229b"></script>
+<script src="order.js?v=20261229b"></script>
+<script src="nukki.js?v=20261229b"></script>
 </body>
 </html>

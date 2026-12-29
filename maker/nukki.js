@@ -609,6 +609,26 @@
     const add = { made: today(), note: '프롬프트와 설계. generated 가 true 인 컷만 실제로 만든 이미지가 있음', product_group: kindOf().ko, group_rules: Product.DIR[kindId()].ko, banned_props: Guard.BAN_KO.prop, banned_effects: Guard.BAN_KO.fx, device_on_product: (g => g.carrier ? `있음 (${g.why.carrier})` : g.ask ? '확인 필요' : `없음 (${g.why.carrier})`)(G()), input_check: G().warn.map(w => w.m), ...(S.br ? { ask_cuts: brOut('ask') } : {}), blocked_cuts: S.br ? [] : S.set8 ? rows8().filter(r => r.block).map(r => `${r.ko}: ${r.shoot}`) : [], need_check: h ? h.ask : Handoff.FIELDS.filter(([k, , m]) => m && k in form && !form[k]).map(([, t]) => `${t.replace(/\s*\(.*$/, '')}: ${U}`), changed_in_form: h ? Object.keys(form).filter(k => h.ok[k] && form[k] !== h.ok[k].replace(/\n/g, k === 'fixed_parts' ? '\n' : ' ')).map(k => `${k}: ${form[k] || '비움'}`) : [], must_shoot: S.br ? brOut('shoot') : S.set8 ? rows8().filter(r => r.shoot).map(r => `${r.ko}: ${r.shoot}`) : [], cuts, reviews: S.jobs.filter(j => j.status === 'done').map(j => { const g = gradeOf(j); return { file: fileName(j), purpose: j.purpose ? j.purpose.ko : j.c.t, result: GS[g.state], total: g.total == null ? U : g.total, kills: g.kills, todo: g.todo }; }), estimated_cost_usd: +S.jobs.reduce((t, j) => t + (j.usd || 0), 0).toFixed(4) };
     return Handoff.attach(h ? h.raw : '', add);
   }
+  /* ---------------- 이미지 생성 = 제작 요청 묶음 (order.js) ---------------- */
+  let order = null;
+  function buildOrder() {
+    const go = (id, t) => { el(id).scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(t); };
+    if (!S.cutouts.length) return go('dropZone', '제품 사진을 먼저 올려 주세요');
+    if (S.cutouts.some(c => c.busy)) return go('cutouts', '배경을 지우는 중이에요. 끝나면 다시 눌러 주세요');
+    const b = brief(), list = cutAll(); if (!list.length && !(S.br && S.cuts.length)) return go('conceptCount', '컷을 하나 이상 골라 주세요');
+    const pic = S.cutouts.map((c, i) => { const n = `${String(i + 1).padStart(2, '0')}_${safeName(Product.ROLES[c.role].ko)}`; return { c, n, orig: `${n}.${/^data:image\/(\w+)/.exec(c.orig)[1].replace('jpeg', 'jpg')}` }; }), nm = c => (pic.find(p => p.c === c) || {}).orig;
+    const photos = pic.flatMap((p, i) => [{ name: p.orig, url: p.c.orig, main: !i }, ...(p.c.transparent && p.c.src !== p.c.orig ? [{ name: `${p.n}_배경제거.png`, url: p.c.src }] : [])]), style = S.styleRefs.map((u, i) => ({ name: `스타일참고_${i + 1}.png`, url: u }));
+    const plan = CutPlan.make(list.map(x => ({ id: x.c.id, keep: x.mode === 'keep', ...lim() })), b, S.seed, []), ai = list.map((x, i) => {
+      const p = S.plans.get(x.key) || plan[i], keep = !viaHiggs() && x.mode === 'keep' && x.c.keep, k = CutPlan.ko(p), P = x.purpose, src = S.br ? judged().find(z => 'brief_' + z.c.id === x.c.id) : null, f = src ? src.c : {};
+      return { id: x.key, t: (P ? P.ko : x.c.t) + (x.variant > 1 ? ` ${x.variant}안` : ''), how: 'ai', ratio: x.c.aspect || S.aspect, at: src ? src.n : 0, refs: keep ? style.map(z => z.name) : [...refsFor(x.c).map(nm), ...style.map(z => z.name)].filter(Boolean),
+        rows: [['목적', P && P.message], ['컨셉', src ? '' : x.c.t], ['장면', f.scene], ['구도', f.comp], ['배경', f.bg], ['소품', f.props], ['금지', f.ban], ['비율', x.c.aspect || S.aspect], ['방식', keep ? '배경만 만들고 배경 제거한 제품 사진을 그대로 합성' : '제품 사진을 함께 올려 만들기'], ['설계', Object.values(k).join(' · ')]], prompts: [['지시문', keep ? platePrompt(x.c, b, p, P) : aiPrompt(x.c, b, '', p, P)]] }; });
+    const rest = S.br ? judged().filter(z => z.j.k !== 'ai').map(({ c, n, j }) => ({ id: 'br:' + c.id, t: c.t || `컷 ${n}`, how: j.k, ratio: brAsp.includes(c.ratio) ? c.ratio : '', at: n, refs: [], prompts: [], rows: [['이유', [].concat(j.why || []).join(' / ')], ...Brief.FIELDS.filter(([k]) => !['t', 'n'].includes(k) && c[k]).map(([k, t]) => [t, c[k]])] })) : [];
+    const cuts = [...ai, ...rest].sort((x, y) => x.at - y.at).map((c, i) => ({ ...c, n: i + 1 })), info = [['제품명', v('bName')], ['제품 종류', v('bType')], ['가장 큰 장점', v('bBenefit')], ['주 타깃', v('bTarget')], ['실제 크기', v('bSize')], ['무드', v('bMood')], ['브랜드 컬러', `${el('bColor1').value}, ${el('bColor2').value}`], ['틀리면 안 되는 구조', v('bFacts').replace(/\n/g, ' / ')], ['피할 것', v('bAvoid')], ['해상도', S.size]];
+    const need = S.br || !S.set8 ? [] : rows8().filter(z => z.shoot && !on8(z)).map(z => `${z.ko} 컷은 실제 촬영: ${z.shoot}`);
+    return { product: v('bName'), info, notes: [...info.slice(0, 5).filter(([, t]) => !t).map(([k]) => `${k} 비어 있음`), ...need], photos: [...photos, ...style], cuts, files: [{ name: '전달양식.yaml', text: handoffYaml() }] };
+  }
+  // 넣은 완성 이미지 무료 검사: 너무 밝거나 밋밋한지, 꺼져 있어야 할 화면이 켜졌는지
+  async function inspect(url) { const t = Criteria.readMeasure(await CutCheck.measure(url)); if (G().screen && Guard.litScreen((await pixels(url, 900)).px)) t.push('화면에 켜진 숫자나 글자가 보여요. 원본과 비교해 주세요'); return t; }
   function applyHandoff(h) {
     S.handoff = h; const o = h.ok, put = (id, t) => { if (t) { el(id).value = t; } }; put('bName', o.product_name); put('bType', o.category); put('bBenefit', o.main_benefit); put('bTarget', o.target_customer); put('bSize', o.size); put('bFacts', [o.fixed_parts, o.label_text && `라벨 글자: ${o.label_text}`].filter(Boolean).join('\n')); put('bAvoid', o.avoid);
     const m = [...el('bMood').options].find(x => x.value === o.mood); if (m) { el('bMood').value = m.value; el('bMood').dataset.touched = '1'; } const cs = (o.colors || '').match(/#[0-9a-f]{6}\b/gi) || []; if (cs[0]) { el('bColor1').value = cs[0].toLowerCase(); colorTouched = true; } if (cs[1]) el('bColor2').value = cs[1].toLowerCase();
@@ -836,7 +856,7 @@
     const n = list.length;
     btn.disabled = busy || !st.ok;
     btn.textContent = `배경 합성해 보기 · ${list.length}장 무료`;
-    el('genInfo').innerHTML = !st.ok ? `${n ? `<b>${n}컷</b>을 정했어요. ` : '컷을 하나 이상 골라 주세요. '}${S.cutouts.length ? '' : '제품 사진도 넣어 주세요. '}양식을 저장해 제품 사진과 함께 담당자에게 보내 주세요` : !S.cutouts.length ? '제품 사진을 올리면 시작할 수 있어요'
+    el('genInfo').innerHTML = !st.ok ? `${n ? `<b>${n}컷</b>을 정했어요. ` : '컷을 하나 이상 골라 주세요. '}${S.cutouts.length ? '' : '제품 사진도 넣어 주세요. '}누르면 담당자에게 보낼 제작 요청이 만들어져요. 비용은 없어요` : !S.cutouts.length ? '제품 사진을 올리면 시작할 수 있어요'
       : `<b>${list.length}장</b> ${viaHiggs() ? '' : '· ' + S.size} · ${S.aspect} · ${S.mode === 'keep' ? '라벨 보존' : 'AI 연출'} · 비용 없음, 몇 초면 끝나요${skipNote()}`;
     el('modeNote').innerHTML = S.mode === 'keep'
       ? '배경만 AI로 만들고 <b>실제 누끼를 그대로 합성</b>해요. 로고·글자가 안 바뀌어요. 대신 제품 각도는 올린 사진 그대로예요. 손에 든 컷·클로즈업은 AI 연출로 만들어요.'
@@ -888,7 +908,7 @@
   }
   function connBanner() {
     const st = StudioAPI.status('image'), b = el('connBanner'); b.className = 'conn-banner guide';
-    b.innerHTML = HandMade.guide('연출컷', '전달 양식 저장').replace('</div>', st.ok ? '<br>준비된 배경에 제품 사진을 얹어 보는 합성은 이 화면에서 비용 없이 바로 돼요.</div>' : '</div>');
+    b.innerHTML = HandMade.guide('이미지', '제품 사진과 촬영기획서를 넣고 컷을 정해 주세요', st.ok ? '준비된 배경에 제품 사진을 얹어 보는 합성은 이 화면에서 비용 없이 바로 돼요.' : '');
     el('btnAutoFill').hidden = !HandMade.canRead(); el('btnGen').hidden = !st.ok;
     if (st.via === 'higgs' && S.mode !== 'keep') { S.mode = 'keep'; el('modeSeg').querySelectorAll('.seg-btn').forEach(x => { x.classList.toggle('on', x.dataset.mode === 'keep'); x.disabled = x.dataset.mode !== 'keep'; }); ['modelSel', 'autoFix', 'sizeSeg'].forEach(id => { const f = el(id).closest('.nk-opt'); if (f) f.style.display = 'none'; }); render8(); }
     updateGenInfo();
@@ -908,8 +928,9 @@
     dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
     dz.ondragleave = () => dz.classList.remove('over');
     dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); addFiles(e.dataTransfer.files); };
-    document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
+    document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length && !document.querySelector('dialog[open]')) addFiles(f); });
 
+    order = Order.mount({ box: el('orderBox'), kind: 'image', build: buildOrder, inspect }); el('btnAsk').onclick = el('btnAskTop').onclick = () => order.start();
     comeBack(); bindBrief(); renderLog(); fetch('lessons.json').then(r => r.json()).then(d => { S.seedLog = Guard.merge(d.items || []); renderLog(); render8(); updateGenInfo(); }).catch(() => {});
     ['bBenefit', 'bFacts'].forEach(id => el(id).addEventListener('change', () => { render8(); updateGenInfo(); }));
     StudioAPI.onChange(connBanner);
@@ -951,7 +972,7 @@
     document.querySelectorAll('.modal-ov').forEach(m => m.onclick = e => { if (e.target === m) m.classList.remove('open'); });
 
     syncKind(); connBanner(); StudioAPI.init();
-    window.__nk = { render8,  S, rows8, cutList, gradeOf, handoffYaml, applyHandoff, aiPrompt, brief, ensurePlans, CONCEPTS, renderGallery };
+    window.__nk = { get order() { return order; }, buildOrder, render8,  S, rows8, cutList, gradeOf, handoffYaml, applyHandoff, aiPrompt, brief, ensurePlans, CONCEPTS, renderGallery };
   }
   document.addEventListener('DOMContentLoaded', init);
 })();

@@ -18,7 +18,7 @@ const HandMade = (() => {
     analyzeProduct: (...a) => canRead() ? analyze(...a) : stop(),
   });
   if (typeof Higgs !== 'undefined') { Higgs.image = stop; Higgs.init = async () => {}; }   // 새 배경(크레딧)은 만들지도, 연결하지도 않음
-  const guide = (what, save) => `<div><b>${what} 생성은 담당자가 제작해 드려요</b><br>촬영기획서와 사진을 넣고 컷을 정해 주세요. 다 정하면 맨 아래 '${save}'을 눌러 담당자에게 보내 주세요.</div>`;
+  const guide = (what, first, extra = '') => `<div><b>${what} 생성은 담당자가 제작해 드려요</b><ol><li>${first}</li><li>'${what} 생성'을 누르고 저장된 요청 파일을 담당자에게 보내 주세요</li><li>완성 ${what}을(를) '결과물 넣기'에 올려 원본과 비교하고 저장하세요</li></ol>${extra}</div>`.replace('이미지을(를)', '이미지를').replace('영상을(를)', '영상을');
   return { WHY, canRead, guide };
 })();
 if (typeof module !== 'undefined') module.exports = HandMade;

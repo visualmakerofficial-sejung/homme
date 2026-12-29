@@ -149,7 +149,7 @@
 
   /* ---------------- 연결 상태 ---------------- */
   function conn() {
-    const b = el('connBanner'); b.className = 'conn-banner guide'; b.innerHTML = HandMade.guide('영상', '영상 구성 저장').replace('촬영기획서와 사진을 넣고 컷을 정해 주세요', '제품 사진을 넣고 구성과 자막을 정해 주세요');
+    const b = el('connBanner'); b.className = 'conn-banner guide'; b.innerHTML = HandMade.guide('영상', '제품 사진을 넣고 구성과 자막을 정해 주세요');
     renderEngines();
     renderTotals(); renderCuts();
   }
@@ -252,7 +252,7 @@
     const kt = keyTodo(), vt = vidTodo(), bk = el('btnKey'), ba = el('btnAnimate');
     bk.disabled = lock || busy || !!err || !kt.length; bk.textContent = `① 첫 장면 ${kt.length}장 · 약 ${U(sum(kt.map(keyItem)))}`;
     ba.disabled = lock || busy || !!err || !vt.length || kt.length > 0; ba.textContent = `② 영상 ${vt.length || S.sb.length}컷 · 약 ${U(sum((vt.length ? vt : S.sb).map(vidItem)))}`;
-    el('genInfo').innerHTML = lock ? (err ? `<b>${err}</b>` : `<b>${S.sb.length}컷 · ${total()}초</b> 구성이에요. ${S.photos.length ? '' : '제품 사진도 넣어 주세요. '}저장한 파일을 제품 사진과 함께 담당자에게 보내 주세요`) : err ? `<b>${err}</b>` : !S.photos.length ? '제품 사진을 먼저 넣어 주세요' : kt.length ? '누르면 금액을 먼저 확인해요. 첫 장면을 보고 괜찮을 때만 영상으로 넘어가세요' : vt.length ? '첫 장면의 제품 모양·라벨을 먼저 확인하세요' : '컷마다 쓸 구간을 고르고 편집하세요';
+    el('genInfo').innerHTML = lock ? (err ? `<b>${err}</b>` : `<b>${S.sb.length}컷 · ${total()}초</b> 구성이에요. ${S.photos.length ? '' : '제품 사진도 넣어 주세요. '}누르면 담당자에게 보낼 제작 요청이 만들어져요. 비용은 없어요`) : err ? `<b>${err}</b>` : !S.photos.length ? '제품 사진을 먼저 넣어 주세요' : kt.length ? '누르면 금액을 먼저 확인해요. 첫 장면을 보고 괜찮을 때만 영상으로 넘어가세요' : vt.length ? '첫 장면의 제품 모양·라벨을 먼저 확인하세요' : '컷마다 쓸 구간을 고르고 편집하세요';
     const all = S.sb.length && S.sb.every(r => r.cut && r.cut.vStatus === 'done'), as = StudioAPI.status('assemble');
     el('btnAssemble').disabled = !all || !!err || !as.ok; el('btnAssemble').title = !as.ok ? as.reason : !all ? '모든 컷의 영상이 있어야 해요' : err;
   }
@@ -424,13 +424,23 @@
   }
 
   // 담당자에게 보낼 영상 구성: 컷 순서·길이·자막·프롬프트를 글 파일 하나로 (비용 없음)
-  function savePlan() {
-    if (lenErr()) return toast(lenErr());
-    const b = brief(), line = (k, t) => `- ${k}: ${t || '자료 필요'}`;
+  function planMd() {
+    const line = (k, t) => `- ${k}: ${t || '자료 필요'}`;
     const md = [`# 영상 구성 ${v('bName') || '제품명 미정'}`, line('만든날', today()), line('제품 종류', v('bType')), line('가장 큰 장점', v('bBenefit')), line('틀리면 안 되는 구조', v('bFacts').replace(/\n/g, ' / ')), line('함께 움직일 소재', v('bMaterial') || '스타일에 맞게'), line('무드', v('bMood')), line('브랜드 컬러', `${v('bColor1')}, ${v('bColor2')}`), line('엔딩 문구', v('bEndLine')), line('스타일', STYLES[S.style].name), line('비율', S.aspect), line('화질', S.res), line('쓰임', S.use === 'detail' ? '상세페이지' : '릴스'), line('전체 길이', total() + '초'), line('제품 사진', S.photos.length ? S.photos.length + '장 (따로 보내 주세요)' : ''), '',
       ...S.sb.flatMap((r, i) => [`## 컷 ${i + 1}. ${shot(r.id).name}`, line('길이', r.dur + '초'), line('속도', SPEEDS[r.speed][0]), line('자막', capOf(r) || '없음'), line('추가 연출', r.note || '없음'), i < S.sb.length - 1 ? line('다음 컷으로', JOINS[r.join][0]) : '', '', '첫 장면 프롬프트', '```', keyPrompt(r), '```', '움직임 프롬프트', '```', motionPrompt(r), '```', ''])].join('\n');
-    VM.downloadBlob(new Blob([md], { type: 'text/markdown' }), `${today()}_${safeName(b.name || '제품')}_영상구성.md`); toast('저장했어요. 제품 사진과 함께 담당자에게 보내 주세요');
+    return md;
   }
+  function savePlan() { if (lenErr()) return toast(lenErr()); VM.downloadBlob(new Blob([planMd()], { type: 'text/markdown' }), `${today()}_${safeName(brief().name)}_영상구성.md`); toast('저장했어요. 제품 사진과 함께 담당자에게 보내 주세요'); }
+  // 영상 생성 = 제작 요청 묶음 (order.js): 사진 + 구성 + 컷별 지시문 + 자막 그림·로고·음원
+  async function buildOrder() {
+    if (!S.photos.length) { el('dropZone').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('제품 사진을 먼저 넣어 주세요'); } if (lenErr()) { el('storyboard').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast(lenErr()); }
+    const pic = S.photos.map((p, i) => ({ p, name: `${String(i + 1).padStart(2, '0')}_${safeName(Product.ROLES[p.role].ko)}.${/^data:image\/(\w+)/.exec(p.src)[1].replace('jpeg', 'jpg')}` })), info = [['제품명', v('bName')], ['제품 종류', v('bType')], ['가장 큰 장점', v('bBenefit')], ['틀리면 안 되는 구조', v('bFacts').replace(/\n/g, ' / ')], ['함께 움직일 소재', v('bMaterial') || '스타일에 맞게'], ['무드', v('bMood')], ['브랜드 컬러', `${v('bColor1')}, ${v('bColor2')}`], ['엔딩 문구', v('bEndLine')], ['스타일', STYLES[S.style].name], ['비율', S.aspect], ['화질', S.res], ['쓰임', S.use === 'detail' ? '상세페이지' : '릴스'], ['전체 길이', total() + '초']];
+    const cuts = S.sb.map((r, i) => ({ id: `cut${r.uid}`, n: i + 1, t: shot(r.id).name, how: 'video', ratio: S.aspect, refs: refsFor(r).map(p => (pic.find(z => z.p === p) || {}).name).filter(Boolean), rows: [['쓰는 길이', r.dur + '초'], ['만들 길이', genSec(r) + '초 (좋은 구간만 골라 써요)'], ['속도', SPEEDS[r.speed][0]], ['자막', capOf(r) || '없음'], ['추가 연출', r.note], ['다음 컷으로', i < S.sb.length - 1 ? JOINS[r.join][0] : '']], prompts: [['1. 첫 장면 이미지 지시문', keyPrompt(r)], ['2. 움직임 지시문 (첫 장면 이미지를 넣고)', motionPrompt(r)]] }));
+    const files = [{ name: '영상구성.md', text: planMd() }], data = (n, u) => files.push({ name: `${n}.${(/^data:\w+\/(\w+)/.exec(u) || [])[1].replace('jpeg', 'jpg').replace('mpeg', 'mp3')}`, blob: new Blob([dataURLBytes(u)]) }); (await captions()).forEach((c, i) => data(`자막_${i + 1}_투명`, c.png)); if (S.logo) data('엔딩로고', S.logo); if (S.music && el('soundSel').value === 'file') data('음원', S.music);
+    return { product: v('bName'), info, notes: info.slice(0, 4).filter(([, t]) => !t).map(([k]) => `${k} 비어 있음`), photos: pic.map((z, i) => ({ name: z.name, url: z.p.src, main: !i })), cuts: [...cuts, { id: 'final', n: 0, t: '편집 완성본', how: 'final', ratio: S.aspect, refs: [], rows: [], prompts: [] }], files };
+  }
+  // 넣은 영상 무료 검사: 실제로 움직이는지, 쓰기로 한 길이보다 짧지 않은지
+  async function inspect(url, c, it) { if (!it.sec) return []; const r = S.sb.find(x => `cut${x.uid}` === c.id), t = r && it.sec < r.dur ? [`${r.dur}초를 쓰기로 했는데 영상이 ${it.sec}초예요`] : [], m = c.n ? await CutCheck.motion(url, 0, Math.min(it.sec, 5)) : null; if (m && MOTION[m.kind][0] === 'bad') t.push(MOTION[m.kind][1]); return t; }
 
   /* ---------------- 화면 연결 ---------------- */
   function seg(id, attr, fn) { el(id).querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { if (fn(b.dataset[attr]) === false) return; el(id).querySelectorAll('.seg-btn').forEach(x => x.classList.toggle('on', x === b)); }); }
@@ -444,7 +454,7 @@
     el('logoInput').onchange = async e => { const f = e.target.files[0]; S.logo = f ? await fileToDataURL(f) : null; };
     el('musicInput').onchange = async e => { const f = e.target.files[0]; S.music = f ? await fileToDataURL(f) : null; if (f) el('soundSel').value = 'file'; };
     el('bKind').innerHTML = Product.kindOptions(''); el('bKind').onchange = () => { el('bKind').dataset.touched = '1'; syncKind(); }; ['bType', 'bName'].forEach(id => el(id).addEventListener('change', syncKind));
-    el('btnAutoFill').onclick = autoFill; el('btnAutoFill').hidden = !HandMade.canRead(); el('btnPlan').onclick = savePlan; el('btnAutoFill').textContent = '사진 보고 자동 채우기';
+    el('btnAutoFill').onclick = autoFill; el('btnAutoFill').hidden = !HandMade.canRead(); el('btnPlan').onclick = savePlan; const order = Order.mount({ box: el('orderBox'), kind: 'video', build: buildOrder, inspect }); el('btnAsk').onclick = el('btnAskTop').onclick = () => order.start(); el('btnAutoFill').textContent = '사진 보고 자동 채우기';
     ['bName', 'bBenefit', 'bEndLine'].forEach(id => el(id).addEventListener('change', renderSB));
     el('styleSeg').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" class="vd-style ${k === S.style ? 'on' : ''}" data-s="${k}"><b>${s.name}</b><span>${s.d}</span></button>`).join('');
     el('styleSeg').querySelectorAll('button').forEach(b => b.onclick = () => { const old = S.style; S.styleTouched = true; S.style = b.dataset.s; if (!applyPreset()) { S.style = old; return; } el('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
