@@ -205,5 +205,13 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     const g = { visual: { kind: 'gif', desc: '' }, type: 'usecase' }; ok('예상 크레딧: 이미지 0.75, GIF 8.25, 고화질 13.25', Cu.cost(p.sections[0]) === .75 && Cu.cost(g) === 8.25 && Cu.cost(g, 'high') === 13.25); ok('이미지 분류: 직접 고른 종류가 먼저', Cu.cls({ ...p.sections[0], cl: 'shoot' }).k === 'shoot' && Cu.cls({ ...p.sections[0], cl: 'constructor' }).k === 'ai');
     const m = Cu.md(L, b, { today: '2026-12-27', cat: 'home', item: '텀블러' }), R = require('../brief.js').parse(m).cuts; ok('촬영기획서: 연출 스튜디오가 그대로 읽음', R.length === Z.shoot && R.every(c => c.comp && c.bg && c.props && c.ratio && c.ban && c.mark === '실제 촬영'));
   }
+  { // 연출 스튜디오 화면: 유료 생성을 부르는 길이 없음
+    const fs = require('fs'), path = require('path'), rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); let hit = 0; const f = async () => { hit++; return true; };
+    const api = { status: () => ({ ok: true, via: 'server' }), sandboxed: () => false, getServer: () => ({ available: true }) }; ['login', 'confirmCost', 'confirmCredits', 'geminiImage', 'geminiPhoto', 'reviewImage', 'askJson', 'videoStart', 'clipUpload', 'assemble', 'analyzeProduct'].forEach(k => { api[k] = f; });
+    const hg = { image: f, init: f }; new Function('StudioAPI', 'Higgs', 'module', rd('handmade.js'))(api, hg, undefined); let no = 0; for (const k of ['confirmCost', 'confirmCredits', 'geminiImage', 'geminiPhoto', 'reviewImage', 'askJson', 'videoStart', 'clipUpload', 'assemble', 'analyzeProduct']) await api[k]({}).catch(() => { no++; }); await hg.image().catch(() => { no++; });
+    ok('연출 스튜디오: 유료 함수 11개 모두 거절, 실제 호출 0', no === 11 && !hit && !await api.login() && !hit && !api.status('image').ok && !api.status('video').ok);
+    ok('연출 스튜디오: 키·비밀번호 입력칸과 잠금 문구 없음', ['nukki.html', 'video.html'].every(p => { const h = rd(p); return !/type="password"|API 연결|생성 잠김/.test(h) && h.indexOf('studio-api.js') < h.indexOf('handmade.js') && h.indexOf('handmade.js') < h.indexOf('vm-shared.js'); }) && ['nukki.js', 'video.js'].every(p => !/생성 잠김|비밀번호 입력/.test(rd(p))));
+    ok('상세페이지 메이커에는 적용 안 됨', !/handmade/.test(rd('page.html')));
+  }
   console.log(bad ? `\n${bad}개 실패` : '\n전부 통과'); process.exit(bad ? 1 : 0);
 })();

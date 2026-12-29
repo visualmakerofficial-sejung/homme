@@ -149,10 +149,7 @@
 
   /* ---------------- 연결 상태 ---------------- */
   function conn() {
-    const st = StudioAPI.status('video'), sv = StudioAPI.getServer(), b = el('connBanner'); b.style.display = 'block'; b.className = 'conn-banner ' + (st.ok ? 'live' : 'lock');
-    b.innerHTML = st.ok ? `<b>실제 생성 가능</b> · 편집(자막·전환·소리): ${sv.video2.ffmpeg ? '가능' : '<b>불가</b> (서버에 ffmpeg 없음)'}${sv.usage ? ` · 오늘 ${U(sv.usage.spent)} / 한도 ${U(sv.usage.limit)}` : ''}`
-      : `<b>생성 잠김</b> · ${escapeHtml(st.reason)}${st.code === 'LOGIN' ? ' <button type="button" class="mini-link" id="btnLogin">비밀번호 입력</button>' : ''}<br>구성과 자막은 여기서 비용 없이 짜 볼 수 있어요.`;
-    const l = el('btnLogin'); if (l) l.onclick = () => StudioAPI.login();
+    const b = el('connBanner'); b.className = 'conn-banner guide'; b.innerHTML = HandMade.guide('영상', '영상 구성 저장').replace('촬영기획서와 사진을 넣고 컷을 정해 주세요', '제품 사진을 넣고 구성과 자막을 정해 주세요');
     renderEngines();
     renderTotals(); renderCuts();
   }
@@ -194,7 +191,7 @@
       set('bName', an.productName); set('bType', an.category); set('bBenefit', an.features); set('bFacts', an.facts); set('bMaterial', an.matter);
       if (!el('bKind').dataset.touched) el('bKind').value = an.kind; S.unseen = an.unseen; Product.applyRoles(S.photos, an); renderPhotos(); syncKind(); renderSB(); toast('채웠어요. 사진만 보고 쓴 내용이라 확인하고 고쳐주세요');
     } catch (e) { toast(e.code === 'CANCELLED' ? '분석하지 않았어요' : '분석 실패: ' + (e.message || e)); }
-    btn.disabled = false; btn.textContent = `사진 보고 자동 채우기 ${U(Pricing.TEXT.analyze)}`;
+    btn.disabled = false; btn.textContent = '사진 보고 자동 채우기';
   }
   function renderEngines() {
     const sv = StudioAPI.getServer(), av = sv.video2.engines || {}, know = sv.available;
@@ -253,9 +250,9 @@
     el('qNote').textContent = S.res === '720p' ? '움직임 확인용이에요. 여기서 통과한 컷만 1080p로 다시 만드세요.' : S.engine === 'omni' ? '구글 쪽에서 키운 1080p예요.' : '납품용 1080p예요.';
     el('costBox').innerHTML = `이 구성 전체 예상 <b>약 ${U(K + V)}</b> · 첫 장면 ${S.sb.length}장 ${U(K)} + 영상 ${S.sb.length}컷 ${U(V)} <span>(${S.sb.map(r => genSec(r) + '초').join('+')} 생성 → ${total()}초만 골라 씀 · 재시도 제외)</span>`;
     const kt = keyTodo(), vt = vidTodo(), bk = el('btnKey'), ba = el('btnAnimate');
-    bk.disabled = lock || busy || !!err || !kt.length; bk.textContent = lock ? '생성 잠김' : `① 첫 장면 ${kt.length}장 · 약 ${U(sum(kt.map(keyItem)))}`;
+    bk.disabled = lock || busy || !!err || !kt.length; bk.textContent = `① 첫 장면 ${kt.length}장 · 약 ${U(sum(kt.map(keyItem)))}`;
     ba.disabled = lock || busy || !!err || !vt.length || kt.length > 0; ba.textContent = `② 영상 ${vt.length || S.sb.length}컷 · 약 ${U(sum((vt.length ? vt : S.sb).map(vidItem)))}`;
-    el('genInfo').innerHTML = lock ? `<b>${escapeHtml(st.reason)}</b>` : err ? `<b>${err}</b>` : !S.photos.length ? '제품 사진을 먼저 넣어 주세요' : kt.length ? '누르면 금액을 먼저 확인해요. 첫 장면을 보고 괜찮을 때만 영상으로 넘어가세요' : vt.length ? '첫 장면의 제품 모양·라벨을 먼저 확인하세요' : '컷마다 쓸 구간을 고르고 편집하세요';
+    el('genInfo').innerHTML = lock ? (err ? `<b>${err}</b>` : `<b>${S.sb.length}컷 · ${total()}초</b> 구성이에요. ${S.photos.length ? '' : '제품 사진도 넣어 주세요. '}저장한 파일을 제품 사진과 함께 담당자에게 보내 주세요`) : err ? `<b>${err}</b>` : !S.photos.length ? '제품 사진을 먼저 넣어 주세요' : kt.length ? '누르면 금액을 먼저 확인해요. 첫 장면을 보고 괜찮을 때만 영상으로 넘어가세요' : vt.length ? '첫 장면의 제품 모양·라벨을 먼저 확인하세요' : '컷마다 쓸 구간을 고르고 편집하세요';
     const all = S.sb.length && S.sb.every(r => r.cut && r.cut.vStatus === 'done'), as = StudioAPI.status('assemble');
     el('btnAssemble').disabled = !all || !!err || !as.ok; el('btnAssemble').title = !as.ok ? as.reason : !all ? '모든 컷의 영상이 있어야 해요' : err;
   }
@@ -426,6 +423,15 @@
     VM.downloadBlob(makeZip(files), `${base()}_편집소스.zip`);
   }
 
+  // 담당자에게 보낼 영상 구성: 컷 순서·길이·자막·프롬프트를 글 파일 하나로 (비용 없음)
+  function savePlan() {
+    if (lenErr()) return toast(lenErr());
+    const b = brief(), line = (k, t) => `- ${k}: ${t || '자료 필요'}`;
+    const md = [`# 영상 구성 ${v('bName') || '제품명 미정'}`, line('만든날', today()), line('제품 종류', v('bType')), line('가장 큰 장점', v('bBenefit')), line('틀리면 안 되는 구조', v('bFacts').replace(/\n/g, ' / ')), line('함께 움직일 소재', v('bMaterial') || '스타일에 맞게'), line('무드', v('bMood')), line('브랜드 컬러', `${v('bColor1')}, ${v('bColor2')}`), line('엔딩 문구', v('bEndLine')), line('스타일', STYLES[S.style].name), line('비율', S.aspect), line('화질', S.res), line('쓰임', S.use === 'detail' ? '상세페이지' : '릴스'), line('전체 길이', total() + '초'), line('제품 사진', S.photos.length ? S.photos.length + '장 (따로 보내 주세요)' : ''), '',
+      ...S.sb.flatMap((r, i) => [`## 컷 ${i + 1}. ${shot(r.id).name}`, line('길이', r.dur + '초'), line('속도', SPEEDS[r.speed][0]), line('자막', capOf(r) || '없음'), line('추가 연출', r.note || '없음'), i < S.sb.length - 1 ? line('다음 컷으로', JOINS[r.join][0]) : '', '', '첫 장면 프롬프트', '```', keyPrompt(r), '```', '움직임 프롬프트', '```', motionPrompt(r), '```', ''])].join('\n');
+    VM.downloadBlob(new Blob([md], { type: 'text/markdown' }), `${today()}_${safeName(b.name || '제품')}_영상구성.md`); toast('저장했어요. 제품 사진과 함께 담당자에게 보내 주세요');
+  }
+
   /* ---------------- 화면 연결 ---------------- */
   function seg(id, attr, fn) { el(id).querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { if (fn(b.dataset[attr]) === false) return; el(id).querySelectorAll('.seg-btn').forEach(x => x.classList.toggle('on', x === b)); }); }
   const hasKeys = () => S.sb.some(r => r.cut && r.cut.key);
@@ -438,7 +444,7 @@
     el('logoInput').onchange = async e => { const f = e.target.files[0]; S.logo = f ? await fileToDataURL(f) : null; };
     el('musicInput').onchange = async e => { const f = e.target.files[0]; S.music = f ? await fileToDataURL(f) : null; if (f) el('soundSel').value = 'file'; };
     el('bKind').innerHTML = Product.kindOptions(''); el('bKind').onchange = () => { el('bKind').dataset.touched = '1'; syncKind(); }; ['bType', 'bName'].forEach(id => el(id).addEventListener('change', syncKind));
-    el('btnAutoFill').onclick = autoFill; el('btnAutoFill').textContent = `사진 보고 자동 채우기 ${U(Pricing.TEXT.analyze)}`;
+    el('btnAutoFill').onclick = autoFill; el('btnAutoFill').hidden = !HandMade.canRead(); el('btnPlan').onclick = savePlan; el('btnAutoFill').textContent = '사진 보고 자동 채우기';
     ['bName', 'bBenefit', 'bEndLine'].forEach(id => el(id).addEventListener('change', renderSB));
     el('styleSeg').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" class="vd-style ${k === S.style ? 'on' : ''}" data-s="${k}"><b>${s.name}</b><span>${s.d}</span></button>`).join('');
     el('styleSeg').querySelectorAll('button').forEach(b => b.onclick = () => { const old = S.style; S.styleTouched = true; S.style = b.dataset.s; if (!applyPreset()) { S.style = old; return; } el('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
