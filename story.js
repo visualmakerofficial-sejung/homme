@@ -311,7 +311,7 @@ ${data(b)}
       TH.forEach((t, i) => { scan(0, `${t.small}\n${t.big}`, `썸네일 문장 ${i + 1}:`); if (t.big.replace(/\s/g, '').length > 14) add(0, 'low', `썸네일 문장 ${i + 1}의 큰 글자가 길어요`, '휴대폰 목록에서는 손톱만 하게 보여요. 12자 안으로 줄이세요'); }); L.forEach(t => scan(0, t.text, `${t.when || '초반'} 문장:`));
       // 이야기가 이어지는지: 근거를 다 보여주는 자리까지만 봄
       const end = T.findIndex(s => ['reward', 'rwset', 'choose', 'spec', 'faq', 'why', 'ship', 'maker'].includes(s.type)), F = T.slice(0, Math.min(end < 0 ? T.length : end, 9)), cut = F.map((s, i) => s.link || W.TEXT.includes(s.type) || i === T.length - 1 ? 0 : i + 1).filter(Boolean);
-      if (F.length > 3 && F.some(s => s.headline) && cut.length > F.length / 3) add(cut[0], 'mid', `이야기가 끊기는 자리가 ${cut.length}곳이에요 (${cut.join(', ')}번)`, '섹션 끝에 다음이 궁금해지는 말을 한마디 넣으세요');
+      if (!MK.is2(plan) && F.length > 3 && F.some(s => s.headline) && cut.length > F.length / 3) add(cut[0], 'mid', `이야기가 끊기는 자리가 ${cut.length}곳이에요 (${cut.join(', ')}번)`, '섹션 끝에 다음이 궁금해지는 말을 한마디 넣으세요');
       F.forEach((s, i) => { const nx = T[i + 1], k = x => plain(x).replace(/[\s.,?!…]/g, ''); if (s.link && nx && nx.headline && k(s.link) === k(nx.headline)) add(i + 1, 'low', '넘기는 말과 다음 제목이 같은 말이에요', '하나는 질문으로, 하나는 대답으로 바꾸세요'); if (s.link && s.link.length > 28) add(i + 1, 'low', `넘기는 말이 길어요 (${s.link.length}자)`, '한 호흡에 읽히게 줄이세요'); if (/더 (알아|자세히)|지금부터 소개|아래에서 확인/.test(s.link || '')) add(i + 1, 'low', '넘기는 말이 어디에나 붙는 말이에요', '다음 섹션에서만 할 수 있는 말로 바꾸세요'); });
       if (F.length > 3 && F.some(s => s.headline) && !/하지만|그런데|그래서|이제|아니라|아닌|지금부터|사실|정말|틀렸|왜/.test(F.map(secText).join('\n'))) add(0, 'mid', '이야기에 꺾이는 자리가 없어요', '불편이나 의심에서 답으로 넘어가는 곳에 "그런데", "~가 아니라" 같은 짧은 전환을 넣으세요');
       const h0 = T[0] && plain(T[0].headline).replace(/\s/g, ''); if (h0 && b.name && h0 === String(b.name).replace(/\s/g, '')) add(1, 'mid', '첫 화면 제목이 제품 이름뿐이에요', '고객이 겪는 상황이나 결과로 바꾸세요');
@@ -328,7 +328,7 @@ ${data(b)}
     if (!wadiz) { if (!has('spec')) add(0, 'mid', '구매 결정에 필요한 제품 정보표가 없어요', '크기·소재·구성을 표로 넣으세요'); if (!has('compare') && !has('proof')) add(0, 'low', '고를 이유를 비교하는 단락이 없어요', '기존 방식과 비교하거나 근거를 넣으세요'); }
     else if (!T.some(s => ['empathy', 'making', 'moment', 'myth'].includes(s.type))) add(0, 'mid', '공감하는 단락이 없어요', '불편한 순간이나 만들게 된 계기를 앞쪽에 넣으세요');
     if (T[0] && T[0].type !== 'hero') add(1, 'mid', '첫 섹션이 첫 화면이 아니에요', '첫 화면을 맨 위로 올리세요');
-    if (T.filter(s => s.type === 'point').length > 3) add(0, 'low', '장점 상세가 4개를 넘어요', '가장 센 2~3개로 줄이세요');
+    if (!MK.is2(plan) && T.filter(s => s.type === 'point').length > 3) add(0, 'low', '장점 상세가 4개를 넘어요', '가장 센 2~3개로 줄이세요');
     if (plan.strategy.usps.some(u => !u.proof)) add(0, 'mid', `근거가 없는 소구점이 있어요: ${plan.strategy.usps.filter(u => !u.proof).map(u => u.t).join(', ')}`, '인증·시험·사용 장면 중 하나로 증명하세요');
     if (!has('faq')) add(0, 'low', '자주 묻는 질문이 없어요', '망설이는 이유에 답하는 섹션을 넣으세요');
     if (T.filter(s => { const im = imgOf(s); return im && im.src === 'gen'; }).length && !T.some(s => { const im = imgOf(s); return im && im.src === 'photo' && s.type !== 'maker'; })) add(0, wadiz ? 'high' : 'mid', '실제 제품 사진이 한 장도 없어요', wadiz ? '와디즈는 실물 사진이 필수예요. 촬영한 사진을 섞으세요' : 'AI 이미지만 있으면 실물과 다르다는 불만이 생겨요');
