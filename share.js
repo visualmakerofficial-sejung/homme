@@ -14,13 +14,13 @@
   const info = b => { const o = { ...(b || {}) }; delete o.memo; return o; };
   const KEEP = ['v', 'step', 'mode', 'len', 'kind', 'pool', 'theme', 'themeSet', 'moodWhy', 'accent', 'colorSet', 'tint', 'wview', 'round', 'arc', 'cat', 'hk', 'look', 'bf', 'picv', 'mkv'];
   function clean(S) {
-    const s = JSON.parse(JSON.stringify(S)), o = {}; KEEP.forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); o.b = info(s.b); o.rw = rw(s.rw); o.plans = s.plans || {};
+    const s = JSON.parse(JSON.stringify(S)), o = {}; KEEP.forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); o.b = info(s.b); o.rw = rw(s.rw); o.plans = s.plans || {}; const ids = new Set((Array.isArray(o.b.certs) ? o.b.certs : []).map(c => c && c.fid).filter(Boolean)), files = (Array.isArray(s.files) ? s.files : []).filter(f => f && ids.has(f.id)); if (files.length) o.files = files;   // 지금 카드에 붙어 있는 인증서만. 지운 파일은 안 나감
     Object.values(o.plans).forEach(p => { if (p && Array.isArray(p.vers)) p.vers = p.vers.map(v => ({ ...v, b: info(v.b), rw: rw(v.rw) })); }); o.iv = { from: (s.iv || {}).from || {} }; return o;
   }
   async function pack(obj) {
     let d = new TextEncoder().encode(JSON.stringify(obj)), z = 0; if (typeof CompressionStream !== 'undefined') { d = await pipe(d, new CompressionStream('gzip')); z = 1; }
     const raw = C().getRandomValues(new Uint8Array(16)), iv = C().getRandomValues(new Uint8Array(12)), k = await C().subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']), ct = new Uint8Array(await C().subtle.encrypt({ name: 'AES-GCM', iv }, k, d)), buf = new Uint8Array(17 + ct.length); buf.set([86, 77, 83, 49, z]); buf.set(iv, 5); buf.set(ct, 17);
-    if (buf.length > MAX) throw new Error('작업이 20MB를 넘어서 링크로 못 만들어요. 안 쓰는 사진을 빼거나 작업 파일로 보내 주세요'); return { buf, key: hex(raw), id: await idOf(buf) };
+    if (buf.length > MAX) throw new Error('작업이 20MB를 넘어서 링크로 못 만들어요. 안 쓰는 사진이나 인증서 첨부를 빼거나 작업 파일로 보내 주세요'); return { buf, key: hex(raw), id: await idOf(buf) };
   }
   async function open(buf, key, id) {
     buf = new Uint8Array(buf); if (String.fromCharCode(...buf.subarray(0, 4)) !== 'VMS1' || id && await idOf(buf) !== id) throw new Error('공유본이 깨졌어요'); let d;

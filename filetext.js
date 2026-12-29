@@ -21,6 +21,13 @@
     const out = [], n = Math.min(d.numPages, 60); let hasPic = 0; for (let i = 1; i <= n; i++) { if (say) say(`PDF 읽는 중 ${i}/${n}`); const pg = await d.getPage(i), L = lines((await pg.getTextContent()).items), R = Math.max(...L.map(l => l.e), 0); if (!L.length) hasPic++; let cur = null; L.forEach(l => { const q = cur, join = q && !q.t.includes('\t') && !l.t.includes('\t') && Math.abs(q.s - l.s) < .6 && q.e > R - q.s * 3.2 && Math.abs(q.x - l.x) < l.s * 2 && q.y - l.y < l.s * 2.1 && !/^\s*(?:\[질문|▶|예\)|[-•·]|\d+[.)])/.test(l.t); if (join) { q.t = q.t + l.t; q.e = l.e; q.y = l.y; } else { cur = { ...l }; out.push(cur); } }); out.push({ t: '' }); }
     const t = out.map(l => l.t.trimEnd()).join('\n'), k = t.replace(/\s/g, '').length; if (k < 20) throw new Error('이 PDF는 글자가 아니라 그림(스캔)이라 읽을 수 없어요. 워드 원본을 받거나 내용을 붙여넣어 주세요'); return { text: t, note: [d.numPages > n && `${d.numPages}쪽 중 앞 ${n}쪽만 읽었어요`, hasPic && `그림으로 된 ${hasPic}쪽은 못 읽었어요`].filter(Boolean).join('. ') };
   }
+  // 첨부한 PDF 의 첫 쪽만 작은 그림으로. { url, pages }
+  async function pdfThumb(buf, w = 480) {
+    const P = await pdfLib(), d = await P.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, disableFontFace: false, useSystemFonts: true, CMapReaderFactory: Maps, cMapUrl: 'x', cMapPacked: true }).promise;
+    try { const pg = await d.getPage(1), b = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: Math.min(w / b.width, w * 1.5 / b.height) }), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(v.width)); c.height = Math.max(1, Math.round(v.height)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      const task = pg.render({ canvasContext: x, viewport: v }); let t = 0; try { await Promise.race([task.promise, new Promise((ok, no) => { t = setTimeout(() => { task.cancel(); no(new Error('오래 걸려요')); }, 15000); })]); } finally { clearTimeout(t); } return { url: c.toDataURL('image/jpeg', .85), pages: d.numPages };
+    } finally { d.destroy(); }
+  }
   const HOW = { hwp: '한글 파일은 한글에서 "PDF로 저장"하거나 워드(.docx)로 저장해서 넣어 주세요', hwpx: '한글 파일은 한글에서 "PDF로 저장"하거나 워드(.docx)로 저장해서 넣어 주세요', doc: '예전 워드 파일이에요. 워드에서 .docx로 다시 저장해서 넣어 주세요', xlsx: '엑셀은 "다른 이름으로 저장"에서 CSV로 저장하거나, 칸을 복사해서 아래에 붙여넣어 주세요', xls: '엑셀은 CSV로 저장하거나, 칸을 복사해서 아래에 붙여넣어 주세요', pptx: '파워포인트는 PDF로 저장해서 넣어 주세요', ppt: '파워포인트는 PDF로 저장해서 넣어 주세요', png: '사진 속 글자는 읽지 못해요. 글자를 붙여넣어 주세요', jpg: '사진 속 글자는 읽지 못해요. 글자를 붙여넣어 주세요', jpeg: '사진 속 글자는 읽지 못해요. 글자를 붙여넣어 주세요', heic: '사진 속 글자는 읽지 못해요. 글자를 붙여넣어 주세요' };
   // 돌려주는 값: { text, note }
   async function read(f, say) {
@@ -28,5 +35,5 @@
     const buf = await f.arrayBuffer(); if (k === 'docx') { const u = new Uint8Array(buf); if (u[0] === 0xd0) throw new Error('비밀번호가 걸렸거나 예전 형식인 워드 파일이에요. 새로 저장해서 넣어 주세요'); const d = await unzip(buf, 'word/document.xml'); if (!d) throw new Error('워드 파일에서 글을 찾지 못했어요'); const t = Interview.docxText(d); if (!t.trim()) throw new Error('워드 파일에 글자가 없어요. 사진만 들어 있다면 내용을 붙여넣어 주세요'); return { text: t, note: '' }; }
     if (k === 'pdf') return pdf(buf, say); const t = text(buf); if (!t.trim()) throw new Error('빈 파일이에요'); return { text: ['csv', 'tsv'].includes(k) ? Interview.csv(t) : t, note: '' };
   }
-  window.FileText = { read, OK: '.txt,.md,.csv,.tsv,.docx,.pdf' };
+  window.FileText = { read, pdfThumb, OK: '.txt,.md,.csv,.tsv,.docx,.pdf' };
 })();
