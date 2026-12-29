@@ -619,14 +619,25 @@
     const pic = S.cutouts.map((c, i) => { const n = `${String(i + 1).padStart(2, '0')}_${safeName(Product.ROLES[c.role].ko)}`; return { c, n, orig: `${n}.${/^data:image\/(\w+)/.exec(c.orig)[1].replace('jpeg', 'jpg')}` }; }), nm = c => (pic.find(p => p.c === c) || {}).orig;
     const photos = pic.flatMap((p, i) => [{ name: p.orig, url: p.c.orig, main: !i }, ...(p.c.transparent && p.c.src !== p.c.orig ? [{ name: `${p.n}_배경제거.png`, url: p.c.src }] : [])]), style = S.styleRefs.map((u, i) => ({ name: `스타일참고_${i + 1}.png`, url: u }));
     const plan = CutPlan.make(list.map(x => ({ id: x.c.id, keep: x.mode === 'keep', ...lim() })), b, S.seed, []), ai = list.map((x, i) => {
-      const p = S.plans.get(x.key) || plan[i], keep = !viaHiggs() && x.mode === 'keep' && x.c.keep, k = CutPlan.ko(p), P = x.purpose, src = S.br ? judged().find(z => 'brief_' + z.c.id === x.c.id) : null, f = src ? src.c : {};
-      return { id: x.key, t: (P ? P.ko : x.c.t) + (x.variant > 1 ? ` ${x.variant}안` : ''), how: 'ai', ratio: x.c.aspect || S.aspect, at: src ? src.n : 0, refs: keep ? style.map(z => z.name) : [...refsFor(x.c).map(nm), ...style.map(z => z.name)].filter(Boolean),
+      const p = S.plans.get(x.key) || plan[i], keep = !viaHiggs() && x.mode === 'keep' && x.c.keep && !!(cutFor(x.c) || S.cutouts[0]).transparent, k = CutPlan.ko(p), P = x.purpose, src = S.br ? judged().find(z => 'brief_' + z.c.id === x.c.id) : null, f = src ? src.c : {};
+      const send = c => { const z = pic.find(q => q.c === c); return !z ? '' : refOf(c) === c.ref && c.transparent && photos.some(q => q.name === `${z.n}_배경제거.png`) ? `${z.n}_배경제거.png` : z.orig; };
+      return { id: x.key, gen: { model: el('modelSel').value, size: S.size, refs: keep ? style.map(z => z.name) : [...refsFor(x.c).map(send), ...style.map(z => z.name)].filter(Boolean), keep: keep ? { src: send(cutFor(x.c) || S.cutouts[0]), anchor: planAnchor(x.c, p), top: !!x.c.top } : null }, t: (P ? P.ko : x.c.t) + (x.variant > 1 ? ` ${x.variant}안` : ''), how: 'ai', ratio: x.c.aspect || S.aspect, at: src ? src.n : 0, refs: keep ? style.map(z => z.name) : [...refsFor(x.c).map(nm), ...style.map(z => z.name)].filter(Boolean),
         rows: [['목적', P && P.message], ['컨셉', src ? '' : x.c.t], ['장면', f.scene], ['구도', f.comp], ['배경', f.bg], ['소품', f.props], ['금지', f.ban], ['비율', x.c.aspect || S.aspect], ['방식', keep ? '배경만 만들고 배경 제거한 제품 사진을 그대로 합성' : '제품 사진을 함께 올려 만들기'], ['설계', Object.values(k).join(' · ')]], prompts: [['지시문', keep ? platePrompt(x.c, b, p, P) : aiPrompt(x.c, b, '', p, P)]] }; });
     const rest = S.br ? judged().filter(z => z.j.k !== 'ai').map(({ c, n, j }) => ({ id: 'br:' + c.id, t: c.t || `컷 ${n}`, how: j.k, ratio: brAsp.includes(c.ratio) ? c.ratio : '', at: n, refs: [], prompts: [], rows: [['이유', [].concat(j.why || []).join(' / ')], ...Brief.FIELDS.filter(([k]) => !['t', 'n'].includes(k) && c[k]).map(([k, t]) => [t, c[k]])] })) : [];
     const cuts = [...ai, ...rest].sort((x, y) => x.at - y.at).map((c, i) => ({ ...c, n: i + 1 })), info = [['제품명', v('bName')], ['제품 종류', v('bType')], ['가장 큰 장점', v('bBenefit')], ['주 타깃', v('bTarget')], ['실제 크기', v('bSize')], ['무드', v('bMood')], ['브랜드 컬러', `${el('bColor1').value}, ${el('bColor2').value}`], ['틀리면 안 되는 구조', v('bFacts').replace(/\n/g, ' / ')], ['피할 것', v('bAvoid')], ['해상도', S.size]];
     const need = S.br || !S.set8 ? [] : rows8().filter(z => z.shoot && !on8(z)).map(z => `${z.ko} 컷은 실제 촬영: ${z.shoot}`);
     return { product: v('bName'), info, notes: [...info.slice(0, 5).filter(([, t]) => !t).map(([k]) => `${k} 비어 있음`), ...need], photos: [...photos, ...style], cuts, files: [{ name: '전달양식.yaml', text: handoffYaml() }] };
   }
+  // 컷 하나를 서버에서 실제로 생성. 요청에 담아 둔 사진과 지시문을 그대로 써서, 새로고침한 뒤에도 다시 만들 수 있음
+  const read = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('사진을 읽지 못했어요')); r.readAsDataURL(b); });
+  const GEN = {
+    status: () => HandMade.gen('image'), item: (c, R) => ({ t: 'image', model: c.gen.model, size: c.gen.size, refs: c.gen.refs.filter(n => R.photos.some(p => p.name === n)).length }),
+    async make(c, R, note) {
+      const g = c.gen, src = n => read(R.photos.find(p => p.name === n).blob), refs = []; for (const n of g.refs) if (R.photos.some(p => p.name === n)) refs.push(await VM.refJpeg(await src(n))); let m = {};
+      const text = c.prompts[0][1] + (note ? `\nCORRECTION: the client reviewed the previous version and asks for this change (Korean): ${note.slice(0, 500)}. Fix it without changing the product itself.` : '');
+      let img = await StudioAPI.geminiImage(text, refs, { aspect: c.ratio || S.aspect, size: g.size, model: g.model, title: `'${c.t}' 이미지를 만들까요?`, onMeta: x => { m = x; } }); if (g.keep) img = await VM.composite(img, await src(g.keep.src), g.keep.anchor, g.keep.top);
+      return { data: img, ext: (/^data:image\/(\w+)/.exec(img) || [, 'png'])[1].replace('jpeg', 'jpg'), made: { model: m.model, usd: m.usd, ms: m.ms } };
+    } };
   // 넣은 완성 이미지 무료 검사: 너무 밝거나 밋밋한지, 꺼져 있어야 할 화면이 켜졌는지
   async function inspect(url) { const t = Criteria.readMeasure(await CutCheck.measure(url)); if (G().screen && Guard.litScreen((await pixels(url, 900)).px)) t.push('화면에 켜진 숫자나 글자가 보여요. 원본과 비교해 주세요'); return t; }
   function applyHandoff(h) {
@@ -854,9 +865,9 @@
     const list = ensurePlans(), st = StudioAPI.status('image'), busy = S.jobs.some(j => j.status === 'run' || j.status === 'wait'), btn = el('btnGen');
     renderPlan(list);
     const n = list.length;
-    btn.disabled = busy || !st.ok;
-    btn.textContent = `배경 합성해 보기 · ${list.length}장 무료`;
-    el('genInfo').innerHTML = !st.ok ? `${n ? `<b>${n}컷</b>을 정했어요. ` : '컷을 하나 이상 골라 주세요. '}${S.cutouts.length ? '' : '제품 사진도 넣어 주세요. '}누르면 담당자에게 보낼 제작 요청이 만들어져요. 비용은 없어요` : !S.cutouts.length ? '제품 사진을 올리면 시작할 수 있어요'
+    const hg = viaHiggs(); btn.hidden = !hg; btn.disabled = busy || !hg; btn.textContent = `배경 합성해 보기 · ${list.length}장 무료`;
+    const live = HandMade.gen('image'), est = live.ok && n ? Pricing.quote(list.map(x => costItem({ ...x, size: S.size }))) : null; el('btnAsk').textContent = est ? `이미지 생성 · ${n}장 약 ${Pricing.usd(est.total)}` : '이미지 생성';
+    el('genInfo').innerHTML = !hg ? `${n ? `<b>${n}컷</b> · ${S.size} · ${S.aspect}. ` : '컷을 하나 이상 골라 주세요. '}${S.cutouts.length ? '' : '제품 사진도 넣어 주세요. '}${est ? `장당 약 ${Pricing.usd(est.total / n)}. 누르면 금액을 먼저 확인하고 만들어요` : live.ok ? '' : escapeHtml(live.reason)}` : !S.cutouts.length ? '제품 사진을 올리면 시작할 수 있어요'
       : `<b>${list.length}장</b> ${viaHiggs() ? '' : '· ' + S.size} · ${S.aspect} · ${S.mode === 'keep' ? '라벨 보존' : 'AI 연출'} · 비용 없음, 몇 초면 끝나요${skipNote()}`;
     el('modeNote').innerHTML = S.mode === 'keep'
       ? '배경만 AI로 만들고 <b>실제 누끼를 그대로 합성</b>해요. 로고·글자가 안 바뀌어요. 대신 제품 각도는 올린 사진 그대로예요. 손에 든 컷·클로즈업은 AI 연출로 만들어요.'
@@ -907,9 +918,9 @@
     finally { if (my === fillSeq) { btn.disabled = false; btn.textContent = '🧠 이미지로 자동 채우기'; } }
   }
   function connBanner() {
-    const st = StudioAPI.status('image'), b = el('connBanner'); b.className = 'conn-banner guide';
-    b.innerHTML = HandMade.guide('이미지', '제품 사진과 촬영기획서를 넣고 컷을 정해 주세요', st.ok ? '준비된 배경에 제품 사진을 얹어 보는 합성은 이 화면에서 비용 없이 바로 돼요.' : '');
-    el('btnAutoFill').hidden = !HandMade.canRead(); el('btnGen').hidden = !st.ok;
+    const st = StudioAPI.status('image'), live = HandMade.gen('image'), b = el('connBanner'); b.className = 'conn-banner guide'; el('modelSel').closest('.nk-opt').hidden = !live.ok;
+    b.innerHTML = HandMade.guide('이미지', '제품 사진과 촬영기획서를 넣고 컷을 정해 주세요', live, `${S.size} 1장에 약 ${Pricing.usd(Pricing.price({ t: 'image', model: el('modelSel').value, size: S.size, refs: 1 }).usd)}예요`, st.via === 'higgs' ? '준비된 배경에 제품 사진을 얹어 보는 합성은 여기서도 비용 없이 돼요.' : '');
+    el('btnAutoFill').hidden = !HandMade.canRead();
     if (st.via === 'higgs' && S.mode !== 'keep') { S.mode = 'keep'; el('modeSeg').querySelectorAll('.seg-btn').forEach(x => { x.classList.toggle('on', x.dataset.mode === 'keep'); x.disabled = x.dataset.mode !== 'keep'; }); ['modelSel', 'autoFix', 'sizeSeg'].forEach(id => { const f = el(id).closest('.nk-opt'); if (f) f.style.display = 'none'; }); render8(); }
     updateGenInfo();
   }
@@ -930,7 +941,7 @@
     dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); addFiles(e.dataTransfer.files); };
     document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length && !document.querySelector('dialog[open]')) addFiles(f); });
 
-    order = Order.mount({ box: el('orderBox'), kind: 'image', build: buildOrder, inspect }); el('btnAsk').onclick = el('btnAskTop').onclick = () => order.start();
+    order = Order.mount({ box: el('orderBox'), kind: 'image', build: buildOrder, inspect, gen: GEN }); el('btnAsk').onclick = el('btnAskTop').onclick = () => order.generate(); el('btnReq').onclick = () => order.start();
     comeBack(); bindBrief(); renderLog(); fetch('lessons.json').then(r => r.json()).then(d => { S.seedLog = Guard.merge(d.items || []); renderLog(); render8(); updateGenInfo(); }).catch(() => {});
     ['bBenefit', 'bFacts'].forEach(id => el(id).addEventListener('change', () => { render8(); updateGenInfo(); }));
     StudioAPI.onChange(connBanner);

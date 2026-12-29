@@ -149,7 +149,7 @@
 
   /* ---------------- 연결 상태 ---------------- */
   function conn() {
-    const b = el('connBanner'); b.className = 'conn-banner guide'; b.innerHTML = HandMade.guide('영상', '제품 사진을 넣고 구성과 자막을 정해 주세요');
+    const b = el('connBanner'); b.className = 'conn-banner guide'; b.innerHTML = HandMade.guide('영상', '제품 사진을 넣고 구성과 자막을 정해 주세요', HandMade.gen('video'), '첫 장면을 먼저 만들고, 확인한 컷만 영상으로 만들어요');
     renderEngines();
     renderTotals(); renderCuts();
   }
@@ -195,8 +195,8 @@
   }
   function renderEngines() {
     const sv = StudioAPI.getServer(), av = sv.video2.engines || {}, know = sv.available;
-    if (know && !av[S.engine]) S.engine = 'omni';
-    el('engSeg').innerHTML = Object.entries(ENGINE).map(([k, e]) => { const m = Pricing.VIDEO[k], off = know ? !av[k] : k !== 'omni', p = m[S.res]; return `<button type="button" data-e="${k}" class="${k === S.engine ? 'on' : ''}" ${off ? 'disabled' : ''}><b>${e.name}</b><span>${e.d}<br>1초 약 $${p.toFixed(p < .1 ? 3 : 2)}${m.min > 3 ? ` · 최소 ${m.min}초` : ''}${off && k !== 'omni' ? `<br>서버에 ${Pricing.KEYS[m.key]} 필요` : ''}</span></button>`; }).join('');
+    if (know && !av[S.engine]) S.engine = Object.keys(ENGINE).find(k => av[k]) || 'omni';
+    el('engSeg').innerHTML = Object.entries(ENGINE).map(([k, e]) => { const m = Pricing.VIDEO[k], off = !av[k], p = m[S.res]; return `<button type="button" data-e="${k}" class="${k === S.engine && !off ? 'on' : ''}" ${off ? `disabled title="${know ? `서버에 ${Pricing.KEYS[m.key]}가 없어요` : '생성 서버에 연결되지 않았어요'}"` : ''}><b>${e.name}</b><span>${e.d}<br>1초 약 $${p.toFixed(p < .1 ? 3 : 2)}${m.min > 3 ? ` · 최소 ${m.min}초` : ''}${off ? `<br><b class="vd-off">${know ? '키가 없어 쓸 수 없어요' : '서버 연결 안 됨'}</b>` : ''}</span></button>`; }).join('');
     el('engSeg').querySelectorAll('button').forEach(b => b.onclick = () => { S.engine = b.dataset.e; renderEngines(); renderTotals(); renderCuts(); });
   }
 
@@ -244,15 +244,14 @@
   const idle = c => !c || (c.keyStatus !== 'run' && c.vStatus !== 'run');
   const keyTodo = () => S.sb.filter(r => !(r.cut && r.cut.key)), vidTodo = () => S.sb.filter(r => r.cut && r.cut.key && r.cut.vStatus !== 'done');
   function renderTotals() {
-    const err = lenErr(), st = StudioAPI.status('video'), lock = !st.ok && st.code !== 'LOGIN', busy = !S.sb.every(r => idle(r.cut)), q = Q();
+    const err = lenErr(), st = HandMade.gen('video'), lock = !st.ok, busy = !S.sb.every(r => idle(r.cut)), q = Q();
     el('sbTotal').textContent = S.sb.length ? `${S.sb.length}컷 · ${total()}초` : ''; el('sbTotal').classList.toggle('bad', !!err);
     const K = sum(S.sb.map(keyItem)), V = sum(S.sb.map(vidItem));
     el('qNote').textContent = S.res === '720p' ? '움직임 확인용이에요. 여기서 통과한 컷만 1080p로 다시 만드세요.' : S.engine === 'omni' ? '구글 쪽에서 키운 1080p예요.' : '납품용 1080p예요.';
     el('costBox').innerHTML = `이 구성 전체 예상 <b>약 ${U(K + V)}</b> · 첫 장면 ${S.sb.length}장 ${U(K)} + 영상 ${S.sb.length}컷 ${U(V)} <span>(${S.sb.map(r => genSec(r) + '초').join('+')} 생성 → ${total()}초만 골라 씀 · 재시도 제외)</span>`;
-    const kt = keyTodo(), vt = vidTodo(), bk = el('btnKey'), ba = el('btnAnimate');
-    bk.disabled = lock || busy || !!err || !kt.length; bk.textContent = `① 첫 장면 ${kt.length}장 · 약 ${U(sum(kt.map(keyItem)))}`;
-    ba.disabled = lock || busy || !!err || !vt.length || kt.length > 0; ba.textContent = `② 영상 ${vt.length || S.sb.length}컷 · 약 ${U(sum((vt.length ? vt : S.sb).map(vidItem)))}`;
-    el('genInfo').innerHTML = lock ? (err ? `<b>${err}</b>` : `<b>${S.sb.length}컷 · ${total()}초</b> 구성이에요. ${S.photos.length ? '' : '제품 사진도 넣어 주세요. '}누르면 담당자에게 보낼 제작 요청이 만들어져요. 비용은 없어요`) : err ? `<b>${err}</b>` : !S.photos.length ? '제품 사진을 먼저 넣어 주세요' : kt.length ? '누르면 금액을 먼저 확인해요. 첫 장면을 보고 괜찮을 때만 영상으로 넘어가세요' : vt.length ? '첫 장면의 제품 모양·라벨을 먼저 확인하세요' : '컷마다 쓸 구간을 고르고 편집하세요';
+    const kt = keyTodo(), vt = vidTodo(), go = el('btnAsk'); go.disabled = busy; el('btnAskTop').disabled = busy;
+    go.textContent = busy ? '만드는 중…' : lock ? '영상 생성' : kt.length ? `영상 생성 · ① 첫 장면 ${kt.length}장 약 ${U(sum(kt.map(keyItem)))}` : vt.length ? `영상 생성 · ② 영상 ${vt.length}컷 약 ${U(sum(vt.map(vidItem)))}` : '자막·소리 넣어 편집 (무료)';
+    el('genInfo').innerHTML = lock ? (err ? `<b>${err}</b>` : `<b>${S.sb.length}컷 · ${total()}초</b> 구성이에요. ${S.photos.length ? '' : '제품 사진도 넣어 주세요. '}${escapeHtml(st.reason)}`) : err ? `<b>${err}</b>` : !S.photos.length ? '제품 사진을 먼저 넣어 주세요' : kt.length ? '누르면 금액을 먼저 확인해요. 첫 장면을 보고 괜찮을 때만 영상으로 넘어가세요' : vt.length ? '첫 장면의 제품 모양·라벨을 먼저 확인하세요' : '컷마다 쓸 구간을 고르고 편집하세요';
     const all = S.sb.length && S.sb.every(r => r.cut && r.cut.vStatus === 'done'), as = StudioAPI.status('assemble');
     el('btnAssemble').disabled = !all || !!err || !as.ok; el('btnAssemble').title = !as.ok ? as.reason : !all ? '모든 컷의 영상이 있어야 해요' : err;
   }
@@ -276,8 +275,8 @@
       const s = shot(r.id), c = cutFor(r), use = useSec(r), maxS = Math.max(0, (c.len || genSec(r)) - use), start = Math.min(c.start, maxS); let media = '';
       if (c.vStatus === 'done') media = `<video src="${c.url}" muted playsinline autoplay></video><span class="vd-badge">실제 영상</span>`;
       else if (c.key) media = `<img src="${c.key}" alt="첫 장면"><span class="vd-badge still">첫 장면 (정지 이미지)</span>`;
-      if (c.keyStatus === 'run') media += '<div class="nk-ph"><div class="nk-spin"></div>첫 장면 만드는 중</div>';
-      if (c.vStatus === 'run') media += '<div class="nk-ph" style="background:rgba(0,0,0,.55)"><div class="nk-spin"></div>영상 만드는 중</div>';
+      if (c.keyStatus === 'run') media += `<div class="nk-ph"><div class="nk-spin"></div>첫 장면 만드는 중 <span data-at="${c.at}"></span></div>`;
+      if (c.vStatus === 'run') media += `<div class="nk-ph" style="background:rgba(0,0,0,.55)"><div class="nk-spin"></div>영상 만드는 중 <span data-at="${c.at}"></span></div>`;
       const mo = c.motion && MOTION[c.motion.kind];
       return `<div class="vd-cut ${c.vStatus === 'done' ? 'ok' : ''}" data-uid="${r.uid}"><div class="vd-media">${media}</div><div class="vd-cut-body">
         <div class="vd-cut-t">${i + 1}. ${s.name}<span>${r.dur}초</span></div>
@@ -316,39 +315,52 @@
     await batch([r], a === 'key' ? 'key' : 'vid');
   }
 
-  /* ---------------- 생성 (금액 확인 → 실행) ---------------- */
+  /* ---------------- 생성 (금액 확인 → 실행) ----------------  첫 장면 → 영상 → 편집 순서로 같은 버튼이 이어짐 */
+  let order = null; const oid = r => `cut${r.uid}`;
+  function next() {
+    const st = HandMade.gen('video'); if (!st.ok) return order.blocked(st); if (lenErr()) { el('storyboard').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast(lenErr()); }
+    const k = keyTodo(), t = vidTodo(); if (k.length) return batch(k, 'key'); if (t.length) return batch(t, 'vid'); return assemble();
+  }
   async function batch(list, kind) {
-    if (!S.photos.length) return toast('제품 사진을 먼저 넣어 주세요');
+    if (!S.photos.length) { el('dropZone').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('제품 사진을 먼저 넣어 주세요'); }
+    const st = HandMade.gen('video'); if (!st.ok) return order.blocked(st); stopped = null; if (!await order.prepare()) return;
     const n = list.length;
     try {
       const ok = await StudioAPI.confirmCost(list.map(kind === 'key' ? keyItem : vidItem), kind === 'key' ? { title: `첫 장면 ${n}장을 만들까요?` } : { title: `영상 ${n}컷을 만들까요?`, note: `${Q().label}. 첫 장면에서 제품 모양과 라벨을 확인한 컷만 넘기세요.` });
       if (!ok) return toast('만들지 않았어요. 비용은 없어요');
-    } catch (e) { return toast(e.message); }
-    list.forEach(r => { const c = cutFor(r); c.err = ''; if (kind === 'key') c.keyStatus = 'run'; else c.vStatus = 'run'; }); renderCuts();
+    } catch (e) { return toast(HandMade.why(e).t); }
+    if (kind === 'vid') list.forEach(r => order.setBusy(oid(r), '영상 만드는 중'));
+    list.forEach(r => { const c = cutFor(r); c.err = ''; c.at = Date.now(); if (kind === 'key') c.keyStatus = 'run'; else c.vStatus = 'run'; }); renderCuts(); el('results').scrollIntoView({ block: 'start' });
+    const clock = setInterval(() => el('cuts').querySelectorAll('[data-at]').forEach(x => { x.textContent = Math.round((Date.now() - x.dataset.at) / 1000) + '초'; }), 1000), leave = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', leave);
     if (kind === 'key') { // 사람 컷은 차례로: 처음 만든 사람 얼굴을 다음 컷이 이어받음
       const p = list.filter(r => shot(r.id).person), o = list.filter(r => !shot(r.id).person);
       await Promise.all([(async () => { for (const r of p) await makeKey(r); })(), ...[0, 1].map(async () => { while (o.length) await makeKey(o.shift()); })]);
     } else { const o = list.slice(); await Promise.all([0, 1].map(async () => { while (o.length) await animate(o.shift()); })); }
-    StudioAPI.dropApprovals(); renderCuts();
+    clearInterval(clock); removeEventListener('beforeunload', leave); StudioAPI.dropApprovals(); renderCuts(); StudioAPI.init();
+    const bad = list.filter(r => r.cut && r.cut.err).length; toast(bad ? `${list.length - bad}컷 완성, ${bad}컷은 못 만들었어요. 컷에서 이유를 확인하세요` : kind === 'key' ? '첫 장면을 만들었어요. 제품 모양을 확인하고 영상으로 넘어가세요' : '영상을 만들었어요. 원본과 비교해 주세요');
   }
+  // 한도 소진처럼 나머지도 안 되는 이유면 남은 컷은 부르지 않음
+  let stopped = null; const halt = () => { if (stopped) throw Object.assign(new Error(stopped.t), { code: 'STOP' }); }, reason = e => { const w = HandMade.why(e); if (w.end) stopped = w; return w; };
   async function makeKey(r) {
     const c = cutFor(r); let m = null;
     try {
+      halt();
       const person = shot(r.id).person && S.person && S.person.uid !== r.uid ? [S.person.img] : [];
       const out = await StudioAPI.geminiImage(keyPrompt(r), [...refsFor(r).map(p => p === S.photos[0] || p.transparent ? p.ref : p.refJ), ...person], { aspect: S.aspect, size: keyItem(r).size, model: StudioAPI.IMAGE_MODEL, onMeta: x => { m = x; } });
       Object.assign(c, { key: out, keyStatus: 'done', vStatus: 'idle', url: null, blob: null, jobId: null, motion: null, review: null, vm: null, qa: {}, marks: {}, kills: [], start: 0, km: { model: m.model, sec: (m.ms / 1000).toFixed(1), usd: m.usd } }); c.usd += m.usd || 0;
       if (shot(r.id).person && (!S.person || S.person.uid === r.uid)) S.person = { uid: r.uid, img: await VM.shrink(out, 1536) };
-    } catch (e) { c.keyStatus = c.key ? 'done' : 'error'; c.err = '첫 장면: ' + (e.message || e); }
+    } catch (e) { c.keyStatus = c.key ? 'done' : 'error'; const w = reason(e); c.err = '첫 장면: ' + w.t + (w.raw && w.raw !== w.t ? ` (${w.raw})` : ''); }
     renderCuts();
   }
   async function animate(r) {
     const c = cutFor(r), q = Q(), sec = genSec(r);
     try {
+      halt();
       const j = await StudioAPI.videoStart({ prompt: motionPrompt(r), image: await VM.shrink(c.key, 2048), aspect: S.aspect, duration: sec, engine: q.engine, resolution: q.res });
       const d = await StudioAPI.videoWait(j.id, null, window.__vdPoll || 5000);
       Object.assign(c, { vStatus: 'done', jobId: j.id, url: d.url, blob: d.blob, len: sec, review: null, qa: {}, marks: {}, kills: [], start: 0, vm: { model: d.model, res: d.resolution, sec: Math.round(d.ms / 1000), usd: d.usd } }); c.usd += d.usd || 0;
-      await check(r);
-    } catch (e) { c.vStatus = 'error'; c.err = '영상: ' + (e.message || e); }
+      await order.put(oid(r), d.blob, 'mp4', { model: d.model, usd: d.usd, ms: d.ms }).catch(() => {}); await check(r);
+    } catch (e) { const w = reason(e); c.vStatus = 'error'; c.err = '영상: ' + w.t + (w.raw && w.raw !== w.t ? ` (${w.raw})` : ''); order.fail(oid(r), w); }
     renderCuts();
   }
   // 무료 점검: 실제로 무언가 움직이는지
@@ -394,7 +406,7 @@
       catch (e) { if (e.code !== 'CLIP_GONE') throw e; for (const r of S.sb) r.cut.jobId = await StudioAPI.clipUpload(r.cut.blob); j = await StudioAPI.assemble(await body()); }   // 서버가 쉬면서 지워진 컷은 브라우저 파일로 다시 올림
       const d = await StudioAPI.videoWait(j.id, s => { btn.textContent = `${s.step || '편집 중'}…`; }, window.__vdPoll || 2500);
       const gif = d.out.gif ? await (await fetch(StudioAPI.fileUrl(d.out.gif))).blob() : null;
-      S.final = { ...d, gifBlob: gif }; renderFinal();
+      S.final = { ...d, gifBlob: gif }; renderFinal(); order.put('final', d.blob, 'mp4', {}).catch(() => {});
     } catch (e) { toast('편집 실패: ' + (e.message || e)); }
     btn.textContent = '자막·전환·소리 넣어 편집 (무료)'; renderTotals();
   }
@@ -454,7 +466,7 @@
     el('logoInput').onchange = async e => { const f = e.target.files[0]; S.logo = f ? await fileToDataURL(f) : null; };
     el('musicInput').onchange = async e => { const f = e.target.files[0]; S.music = f ? await fileToDataURL(f) : null; if (f) el('soundSel').value = 'file'; };
     el('bKind').innerHTML = Product.kindOptions(''); el('bKind').onchange = () => { el('bKind').dataset.touched = '1'; syncKind(); }; ['bType', 'bName'].forEach(id => el(id).addEventListener('change', syncKind));
-    el('btnAutoFill').onclick = autoFill; el('btnAutoFill').hidden = !HandMade.canRead(); el('btnPlan').onclick = savePlan; const order = Order.mount({ box: el('orderBox'), kind: 'video', build: buildOrder, inspect }); el('btnAsk').onclick = el('btnAskTop').onclick = () => order.start(); el('btnAutoFill').textContent = '사진 보고 자동 채우기';
+    el('btnAutoFill').onclick = autoFill; el('btnAutoFill').hidden = !HandMade.canRead(); el('btnPlan').onclick = savePlan; order = Order.mount({ box: el('orderBox'), kind: 'video', build: buildOrder, inspect }); el('btnAsk').onclick = el('btnAskTop').onclick = next; el('btnReq').onclick = () => order.start(); el('btnAutoFill').textContent = '사진 보고 자동 채우기';
     ['bName', 'bBenefit', 'bEndLine'].forEach(id => el(id).addEventListener('change', renderSB));
     el('styleSeg').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" class="vd-style ${k === S.style ? 'on' : ''}" data-s="${k}"><b>${s.name}</b><span>${s.d}</span></button>`).join('');
     el('styleSeg').querySelectorAll('button').forEach(b => b.onclick = () => { const old = S.style; S.styleTouched = true; S.style = b.dataset.s; if (!applyPreset()) { S.style = old; return; } el('styleSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
@@ -466,7 +478,6 @@
     seg('useSeg', 'u', u => { S.use = u; el('useNote').textContent = u === 'detail' ? '자막과 소리를 빼고 GIF를 4:5로 잘라요. 글자는 상세페이지 디자인에서 넣으세요.' : '자막과 로고를 릴스 버튼에 가리지 않는 자리(위 14%, 아래 35% 제외)에 넣어요.'; if (u === 'detail' && S.gifCrop === 'orig') el('gifSeg').querySelector('[data-g="4:5"]').click(); });
     el('rightsOk').onchange = e => { S.rights = e.target.checked; renderCuts(); };
     el('btnHandoff').onclick = () => Handoff.open(h => { S.handoff = h; const o = h.ok, put = (id, t) => { if (t) el(id).value = t; }; put('bName', o.product_name); put('bType', o.category); put('bBenefit', (o.main_benefit || '').slice(0, 40)); put('bEndLine', o.cta); put('bMaterial', o.video_material); put('bFacts', [o.fixed_parts, o.label_text && `라벨 글자: ${o.label_text}`].filter(Boolean).join('\n')); el('bKind').value = Handoff.kind(o, Product.guessKind); el('bKind').dataset.touched = '1'; const cs = (o.colors || '').match(/#[0-9a-f]{6}\b/gi) || []; if (cs[0]) el('bColor2').value = cs[0].toLowerCase(); S.rights = h.rights.photo && h.rights.logo; el('rightsOk').checked = S.rights; el('askBox').hidden = !h.ask.length; el('askBox').innerHTML = `<b>확인 필요 ${h.ask.length}개</b><ul>${h.ask.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`; syncKind(); renderSB(); renderCuts(); toast('칸에 넣었어요'); }, S.handoff ? S.handoff.raw : '');
-    el('btnKey').onclick = () => batch(keyTodo(), 'key'); el('btnAnimate').onclick = () => batch(vidTodo(), 'vid');
     el('btnAssemble').onclick = assemble; el('btnZip').onclick = zipAll;
     StudioAPI.onChange(conn);
   }

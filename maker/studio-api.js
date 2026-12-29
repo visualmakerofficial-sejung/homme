@@ -37,7 +37,7 @@ const StudioAPI = (() => {
       if (r.ok && /json/.test(r.headers.get('content-type') || '')) {
         const j = await r.json();
         // auth 정보가 없는 서버 = 비밀번호 보호가 없는 옛 버전 → 쓰지 않음
-        server = j.auth ? { available: true, version: j.version, gemini: !!j.gemini, auth: j.auth, usage: j.usage || null, video2: j.video2 || NO_SERVER.video2, share: j.share || null } : { ...NO_SERVER, old: true };
+        server = j.auth ? { available: true, version: j.version, gemini: !!j.gemini, auth: j.auth, usage: j.usage || null, open: j.open || null, video2: j.video2 || NO_SERVER.video2, share: j.share || null } : { ...NO_SERVER, old: true };
       }
     } catch (e) { /* 서버 없음 */ }
     changed(); return server;
@@ -47,8 +47,20 @@ const StudioAPI = (() => {
   // claude.ai 안에서는 외부 주소 호출이 전부 막혀 있어 키를 넣어도 Gemini에 닿지 못함
   const sandboxed = () => !!(window.claude && window.claude.use) || /(^|\.)(claude\.ai|claudeusercontent\.com)$/.test(location.hostname);
   // 지금 이 화면에서 실제 생성이 되는지 + 안 되면 왜 안 되는지
+  // 연출 스튜디오 전용: 사진·영상은 비밀번호 없이, 서버의 하루 한도만 보고 엶. 부르지 않은 화면은 전과 같음
+  let openSite = false; const useOpen = () => { openSite = true; };
+  function openStatus(kind, no) {
+    const o = server.open; if (!o) return no('OLD_SERVER', '서버가 아직 예전 버전이에요. Render에 최신 버전을 배포해야 여기서 만들 수 있어요');
+    if (kind === 'assemble') return server.video2.ffmpeg ? { ok: true, via: 'server' } : no('NO_FFMPEG', '서버에 편집 도구(ffmpeg)가 없어요');
+    if (!server.gemini) return no('NO_KEY', '서버에 이미지 생성 키가 아직 연결되지 않았어요');
+    if (kind === 'video' && !Object.values(server.video2.engines || {}).some(Boolean)) return no('NO_KEY', '서버에 영상 생성 키가 아직 연결되지 않았어요');
+    if (o.limit <= 0) return no('ZERO', '하루 한도가 0원이라 생성이 잠겨 있어요. 담당자가 한도를 정하면 바로 만들 수 있어요');
+    if (o.spent >= o.limit - 1e-9) return no('LIMIT', `오늘 한도 ${Pricing.usd(o.limit)}를 다 썼어요. 한국 시간 자정이 지나면 다시 만들 수 있어요`);
+    return { ok: true, via: 'server' };
+  }
   function status(kind = 'image') {
     const no = (code, reason) => ({ ok: false, code, reason });
+    if (server.available && openSite && ['image', 'video', 'assemble'].includes(kind)) return openStatus(kind, no);
     if (server.available) {
       if (!server.gemini) return no('NO_KEY', '서버에 Gemini 키(GEMINI_API_KEY)가 없어요');
       if (!server.auth.ready) return no('NO_PASSWORD', '서버에 비밀번호(APP_PASSWORD)가 없어서 생성을 잠가 뒀어요. Render 환경변수에 넣으면 열려요');
@@ -118,7 +130,7 @@ const StudioAPI = (() => {
     const U = Pricing.usd;
     const ok = await dialog(`<h3>${esc(o.title || '이대로 만들까요?')}</h3>
       <table>${q.lines.map(l => `<tr><td>${esc(l.label)}${l.unverified ? '<br><span class="e">단가 재확인 안 됨</span>' : ''}<br><span style="color:#8a7b74">${U(l.unit)} × ${l.n}</span></td><td>${U(l.usd)}</td></tr>`).join('')}<tr class="t"><td>예상 합계</td><td>약 ${U(q.total)}</td></tr></table>
-      <p>오늘 ${U(q.spent)} 사용 · 하루 한도 ${U(q.limit)}${st.via === 'browser' ? ' (이 브라우저 기준)' : ''}. 실제 청구액은 구글 기준이라 조금 다를 수 있어요.</p>${o.note ? `<p>${esc(o.note)}</p>` : ''}
+      <p>오늘 ${U(q.spent)} 사용 · 하루 한도 ${U(q.limit)}${st.via === 'browser' ? ' (이 브라우저 기준)' : ''}. 실제 청구액은 ${openSite && items.some(i => i.t === 'video' && i.engine !== 'omni') ? '업체' : '구글'} 기준이라 조금 다를 수 있어요.</p>${o.note ? `<p>${esc(o.note)}</p>` : ''}
       ${q.over ? '<p class="e">하루 한도를 넘어서 만들 수 없어요. 장수를 줄여주세요.</p>' : ''}<p class="e" role="alert" data-err></p>
       <div class="b"><button type="button" data-no autofocus>취소</button><button type="button" class="ok" ${q.over ? 'disabled' : ''}>${esc(o.go || '확인하고 만들기')} · 약 ${U(q.total)}</button></div>`, (d, end) => {
       d.querySelector('.ok').onclick = async ev => { ev.target.disabled = true; try { if (st.via === 'server') await postJson('/api/approve', { id: q.id }); end(true); } catch (x) { d.querySelector('[data-err]').textContent = x.message; } };
@@ -409,7 +421,7 @@ const StudioAPI = (() => {
   const loadImg = src => new Promise((ok, no) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = no; im.src = src; });
 
   return {
-    init, onChange, getServer, getSettings, saveSettings, sandboxed, status, hasGemini, hasVideo2, login,
+    init, useOpen, onChange, getServer, getSettings, saveSettings, sandboxed, status, hasGemini, hasVideo2, login,
     confirmCost, confirmCredits, dialog, dropApprovals, IMAGE_MODEL, geminiPhoto, geminiImage, analyzeProduct, askJson, canReview, reviewImage,
     videoStart, videoStatus, videoWait, clipUpload, assemble, fileUrl,
   };
