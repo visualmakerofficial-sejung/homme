@@ -233,5 +233,13 @@ const PAID = [['/api/photo', photo()], ['/api/analyze', { productImages: [cup] }
     ok('연출 스튜디오: 키·비밀번호 입력칸과 잠금 문구 없음', ['nukki.html', 'video.html'].every(p => { const h = rd(p); return !/type="password"|API 연결|생성 잠김/.test(h) && h.indexOf('studio-api.js') < h.indexOf('handmade.js') && h.indexOf('handmade.js') < h.indexOf('vm-shared.js'); }) && ['nukki.js', 'video.js'].every(p => !/생성 잠김|비밀번호 입력/.test(rd(p))));
     ok('상세페이지 메이커에는 적용 안 됨', !/handmade/.test(rd('page.html')));
   }
+  { // 제작 요청 → 결과물 넣기
+    const O = require('../order.js'), C = [{ id: 'a', n: 1, t: '첫 화면' }, { id: 'b', n: 2, t: '구성품' }, { id: 'c', n: 12, t: '마무리' }, { id: 'f', n: 0, t: '편집 완성본' }], m = n => O.match(n, C);
+    ok('결과물: 파일 이름으로 컷 찾기', m('01_첫_화면.png') === 'a' && m('2.png') === 'b' && m('컷 12 최종.jpg') === 'c' && m('구성품_수정.png') === 'b' && m('편집_완성본.mp4') === 'f' && m('첫 화면.png'.normalize('NFD')) === 'a');
+    ok('결과물: 날짜·큰 숫자는 컷 번호로 안 봄', ['2026-12-29_a.png', '12-29-26.png', '1280.png', 'ChatGPT Image Dec 1.png', 'image.png'].every(n => !m(n)));
+    const k = O.carry([{ id: 'x1', t: 'A' }, { id: 'x2', t: 'A' }, { id: 'x3', t: '없어짐' }], [{ id: 'x3', t: 'A' }, { id: 'y', t: 'A' }]); ok('결과물: 다시 요청하면 이름으로만 이어 붙임', k.x1 === 'x3' && k.x2 === 'y' && !k.x3);
+    const D = O.md({ kind: 'image', made: '2026-12-29', product: '', info: [['제품명', '']], notes: [], photos: [], cuts: [{ ...C[0], how: 'ai', rows: [['구도', '']], refs: ['01_전체.png'], prompts: [['지시문', 'P']] }] }, true); ok('제작 요청서: 빈칸은 자료 필요, 올릴 사진과 지시문 포함', /제품명: 자료 필요/.test(D) && /함께 올릴 사진: 01_전체\.png/.test(D) && /\nP\n/.test(D) && !/undefined/.test(D));
+    ok('제작 요청: 외부로 보내는 코드 없음', !/fetch\(|XMLHttp|sendBeacon/.test(require('fs').readFileSync(require('path').join(__dirname, '../order.js'), 'utf8')) && !/order\.js/.test(require('fs').readFileSync(require('path').join(__dirname, '../page.html'), 'utf8')));
+  }
   console.log(bad ? `\n${bad}개 실패` : '\n전부 통과'); process.exit(bad ? 1 : 0);
 })();

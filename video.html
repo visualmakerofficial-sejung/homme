@@ -5,18 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISUAL MAKER STUDIO — 제품 영상</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@200;300;400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=20261229a">
-<link rel="stylesheet" href="nukki.css?v=20261229a">
-<link rel="stylesheet" href="video.css?v=20261229a">
+<link rel="stylesheet" href="studio.css?v=20261229b">
+<link rel="stylesheet" href="nukki.css?v=20261229b">
+<link rel="stylesheet" href="video.css?v=20261229b">
 </head>
 <body>
 <div class="stu nk vd v916">
   <header class="stu-top">
     <div class="stu-brand">
       <h1>VISUAL MAKER <span class="stu-badge">연출 스튜디오 · 영상</span></h1>
-      <p>제품 사진으로 만드는 <b>3~5초 제품 필름</b>. 소재가 터지고 떨어지는 매크로로 시작해서, 제품 이름이 읽히는 장면으로 끝나요. 사진을 넣고 구성과 자막을 정하면 담당자가 만들어 드려요.</p>
+      <p>제품 사진으로 만드는 <b>3~5초 제품 필름</b>. 소재가 터지고 떨어지는 매크로로 시작해서, 제품 이름이 읽히는 장면으로 끝나요. 구성과 자막을 정해 영상 생성을 누르고, 완성본을 원본과 비교해 내려받으세요.</p>
     </div>
     <div class="stu-top-actions">
+      <button type="button" class="tbtn od-top" id="btnAskTop">영상 생성</button>
       <a class="tbtn ghost" href="nukki.html">사진 만들기</a>
       <a class="tbtn ghost" href="studio.html">← 스튜디오</a>
     </div>
@@ -135,9 +136,12 @@
   <div class="gen-bar">
     <button class="gen-btn" id="btnKey" hidden>① 첫 장면</button>
     <button class="gen-btn alt" id="btnAnimate" disabled hidden>② 영상</button>
-    <button type="button" class="gen-btn" id="btnPlan">영상 구성 저장 (무료)</button>
+    <button type="button" class="gen-btn od-go" id="btnAsk">영상 생성</button>
+    <button type="button" class="mini-link" id="btnPlan">영상 구성만 저장</button>
     <div class="gen-info" id="genInfo"></div>
   </div>
+
+  <section class="step" id="orderBox"></section>
 
   <section class="results" id="results" hidden>
     <div class="nk-res-head">
@@ -154,16 +158,17 @@
   </section>
 </div>
 
-<script src="pricing.js?v=20261229a"></script>
-<script src="guard.js?v=20261229a"></script>
-<script src="criteria.js?v=20261229a"></script>
-<script src="product.js?v=20261229a"></script>
-<script src="cutcheck.js?v=20261229a"></script>
-<script src="sound.js?v=20261229a"></script>
-<script src="studio-api.js?v=20261229a"></script>
-<script src="handmade.js?v=20261229a"></script>
-<script src="vm-shared.js?v=20261229a"></script>
-<script src="handoff.js?v=20261229a"></script>
-<script src="video.js?v=20261229a"></script>
+<script src="pricing.js?v=20261229b"></script>
+<script src="guard.js?v=20261229b"></script>
+<script src="criteria.js?v=20261229b"></script>
+<script src="product.js?v=20261229b"></script>
+<script src="cutcheck.js?v=20261229b"></script>
+<script src="sound.js?v=20261229b"></script>
+<script src="studio-api.js?v=20261229b"></script>
+<script src="handmade.js?v=20261229b"></script>
+<script src="vm-shared.js?v=20261229b"></script>
+<script src="handoff.js?v=20261229b"></script>
+<script src="order.js?v=20261229b"></script>
+<script src="video.js?v=20261229b"></script>
 </body>
 </html>
