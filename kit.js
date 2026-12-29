@@ -1,11 +1,9 @@
 /* ============================================================
-   kit.js — 와디즈 약 80,000px 구성
-   · LONG: 어떤 제품이든 쓰는 순서. 기능 하나마다 다섯 단락으로 깊이 들어감 (blocks.js 의 dv 단락)
+   kit.js — 올인원 무선충전 스테이션 견본
    · STATION: 올인원 무선충전 스테이션 견본. 받은 특징(휴대폰·워치·이어폰 무선충전, 알람시계·캘린더, 3단계 무드램프)과 사진에 보이는 것만 씀
    · 확인 안 된 값은 전부 [확인 필요: …]. 출력, 동시 충전, 호환 모델, 밝기, 조작법은 지어내지 않음
    ============================================================ */
 (function (root, make) { const m = make(); if (typeof module === 'object' && module.exports) module.exports = m; else root.Kit = m; })(typeof self !== 'undefined' ? self : this, () => {
-  const LONG = ['hero', 'empathy', 'empathy', 'myth', 'solution', 'points', 'moment', 'usecase', 'compare', 'howto', 'usecase', 'proof', 'making', 'spec', 'guide', 'package'];
   const N = t => `[확인 필요: ${t}]`, isStation = b => { const t = `${b.type || ''} ${b.name || ''}`, f = t + ' ' + (b.features || ''); return /무선\s*충전|충전\s*(?:스테이션|거치대|독)/.test(t) && /워치/.test(f) && /이어폰|이어버드/.test(f) && /시계/.test(f) && /램프|무드등/.test(f); };
   /* ---------- 사진 자리 ----------  받은 사진에서의 위치 (0~1). 사진이 없으면 같은 자리에 그린 그림(base)을 씀 */
   const PT = {
@@ -93,5 +91,5 @@
     ['spec', 'table', '', '제품 **정보**', '', [['제품명', N('제품명·모델명')], ['크기·무게', N('크기, 무게')], ['색상', '화이트'], ['입력', N('권장 어댑터 출력')], ['충전 출력', N('휴대폰·워치·이어폰 출력 W')], ['소재', N('소재')], ['KC 인증', N('인증번호')], ['제조·수입', N('제조국, 제조사, 수입사')], ['보증', N('보증 기간, AS 연락처')]]],
     ['package', 'check', '', '', '', []],
   ];
-  return { LONG, STATION, PT, isStation, N };
+  return { STATION, PT, isStation, N };
 });

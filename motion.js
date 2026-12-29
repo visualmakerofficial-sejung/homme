@@ -1,6 +1,6 @@
 /* ============================================================
    motion.js — 움직이는 단락 (GIF). 전부 브라우저에서 계산, 무료
-   · 단락에는 GIF 파일이 아니라 "움직임 설명"(s.visual.mo)만 저장하고, 저장할 때 가로 1024px GIF 로 만듦
+   · 단락에는 GIF 파일이 아니라 "움직임 설명"(s.visual.mo)만 저장하고, 저장할 때 내보내기 가로 폭(기본 1000px) GIF 로 만듦
    · GIF 안에는 글자를 넣지 않음 (와디즈 안내: GIF 안의 한글은 번역되지 않음)
    · 한 장 10MB 를 넘으면 가로는 그대로 두고 장면 수를 줄여 다시 만듦
    mo: { k, im:[사진 id…], art, pts:[…], r(세로/가로) }  좌표는 사진 기준 0~1
@@ -43,7 +43,7 @@ const Motion = (() => {
     const g2 = G[1], B2 = box(g2, w, h), N = [20, 15, 11, 8][q]; hold(0, 1100); for (let i = 1; i < N; i++) T.push({ s: i / N, ms: 60 }); hold(1, 1400); return { w, h, T, still: .5, draw: (x, s) => { full(x); const u = Math.round(w * ez(s)); if (u > 0) { x.save(); x.beginPath(); x.rect(0, 0, u, h); x.clip(); x.drawImage(g2, B2.x, B2.y, B2.sw, B2.sh, 0, 0, w, h); x.restore(); } if (s > 0 && s < 1) { x.fillStyle = '#ffffff'; x.fillRect(u - 4, 0, 8, h); } } };
   }
   // 대표 장면 한 장 (화면·PSD·PDF·긴 이미지에 쓰임)
-  async function poster(mo, find, w = 1024) { const m = await make(mo, find, w, mo.k === 'art' ? 3 : 0), [c, x] = cv(m.w, m.h); m.draw(x, m.still); return c; }
+  async function poster(mo, find, w = 1000) { const m = await make(mo, find, w, mo.k === 'art' ? 3 : 0), [c, x] = cv(m.w, m.h); m.draw(x, m.still); return c; }
   // → { blob, w, h, n }  가로는 항상 w 그대로
   async function gif(mo, find, w, h, step) {
     for (let q = 0; q < 4; q++) { const m = await make(h ? { ...mo, r: h / w } : mo, find, w, q), [, x] = cv(m.w, m.h), H = h || m.h, F = []; for (const f of m.T) { m.draw(x, f.s); F.push({ data: x.getImageData(0, 0, w, H).data, ms: f.ms, th: f.ms >= 600 || mo.k === 'art' || mo.k === 'wipe' ? 4 : 14 }); } const b = await Giffy.encode(F, w, H, step); if (b.size <= LIMIT) return { blob: b, w, h: H, n: F.length }; }
