@@ -248,6 +248,10 @@ const NOPW = ['/api/photo', '/api/video2', '/api/quote', '/api/assemble'], shut 
   });
   await boot({ ...E, DAILY_LIMIT_USD: '0', APP_PASSWORD: '' }, async raw => { const c = scr(raw); const n = nCalls(), g = await guest(raw, [{ t: 'image', model: 'gemini-nano-banana-3', size: '2K', refs: 1 }]); ok('손님: 한도 0이면 비밀번호가 없어도 잠김', g.q.j.over && g.a.s === 402 && nCalls() === n && (await c('POST', '/api/text', { kind: 'plan', prompt: 'x' })).s === 503); });
   await boot({ ...E, DAILY_LIMIT_USD: '100' }, async raw => { const c = scr(raw); let s = 0; for (let i = 0; i < 62; i++) s = (await c('POST', '/api/photo', { prompt: 'x' })).s; ok('손님: 한 곳에서 한 시간 60번 넘으면 429', s === 429); });
+  { // 참고 이미지와 같은 구도로 만드는 컷의 공통 규칙
+    const Gd = require('../guard.js'), h = Gd.house({ screen: true, n: 1 }, { like: true, log: [] }), n = Gd.house({ n: 1 }, { log: [] });
+    ok('참고 이미지처럼: 10도 규칙 대신 참고 구도, 없는 면·켜진 화면은 계속 금지', !/within 10 degrees/.test(h) && /LAYOUT REFERENCE/.test(h) && /unseen side/.test(h) && /switched OFF/.test(h)); ok('참고 이미지처럼: 다른 컷의 규칙은 그대로', /within 10 degrees/.test(n) && /the air is completely clear/.test(n) && !/LAYOUT/.test(n));
+  }
   { // 제작 요청 → 결과물 넣기
     const O = require('../order.js'), C = [{ id: 'a', n: 1, t: '첫 화면' }, { id: 'b', n: 2, t: '구성품' }, { id: 'c', n: 12, t: '마무리' }, { id: 'f', n: 0, t: '편집 완성본' }], m = n => O.match(n, C);
     ok('결과물: 파일 이름으로 컷 찾기', m('01_첫_화면.png') === 'a' && m('2.png') === 'b' && m('컷 12 최종.jpg') === 'c' && m('구성품_수정.png') === 'b' && m('편집_완성본.mp4') === 'f' && m('첫 화면.png'.normalize('NFD')) === 'a');

@@ -88,14 +88,18 @@
   function house(G = {}, o = {}) {
     const L = ['HOUSE RULES (checked on every image; they win over everything written above):'];
     if (!o.plate) {
-      L.push('- VIEW: keep the camera direction of the reference photo within 10 degrees left, right, up or down. If several angles are attached, choose one of them. Never show a side that no reference shows. Vary distance, crop, light and place instead of the angle.');
+      // like: 고객이 고른 참고 이미지의 구도를 따르는 컷. 제품이 눕거나 기울 수 있지만, 사진에 없는 면은 여전히 금지
+      if (o.like) L.push('- VIEW: take camera height, framing, tilt and lying or standing pose from the LAYOUT REFERENCE. Show only product faces that a product photo shows: turn the known face to the lens and rotate it within the frame instead of inventing an unseen side.');
+      else L.push('- VIEW: keep the camera direction of the reference photo within 10 degrees left, right, up or down. If several angles are attached, choose one of them. Never show a side that no reference shows. Vary distance, crop, light and place instead of the angle.');
       if (G.screen) L.push('- SCREENS: every screen, clock or display is switched OFF: plain black glass with one soft reflection. No digits, no letters, no icons, no battery symbol, no interface, even if a reference shows them. The real screen is added later by hand.');
       if (G.hold) L.push('- DEVICES: every device resting on the product in the reference stays in exactly the same place, pose and size. Never remove, lift, swap or add a device and never show an empty stand, pad or cradle: its shape is unknown.');
       if ((G.parts || []).length) L.push(`- KEY COMPONENTS that must all be in the frame and uncovered, unless the reference itself covers them: ${G.parts.map(p => PART_EN[p.t] || p.t).join(', ')}.${(G.hidden || []).length ? ` In the reference these are partly covered: ${G.hidden.map(t => PART_EN[t] || t).join(', ')}. Show them exactly as far as the reference does and invent nothing behind them.` : ''}`);
+      if (o.like) L.forEach((t, k) => { if (/^- (SCREENS|DEVICES|KEY)/.test(t)) L[k] = t.replace(/the reference/g, 'our product photo'); });   // 여기서 말하는 기준은 참고 이미지가 아니라 제품 사진
     }
-    L.push(`- PROPS: a real place only. No ${list(BAN_PROPS)}. Allowed: things that really stand there, such as ${REAL[o.kind] || REAL.living}. At most two, at true size.`);
-    L.push(`- AIR AND EFFECTS: the air is completely clear. No ${list(BAN_FX)}.${o.matter ? ` The only thing that may move through the air is: ${o.matter}.` : ''}`);
-    const p = past(o.log, G); if (p.length) L.push(`- THESE MISTAKES HAPPENED BEFORE, check each one before you finish: ${p.map((x, i) => `(${i + 1}) ${ERR[x.type].again}.`).join(' ')}`);
+    if (o.like) L.push(`- PROPS AND AIR: only the kinds of props, surface and atmosphere that are clearly visible in the LAYOUT REFERENCE. If the reference does not show them, never add ${list([...BAN_PROPS, ...BAN_FX])}.`);
+    else L.push(`- PROPS: a real place only. No ${list(BAN_PROPS)}. Allowed: things that really stand there, such as ${REAL[o.kind] || REAL.living}. At most two, at true size.`);
+    if (!o.like) L.push(`- AIR AND EFFECTS: the air is completely clear. No ${list(BAN_FX)}.${o.matter ? ` The only thing that may move through the air is: ${o.matter}.` : ''}`);
+    const p = past(o.log, G).filter(x => !o.like || !['angle', 'prop', 'effect'].includes(x.type)); if (p.length) L.push(`- THESE MISTAKES HAPPENED BEFORE, check each one before you finish: ${p.map((x, i) => `(${i + 1}) ${ERR[x.type].again}.`).join(' ')}`);
     return L.join('\n');
   }
   // 넣은 문장이 공통 규칙과 부딪히는지 (직접 쓴 프롬프트·컨셉 검사). "없이·no·never" 가 붙은 문장은 넘어감

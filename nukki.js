@@ -228,6 +228,7 @@
 
   /* ---------------- 상태 ---------------- */
   const S = {
+    like: true,             // 컨셉 직접 고르기 + 참고 이미지: 구도까지 같게(true) / 느낌만(false)
     styleRefs: [],          // 스타일 참고 이미지(dataURL, 최대 2장)
     cutouts: [],            // { id, src(dataURL 원본 다듬음), ref(API용 축소본), w, h, transparent }
     concepts: new Set(WADIZ_SET),
@@ -310,7 +311,26 @@
   // purpose: 8컷 목적 { id, en, message }
   // 금지 소품·효과는 컷마다 본문 둘째 줄에 직접 적음 (끝의 공통 규칙만으로는 전달 양식에서 빠져 보임)
   const withBan = t => { const i = t.indexOf('\n'); return i < 0 ? `${t}\n${Guard.banText()}` : `${t.slice(0, i)}\n${Guard.banText()}${t.slice(i)}`; };
+  /* 참고 이미지처럼: 참고 이미지 1장마다 1컷. 구도·소품 배치·빛·무드는 참고 이미지, 제품은 우리 사진 */
+  const likeOn = () => S.like && !S.set8 && !S.br && S.styleRefs.length > 0, stylesFor = c => c.like ? S.styleRefs.slice(c.like - 1, c.like) : S.styleRefs;
+  const likeCuts = () => S.styleRefs.map((_, i) => ({ id: 'like' + (i + 1), like: i + 1, ic: '🖼️', t: `참고 이미지 ${i + 1}처럼`, u: '구도·무드 그대로', keep: false, scene: 'the set-up of the layout reference' }));
+  function likePrompt(c, b, extra) {
+    const refs = refsFor(c), n = Math.max(1, refs.length) + 1, t = v('customConcept');
+    return [
+      `You are the lead photographer of a top Seoul advertising studio. The client chose one advertising photograph as the LAYOUT REFERENCE and wants the same shot with their own product. Make ONE finished photograph.`,
+      `PRODUCT: ${b.name ? `"${b.name}", ` : ''}a ${b.type}.`,
+      Product.refText(refs).replace('keep the camera within about 10 degrees of that view and show no unseen side', 'show only that known face, but the product may lie flat, lean or be rotated within the frame'), Product.facts(kindId(), b),
+      `LAYOUT REFERENCE: the last attached image (image ${n}). It is not our product. Study it first, then match all of this:\n1. CAMERA: the same height and viewing direction (for example straight down onto a surface), distance and lens feeling.\n2. MAIN OBJECT: our product takes the exact place of the reference's product: same position in the frame, same share of the frame, same tilt, same lying, leaning or standing pose.\n3. ARRANGEMENT: the same kinds of props in the same places around it, cropped by the same edges, with the same empty areas and the same foreground and background depth.\n4. SET: the same kind of surface, backdrop and texture.\n5. LIGHT: the same direction, hardness, shadow shape and highlights.\n6. MOOD: the same palette of the set, contrast, season and feeling.\nSide by side, a viewer must say: same set, same shot, different product.`,
+      `REPLACE COMPLETELY: nothing of the reference's product may remain: not its shape, cap, contents, color, logo, label, brand name or any letter. Do not copy a recognisable person. If our product has a different shape, keep its own proportions and let the props make room for it.`,
+      `KEEP OUR PRODUCT IDENTICAL: same silhouette, proportions, materials, colors, parts, logo, label layout and every printed letter as in the product photos. The palette of the set never tints or recolors it. Show it once. The label is readable and tack sharp.`,
+      ...(t ? [`CHANGE FROM THE REFERENCE (the client's words, may be in Korean; everything else stays like the reference): ${t}.`] : []), ...(extra ? [`Also: ${extra}.`] : []),
+      `FRAME: aspect ratio ${c.aspect || S.aspect}. If the reference has another ratio, extend or trim its surroundings; never squeeze the product or cut it off more than the reference does.${el('copySpace').checked ? ' Keep one calm area near the top for a headline to be added later.' : ''}`,
+      `FINISH: ${FINISH} Gravity is believable, with correct contact shadows and reflections.`,
+      `AVOID: the reference's product, brand or text, a second product, watermarks, any text other than what is printed on our product${b.avoid ? `, ${b.avoid}` : ''}.`,
+    ].filter(Boolean).join('\n') + '\n' + Guard.house(G(), { kind: kindId(), like: true, log: logAll() });
+  }
   function aiPrompt(c, b, extra, plan, purpose) {
+    if (c.like) return likePrompt(c, b, extra);
     const own = purpose && S.prompt8 && S.prompt8[purpose.id];   // 양식으로 받은 최종 프롬프트는 고치지 않고 그대로 씀
     if (own) return `${own.final}\n${Guard.banText()}${extra ? `\nAlso: ${extra}.` : ''}${own.neg ? `\nAVOID: ${own.neg}.` : ''}${house(G())}`;
     return withBan(buildPrompt(c, b, { plan, purpose, refs: refsFor(c), styles: S.styleRefs.length, aspect: c.aspect || S.aspect, copySpace: el('copySpace').checked, model: MODELS[v('modelType')] || Object.values(MODELS)[0] }, extra)) + house(G());
@@ -350,6 +370,7 @@
   function composite(plateURL, c, p) { return VM.composite(plateURL, S.cutouts[0].src, planAnchor(c, p), c.top); }
   /* ---------------- 생성 ---------------- */
   function selectedConcepts() {
+    if (likeOn()) return likeCuts();
     const g = G(), list = CONCEPTS.filter(c => S.concepts.has(c.id) && Guard.allow(c.id, g).ok);
     const cu = customConcept(); if (cu) list.push(cu);
     return list;
@@ -385,7 +406,7 @@
   function makeJob(c, variant, mode, size, plan, purpose) {
     return { id: ++jobSeq, purpose, marks: {}, kills: [], c, variant, mode, size, plan, status: 'wait', result: '', err: '', prompt: '', qa: { shape: false, logo: false, color: false } };
   }
-  const refCount = (mode, c) => mode === 'keep' ? S.styleRefs.length : (S.cutouts.length ? refsFor(c).length : 1) + S.styleRefs.length;
+  const refCount = (mode, c) => mode === 'keep' ? S.styleRefs.length : (S.cutouts.length ? refsFor(c).length : 1) + stylesFor(c).length;
   const costItem = j => ({ t: 'image', model: el('modelSel').value, size: j.size, refs: refCount(j.mode === 'keep' && j.c.keep ? 'keep' : 'ai', j.c) });
   // 자동 보정을 켠 경우: 채점 2번 + 재생성 1장까지 미리 견적에 넣음
   const fixItems = j => el('autoFix').checked && StudioAPI.canReview() && j.mode !== 'keep' ? [{ t: 'review' }, costItem(j), { t: 'review' }] : [];
@@ -405,7 +426,7 @@
         job.result = await composite(await StudioAPI.geminiImage(job.prompt, S.styleRefs.slice(), opts), job.c, job.plan);
       } else {
         job.prompt = aiPrompt(job.c, b, job.extra, job.plan, job.purpose);
-        const refs = [...refsFor(job.c).map(refOf), ...S.styleRefs];
+        const refs = [...refsFor(job.c).map(refOf), ...stylesFor(job.c)];
         job.result = await StudioAPI.geminiImage(job.prompt, refs, opts);
         if (autoFix) await selfFix(job, b, refs, opts);
       }
@@ -605,7 +626,7 @@
   const brOut = k => judged().filter(x => x.j.k === k).map(({ c, n, j }) => `${n}. ${c.t || '이름 없음'}: ${[].concat(j.why || []).map(w => w.t || w).join(' / ')}${[['장면', c.scene || c.purpose], ['구도', c.comp], ['배경', c.bg], ['소품', c.props], ['금지', c.ban], ['비율', c.ratio]].filter(p => p[1]).map(p => ` | ${p[0]}: ${p[1]}`).join('')}`);
   function handoffYaml() {
     const b = brief(), list = ensurePlans(), h = S.handoff, form = { product_name: v('bName'), category: v('bType'), main_benefit: v('bBenefit'), target_customer: v('bTarget'), size: v('bSize'), fixed_parts: v('bFacts'), avoid: v('bAvoid') }, U = Handoff.UNKNOWN;
-    const cuts = list.map((x, i) => { const p = S.plans.get(x.key), keep = x.mode === 'keep' && x.c.keep; return { n: i + 1, purpose: x.purpose ? x.purpose.id : 'free', purpose_ko: x.purpose ? x.purpose.ko : x.c.t, message: x.purpose && x.purpose.message || U, concept: x.c.t, layout: p ? CutPlan.ko(p) : {}, aspect: S.aspect, method: keep ? '배경만 AI, 제품은 실제 누끼 합성' : 'AI 생성', final_prompt: keep ? platePrompt(x.c, b, p, x.purpose) : aiPrompt(x.c, b, '', p, x.purpose), negative_prompt: [!keep && x.purpose && S.prompt8 && S.prompt8[x.purpose.id] ? S.prompt8[x.purpose.id].neg : [avoidFor(x.c), b.avoid].filter(Boolean).join(', '), Guard.banNeg()].filter(Boolean).join(', '), generated: S.jobs.some(j => j.status === 'done' && j.c.id === x.c.id && (j.purpose || {}).id === (x.purpose || {}).id) }; });
+    const cuts = list.map((x, i) => { const p = S.plans.get(x.key), keep = x.mode === 'keep' && x.c.keep; return { n: i + 1, purpose: x.purpose ? x.purpose.id : 'free', purpose_ko: x.purpose ? x.purpose.ko : x.c.t, message: x.purpose && x.purpose.message || U, concept: x.c.t, layout: x.c.like ? { 참고: `참고 이미지 ${x.c.like}과 같은 구도·소품 배치·빛·무드` } : p ? CutPlan.ko(p) : {}, aspect: S.aspect, method: keep ? '배경만 AI, 제품은 실제 누끼 합성' : 'AI 생성', final_prompt: keep ? platePrompt(x.c, b, p, x.purpose) : aiPrompt(x.c, b, '', p, x.purpose), negative_prompt: [!keep && x.purpose && S.prompt8 && S.prompt8[x.purpose.id] ? S.prompt8[x.purpose.id].neg : [avoidFor(x.c), b.avoid].filter(Boolean).join(', '), Guard.banNeg()].filter(Boolean).join(', '), generated: S.jobs.some(j => j.status === 'done' && j.c.id === x.c.id && (j.purpose || {}).id === (x.purpose || {}).id) }; });
     const add = { made: today(), note: '프롬프트와 설계. generated 가 true 인 컷만 실제로 만든 이미지가 있음', product_group: kindOf().ko, group_rules: Product.DIR[kindId()].ko, banned_props: Guard.BAN_KO.prop, banned_effects: Guard.BAN_KO.fx, device_on_product: (g => g.carrier ? `있음 (${g.why.carrier})` : g.ask ? '확인 필요' : `없음 (${g.why.carrier})`)(G()), input_check: G().warn.map(w => w.m), ...(S.br ? { ask_cuts: brOut('ask') } : {}), blocked_cuts: S.br ? [] : S.set8 ? rows8().filter(r => r.block).map(r => `${r.ko}: ${r.shoot}`) : [], need_check: h ? h.ask : Handoff.FIELDS.filter(([k, , m]) => m && k in form && !form[k]).map(([, t]) => `${t.replace(/\s*\(.*$/, '')}: ${U}`), changed_in_form: h ? Object.keys(form).filter(k => h.ok[k] && form[k] !== h.ok[k].replace(/\n/g, k === 'fixed_parts' ? '\n' : ' ')).map(k => `${k}: ${form[k] || '비움'}`) : [], must_shoot: S.br ? brOut('shoot') : S.set8 ? rows8().filter(r => r.shoot).map(r => `${r.ko}: ${r.shoot}`) : [], cuts, reviews: S.jobs.filter(j => j.status === 'done').map(j => { const g = gradeOf(j); return { file: fileName(j), purpose: j.purpose ? j.purpose.ko : j.c.t, result: GS[g.state], total: g.total == null ? U : g.total, kills: g.kills, todo: g.todo }; }), estimated_cost_usd: +S.jobs.reduce((t, j) => t + (j.usd || 0), 0).toFixed(4) };
     return Handoff.attach(h ? h.raw : '', add);
   }
@@ -619,10 +640,10 @@
     const pic = S.cutouts.map((c, i) => { const n = `${String(i + 1).padStart(2, '0')}_${safeName(Product.ROLES[c.role].ko)}`; return { c, n, orig: `${n}.${/^data:image\/(\w+)/.exec(c.orig)[1].replace('jpeg', 'jpg')}` }; }), nm = c => (pic.find(p => p.c === c) || {}).orig;
     const photos = pic.flatMap((p, i) => [{ name: p.orig, url: p.c.orig, main: !i }, ...(p.c.transparent && p.c.src !== p.c.orig ? [{ name: `${p.n}_배경제거.png`, url: p.c.src }] : [])]), style = S.styleRefs.map((u, i) => ({ name: `스타일참고_${i + 1}.png`, url: u }));
     const plan = CutPlan.make(list.map(x => ({ id: x.c.id, keep: x.mode === 'keep', ...lim() })), b, S.seed, []), ai = list.map((x, i) => {
-      const p = S.plans.get(x.key) || plan[i], keep = !viaHiggs() && x.mode === 'keep' && x.c.keep && !!(cutFor(x.c) || S.cutouts[0]).transparent, k = CutPlan.ko(p), P = x.purpose, src = S.br ? judged().find(z => 'brief_' + z.c.id === x.c.id) : null, f = src ? src.c : {};
+      const p = S.plans.get(x.key) || plan[i], keep = !viaHiggs() && x.mode === 'keep' && x.c.keep && !!(cutFor(x.c) || S.cutouts[0]).transparent, k = CutPlan.ko(p), P = x.purpose, src = S.br ? judged().find(z => 'brief_' + z.c.id === x.c.id) : null, f = src ? src.c : {}, sty = x.c.like ? style.slice(x.c.like - 1, x.c.like) : style;
       const send = c => { const z = pic.find(q => q.c === c); return !z ? '' : refOf(c) === c.ref && c.transparent && photos.some(q => q.name === `${z.n}_배경제거.png`) ? `${z.n}_배경제거.png` : z.orig; };
-      return { id: x.key, gen: { model: el('modelSel').value, size: S.size, refs: keep ? style.map(z => z.name) : [...refsFor(x.c).map(send), ...style.map(z => z.name)].filter(Boolean), keep: keep ? { src: send(cutFor(x.c) || S.cutouts[0]), anchor: planAnchor(x.c, p), top: !!x.c.top } : null }, t: (P ? P.ko : x.c.t) + (x.variant > 1 ? ` ${x.variant}안` : ''), how: 'ai', ratio: x.c.aspect || S.aspect, at: src ? src.n : 0, refs: keep ? style.map(z => z.name) : [...refsFor(x.c).map(nm), ...style.map(z => z.name)].filter(Boolean),
-        rows: [['목적', P && P.message], ['컨셉', src ? '' : x.c.t], ['장면', f.scene], ['구도', f.comp], ['배경', f.bg], ['소품', f.props], ['금지', f.ban], ['비율', x.c.aspect || S.aspect], ['방식', keep ? '배경만 만들고 배경 제거한 제품 사진을 그대로 합성' : '제품 사진을 함께 올려 만들기'], ['설계', Object.values(k).join(' · ')]], prompts: [['지시문', keep ? platePrompt(x.c, b, p, P) : aiPrompt(x.c, b, '', p, P)]] }; });
+      return { id: x.key, gen: { model: el('modelSel').value, size: S.size, refs: keep ? sty.map(z => z.name) : [...refsFor(x.c).map(send), ...sty.map(z => z.name)].filter(Boolean), keep: keep ? { src: send(cutFor(x.c) || S.cutouts[0]), anchor: planAnchor(x.c, p), top: !!x.c.top } : null }, t: (P ? P.ko : x.c.t) + (x.variant > 1 ? ` ${x.variant}안` : ''), how: 'ai', ratio: x.c.aspect || S.aspect, at: src ? src.n : 0, refs: keep ? sty.map(z => z.name) : [...refsFor(x.c).map(nm), ...sty.map(z => z.name)].filter(Boolean),
+        rows: [['목적', P && P.message], ['컨셉', src ? '' : x.c.t], ['장면', f.scene], ['구도', f.comp], ['배경', f.bg], ['소품', f.props], ['금지', f.ban], ['비율', x.c.aspect || S.aspect], ['방식', keep ? '배경만 만들고 배경 제거한 제품 사진을 그대로 합성' : '제품 사진을 함께 올려 만들기'], x.c.like ? ['설계', `스타일참고_${x.c.like}.png와 같은 구도·소품 배치·빛·무드, 제품만 교체`] : ['설계', Object.values(k).join(' · ')], ['바꿀 점', x.c.like ? v('customConcept') : '']], prompts: [['지시문', keep ? platePrompt(x.c, b, p, P) : aiPrompt(x.c, b, '', p, P)]] }; });
     const rest = S.br ? judged().filter(z => z.j.k !== 'ai').map(({ c, n, j }) => ({ id: 'br:' + c.id, t: c.t || `컷 ${n}`, how: j.k, ratio: brAsp.includes(c.ratio) ? c.ratio : '', at: n, refs: [], prompts: [], rows: [['이유', [].concat(j.why || []).join(' / ')], ...Brief.FIELDS.filter(([k]) => !['t', 'n'].includes(k) && c[k]).map(([k, t]) => [t, c[k]])] })) : [];
     const cuts = [...ai, ...rest].sort((x, y) => x.at - y.at).map((c, i) => ({ ...c, n: i + 1 })), info = [['제품명', v('bName')], ['제품 종류', v('bType')], ['가장 큰 장점', v('bBenefit')], ['주 타깃', v('bTarget')], ['실제 크기', v('bSize')], ['무드', v('bMood')], ['브랜드 컬러', `${el('bColor1').value}, ${el('bColor2').value}`], ['틀리면 안 되는 구조', v('bFacts').replace(/\n/g, ' / ')], ['피할 것', v('bAvoid')], ['해상도', S.size]];
     const need = S.br || !S.set8 ? [] : rows8().filter(z => z.shoot && !on8(z)).map(z => `${z.ko} 컷은 실제 촬영: ${z.shoot}`);
@@ -681,7 +702,7 @@
   }
   /* ---------------- 상세페이지 8컷 ---------------- */
   function render8() {
-    renderBrief(); el('set8Box').hidden = !S.set8 || S.br; el('conceptBox').hidden = el('customRow').hidden = S.set8 || S.br; el('set8Seg').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b.dataset.s8 === (S.br ? 'b' : S.set8 ? '1' : '0'))); if (S.br) { el('conceptCount').textContent = `${brCuts().length}컷`; return; } if (!S.set8) { renderConcepts(); return; } const L = rows8(); el('conceptCount').textContent = `${L.filter(on8).length}컷`; el('dir8').textContent = `${kindOf().ko}: ${Product.DIR[kindId()].ko}`;
+    renderBrief(); el('set8Box').hidden = !S.set8 || S.br; el('customRow').hidden = S.set8 || S.br; el('conceptBox').hidden = S.set8 || S.br || likeOn(); renderLike(); el('set8Seg').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b.dataset.s8 === (S.br ? 'b' : S.set8 ? '1' : '0'))); if (S.br) { el('conceptCount').textContent = `${brCuts().length}컷`; return; } if (!S.set8) { renderConcepts(); if (likeOn()) el('conceptCount').textContent = `참고 이미지 ${S.styleRefs.length}장`; return; } const L = rows8(); el('conceptCount').textContent = `${L.filter(on8).length}컷`; el('dir8').textContent = `${kindOf().ko}: ${Product.DIR[kindId()].ko}`;
     el('set8').innerHTML = L.map((r, i) => `<div class="nk-8 ${on8(r) ? '' : 'off'}" data-id="${r.id}"><label class="nk-8t"><input type="checkbox" data-on ${on8(r) ? 'checked' : ''} ${r.block ? 'disabled' : ''}><b>${i + 1}. ${r.ko}</b></label><select data-c aria-label="${r.ko} 컨셉">${r.options.map(id => { const c = CONCEPTS.find(x => x.id === id); return `<option value="${id}" ${id === r.concept ? 'selected' : ''}>${c.t}</option>`; }).join('')}</select><input data-m maxlength="160" value="${escapeHtml(r.message)}" placeholder="이 컷이 할 말 하나 (예: ${r.msg})" aria-label="${r.ko} 할 말">${S.prompt8 && S.prompt8[r.id] ? '<span class="nk-8w nk-8p">받은 최종 프롬프트를 그대로 쓰고, 끝에 공통 금지 규칙만 붙여요. 컨셉과 아래 설계표는 이 컷에 적용되지 않아요 <button type="button" data-np>자동으로 되돌리기</button></span>' : ''}${S.prompt8 && S.prompt8[r.id] ? Guard.lint(S.prompt8[r.id].final).map(x => `<span class="nk-8w">${escapeHtml(x.m)}</span>`).join('') : ''}${r.risk ? `<span class="nk-8w">${r.hold && !S.force8.has(r.id) ? '기본으로 꺼 뒀어요' : '주의'}: ${escapeHtml(r.risk)}</span>` : ''}${r.shoot ? `<span class="nk-8w">${r.block ? '만들 수 없어요' : r.id === 'size' ? '실제 촬영으로 남겨요' : '주의'}: ${r.shoot}</span>` : ''}</div>`).join('');
     el('set8').querySelectorAll('.nk-8').forEach(d => { const id = d.dataset.id; d.querySelector('[data-on]').onchange = e => { if (e.target.checked) { S.off8.delete(id); S.force8.add(id); } else S.off8.add(id); render8(); updateGenInfo(); }; d.querySelector('[data-c]').onchange = e => { S.pick8[id] = e.target.value; render8(); updateGenInfo(); }; d.querySelector('[data-m]').onchange = e => { S.msg8[id] = e.target.value.trim(); }; const np = d.querySelector('[data-np]'); if (np) np.onclick = () => { delete S.prompt8[id]; render8(); }; });
   }
@@ -815,11 +836,17 @@
     });
     el('conceptCount').textContent = `${S.concepts.size}개 선택`;
   }
+  // 참고 이미지 칸: 컨셉 직접 고르기에서만 '구도까지 같게'를 고를 수 있음
+  function renderLike() {
+    const direct = !S.set8 && !S.br, on = likeOn(); el('likeSeg').hidden = !direct || !S.styleRefs.length; el('likeSeg').querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', (b.dataset.like === '1') === S.like));
+    el('customRow').firstChild.textContent = on ? '참고 이미지에서 바꿀 점 (선택)' : '직접 컨셉 추가 (선택)'; el('customConcept').placeholder = on ? '예: 눈 대신 하얀 모래, 빨간 열매는 그대로' : '예: 캠핑장 우드 테이블 위, 해질녘 랜턴 불빛';
+    el('styleNote').textContent = on ? `참고 이미지 1장마다 1컷을 만들어요. 카메라 각도, 제품 위치와 기울기, 소품 배치, 빛, 무드를 그대로 따라 하고 제품만 우리 것으로 바꿔요. 다른 컨셉은 함께 만들지 않아요.${S.mode === 'keep' ? ' 이 컷은 라벨 보존을 쓸 수 없어 AI 연출로 만들어요.' : ''}` : direct ? '조명·색감·세트 느낌만 따라 해요. 참고 사진 속 제품·로고·글자·인물은 가져오지 않아요.' : "조명·색감·세트 느낌만 따라 해요. 구도까지 같게 하려면 위에서 '컨셉 직접 고르기'를 눌러 주세요.";
+  }
   function renderStyleRefs() {
     const box = el('styleThumbs'); box.innerHTML = '';
     S.styleRefs.forEach((src, i) => {
       const d = document.createElement('div'); d.innerHTML = `<img src="${src}" alt=""><button type="button" title="빼기">×</button>`;
-      d.querySelector('button').onclick = () => { S.styleRefs.splice(i, 1); renderStyleRefs(); updateGenInfo(); };
+      d.querySelector('button').onclick = () => { S.styleRefs.splice(i, 1); renderStyleRefs(); render8(); updateGenInfo(); };
       box.appendChild(d);
     });
   }
@@ -877,9 +904,9 @@
   function renderPlan(list) {
     const box = el('planBox'); box.hidden = !list.length; if (!list.length) return;
     if (viaHiggs()) { el('planSum').textContent = S.fresh ? '배경은 컨셉에 맞춰 새로 만들어요' : '만든 뒤에 배경·크기·위치를 바꿀 수 있어요'; el('btnReplan').hidden = true; el('planTable').innerHTML = '<tr><th></th><th>컷</th><th>배경</th></tr>' + list.map(x => { const p = Plates.get(S.plates.get(x.key)); return `<tr><td style="width:56px"><span class="nk-th" style="${S.fresh ? '' : Plates.thumb(p.id)}"></span></td><td><b>${x.purpose ? x.purpose.ko : x.c.t}</b></td><td>${S.fresh ? x.c.t : p.ko}</td></tr>`; }).join(''); return; }
-    const ps = list.map(x => S.plans.get(x.key)), w = CutPlan.worst(ps);
-    el('planSum').textContent = ps.length < 2 ? '' : w.score < 0.45 ? `${ps.length}컷 모두 다르게 배정됨` : `'${(list[w.pair[0]].purpose || {}).ko || list[w.pair[0]].c.t}'와 '${(list[w.pair[1]].purpose || {}).ko || list[w.pair[1]].c.t}'는 조금 겹쳐요`;
-    el('planTable').innerHTML = `<tr><th></th><th>컷</th><th>배경</th><th>빛</th><th>카메라</th><th>제품 크기</th><th>위치</th></tr>` + list.map((x, i) => { const k = CutPlan.ko(ps[i]); return `<tr><td><i style="background:${ps[i].hex}"></i></td><td><b>${x.purpose ? x.purpose.ko : x.c.t}${S.variants > 1 ? ' #' + x.variant : ''}</b></td>${Object.values(k).map(t => `<td>${t}</td>`).join('')}</tr>`; }).join('');
+    const ps = list.map(x => S.plans.get(x.key)), w = CutPlan.worst(ps); el('btnReplan').hidden = likeOn();
+    el('planSum').textContent = likeOn() ? '참고 이미지가 구도를 정해요' : ps.length < 2 ? '' : w.score < 0.45 ? `${ps.length}컷 모두 다르게 배정됨` : `'${(list[w.pair[0]].purpose || {}).ko || list[w.pair[0]].c.t}'와 '${(list[w.pair[1]].purpose || {}).ko || list[w.pair[1]].c.t}'는 조금 겹쳐요`;
+    el('planTable').innerHTML = `<tr><th></th><th>컷</th><th>배경</th><th>빛</th><th>카메라</th><th>제품 크기</th><th>위치</th></tr>` + list.map((x, i) => { if (x.c.like) return `<tr><td><img src="${S.styleRefs[x.c.like - 1]}" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:6px"></td><td><b>${x.c.t}${S.variants > 1 ? ' #' + x.variant : ''}</b></td><td colspan="5">참고 이미지와 같게 (배경·빛·카메라·크기·위치)</td></tr>`; const k = CutPlan.ko(ps[i]); return `<tr><td><i style="background:${ps[i].hex}"></i></td><td><b>${x.purpose ? x.purpose.ko : x.c.t}${S.variants > 1 ? ' #' + x.variant : ''}</b></td>${Object.values(k).map(t => `<td>${t}</td>`).join('')}</tr>`; }).join('');
   }
   function bindSeg(id, attr, fn) {
     el(id).querySelectorAll('.seg-btn').forEach(b => b.onclick = () => {
@@ -962,14 +989,14 @@
         if (S.styleRefs.length >= 2) { toast('스타일 참고 이미지는 2장까지예요'); break; }
         try { S.styleRefs.push(await VM.shrink((await PhotoIn.open(f)).url, 1536)); } catch (x) { x = PhotoIn.asErr(x, 'open', 'BROKEN'); toast(`${f.name}: ${x.title}. ${x.fix}`); }
       }
-      e.target.value = ''; renderStyleRefs(); updateGenInfo();
+      e.target.value = ''; renderStyleRefs(); render8(); updateGenInfo();
     };
     ['cPro', 'cModel', 'cAll', 'cNone'].forEach(id => el(id).addEventListener('click', () => { S.autoSet = false; }));
     el('cPro').onclick = () => { S.concepts = new Set(PRO_SET); renderConcepts(); updateGenInfo(); };
     el('cModel').onclick = () => { S.concepts = new Set(MODEL.map(c => c.id)); renderConcepts(); updateGenInfo(); };
     el('cAll').onclick = () => { S.concepts = new Set(CONCEPTS.map(c => c.id)); renderConcepts(); updateGenInfo(); };
     el('cNone').onclick = () => { S.concepts.clear(); renderConcepts(); updateGenInfo(); };
-    el('customConcept').oninput = updateGenInfo;
+    el('customConcept').oninput = updateGenInfo; el('likeSeg').querySelectorAll('.seg-btn').forEach(b => b.onclick = () => { S.like = b.dataset.like === '1'; render8(); updateGenInfo(); });
     el('btnPickColor').onclick = async () => { if (!S.cutouts.length) return toast('제품 사진을 먼저 올려주세요'); const [a, b] = await pickColors(S.cutouts[0].src); el('bColor1').value = a; el('bColor2').value = b; updateGenInfo(); };
     el('btnAutoFill').onclick = autoFill;
     ['bColor1', 'bColor2'].forEach(id => el(id).addEventListener('input', () => { colorTouched = true; updateGenInfo(); }));
