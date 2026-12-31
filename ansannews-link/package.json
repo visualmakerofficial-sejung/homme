@@ -1,0 +1,1 @@
+{"name":"ansannews-external","version":"1.0.0","private":true,"description":"안산소식 링크 페이지 독립 웹앱","scripts":{"start":"node server.js","test":"node test.js"},"engines":{"node":">=18"}}

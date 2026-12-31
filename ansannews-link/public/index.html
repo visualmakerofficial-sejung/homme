@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>안산소식 링크</title>
+<meta name="description" content="안산의 오늘을 가장 빠르게. 참여 신청, 딜동 혜택, 광고·제보 연결.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <div class="logo"><span class="logo-box">안</span><span class="logo-text">안산소식<small>ANSAN NEWS</small></span></div>
+      <button id="adminBtn" class="ghost-btn" type="button">관리자 로그인</button>
+    </div>
+    <h1>안산의 오늘을 가장 빠르게</h1>
+    <p class="hero-sub">지금 참여할 이벤트부터 혜택·공동구매, 커뮤니티까지. 찾던 곳으로 바로 연결해 드려요.</p>
+    <p class="hero-kakao-label">광고문의 · 제보는 안산소식 카카오톡으로</p>
+    <div class="hero-btns">
+      <a class="btn btn-yellow" href="http://pf.kakao.com/_WxhMmV/chat" target="_blank" rel="noopener">💬 카카오톡 제보하기</a>
+      <a class="btn btn-black" href="http://pf.kakao.com/_WxhMmV/chat" target="_blank" rel="noopener">💬 광고문의하기</a>
+    </div>
+  </div>
+  <svg class="wave" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0,50 C240,95 480,5 720,40 C960,75 1200,15 1440,55 L1440,90 L0,90 Z" fill="#ffffff"/></svg>
+</header>
+
+<main class="wrap" id="visitorView">
+  <h2 class="section-title">참여하기</h2>
+  <div id="cardList" class="card-list"><p class="muted">불러오는 중…</p></div>
+
+  <h2 class="section-title" style="margin-top:44px">딜동 혜택</h2>
+  <div id="dealList" class="deal-grid"><p class="muted">불러오는 중…</p></div>
+  <p id="dealSyncInfo" class="muted small"></p>
+
+  <div class="footer-btns">
+    <a class="btn btn-yellow" href="http://pf.kakao.com/_WxhMmV/chat" target="_blank" rel="noopener">💬 카카오톡 제보하기</a>
+    <a class="btn btn-black" href="http://pf.kakao.com/_WxhMmV/chat" target="_blank" rel="noopener">💬 광고문의하기</a>
+  </div>
+  <p class="footer">안산소식 ANSAN NEWS</p>
+</main>
+
+<!-- 로그인/처음 설정 모달 -->
+<div id="loginModal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <button class="modal-x" data-close type="button">✕</button>
+    <h3>관리자 로그인</h3>
+    <div id="setupFields" class="hidden">
+      <p class="muted small">아직 직원 로그인 아이디·비밀번호가 없습니다. <b>대표님만</b> 설정 코드를 입력하고, 직원에게 공유할 아이디·비밀번호를 직접 정해 주세요. 직원에게는 만든 아이디·비밀번호만 공유하면 됩니다.</p>
+      <label>설정 코드 (대표님만 입력)<input id="setupCode" type="password"></label>
+    </div>
+    <label>아이디<input id="loginId" type="text" autocomplete="username"></label>
+    <label>비밀번호<input id="loginPw" type="password" autocomplete="current-password"></label>
+    <div id="setupPw2Wrap" class="hidden"><label>비밀번호 확인<input id="loginPw2" type="password"></label></div>
+    <p id="loginError" class="error hidden"></p>
+    <button id="loginSubmit" class="btn btn-coral full" type="button">로그인</button>
+  </div>
+</div>
+
+<!-- 관리자 화면 -->
+<main class="wrap hidden" id="adminView">
+  <div class="admin-head">
+    <h2>관리자</h2>
+    <div>
+      <button id="viewSiteBtn" class="ghost-btn dark" type="button">페이지 보기</button>
+      <button id="logoutBtn" class="ghost-btn dark" type="button">로그아웃</button>
+    </div>
+  </div>
+
+  <section class="panel highlight">
+    <h3>직원 로그인 아이디·비밀번호</h3>
+    <p class="muted small">지금 아이디: <b id="currentAdminId">-</b><br>대표님이 정한 아이디·비밀번호를 직원에게 공유하세요. 바꾸면 직원에게 새 아이디·비밀번호를 다시 알려줘야 합니다.</p>
+    <label>새 아이디<input id="credId" type="text"></label>
+    <label>새 비밀번호 (8자 이상)<input id="credPw" type="password"></label>
+    <label>현재 비밀번호<input id="credCurrentPw" type="password"></label>
+    <p id="credMsg" class="hidden"></p>
+    <button id="credSave" class="btn btn-coral" type="button">아이디·비밀번호 바꾸기</button>
+  </section>
+
+  <section class="panel">
+    <h3 id="cardFormTitle">참여하기 카드 올리기</h3>
+    <p class="muted small">신청은 구글폼으로 받습니다. 구글폼에서 복사한 링크를 붙여넣으면 방문자가 카드에서 바로 그 폼으로 이동하고, 신청 기록은 이 서버가 아니라 구글폼에 남습니다.</p>
+    <label>참여 방식
+      <select id="cardType">
+        <option value="google-form">구글폼으로 신청 받기 (기본 · 구글폼 링크 붙여넣기)</option>
+        <option value="link">링크·정보 (이벤트 게시물·안내 페이지로 연결하거나 정보만 표시)</option>
+      </select>
+    </label>
+    <label>제목<input id="cardTitle" type="text" placeholder="예: 플리마켓 셀러 참여 신청"></label>
+    <label>한 줄 설명<input id="cardDesc" type="text"></label>
+    <label id="cardLinkWrap">구글폼 링크<input id="cardLink" type="url" placeholder="https://docs.google.com/forms/... 또는 https://forms.gle/..."><span class="muted small">구글폼의 ‘보내기’에서 복사한 링크를 그대로 붙여넣으세요.</span></label>
+    <label>배지 글씨<input id="cardBadge" type="text" value="모집 중"></label>
+    <label>사진 (선택)<input id="cardImage" type="file" accept="image/*"></label>
+    <img id="cardImagePreview" class="preview-img hidden" alt="">
+    <label class="check hidden" id="removeImageWrap"><input type="checkbox" id="removeImage"> 기존 사진 지우기</label>
+    <p id="cardMsg" class="hidden"></p>
+    <button id="cardSave" class="btn btn-coral" type="button">카드 올리기</button>
+    <button id="cardCancel" class="ghost-btn dark hidden" type="button">수정 취소</button>
+  </section>
+
+  <section class="panel">
+    <h3>올라간 카드</h3>
+    <div id="adminCardList"></div>
+  </section>
+
+  <section class="panel">
+    <h3>딜동 혜택</h3>
+    <p class="muted small" id="adminDealInfo"></p>
+    <button id="syncDealsBtn" class="btn btn-coral" type="button">딜동 즉시할인 지금 가져오기</button>
+    <p id="syncMsg" class="hidden"></p>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
